@@ -27,13 +27,18 @@ programs.banquise.enable = true;
 ## Utiliser
 
 - **Ouvrir** un fichier : l'encodage, le séparateur et les types sont proposés, puis modifiables.
-- **+** place le curseur dans la barre « nom = formule », au-dessus de la table. Pendant la saisie, **un clic sur un titre de colonne l'ajoute à la formule** : clique sur `ht`, tape `+`, clique sur `tva`, puis Entrée. Échap abandonne.
+- **+**, dans la rangée d'onglets, ouvre une autre table. À l'import, « Tout en texte » laisse choisir les types plus tard.
+- **+**, après la dernière colonne, ouvre la barre « nom = formule » (Ctrl+=). Pendant la saisie, **un clic sur un titre de colonne l'ajoute à la formule** : clique sur `ht`, tape `+`, clique sur `tva`, puis Entrée. Échap abandonne.
+- **Colonne calculée** (marquée *ƒx*) : clique sur son titre pour revoir son calcul et le modifier.
+- **Titres de colonnes** : un clic choisit la colonne. Ctrl+clic, Maj+clic ou glisser en choisissent plusieurs. Un clic droit, ou la flèche du titre, ouvre les actions : trier, filtrer, totaliser, masquer, figer, renommer, format d'affichage, etc.
+- **Filtres actifs** : les colonnes filtrées sont en jaune avec un entonnoir, et chaque filtre est rappelé au-dessus de la table, à modifier ou à retirer.
+- **Figer** : clic droit sur une cellule, un titre ou un numéro de ligne. Les colonnes figées passent à gauche.
+- **Masquer** ne change que la vue : la colonne reste dans la table et dans les calculs. « 2 masquées », sous la table, les fait revenir.
 - **Double clic** sur une cellule : ne garde que les lignes qui ont cette valeur.
 - **Clic droit** sur une cellule : garder ou retirer cette valeur, plus grand, plus petit, même mois ou même année, totaliser d'autres colonnes, remplacer la valeur, et tout ce que propose le titre de la colonne.
-- **Statistiques** et **Exporter en Excel**, sous la table, portent sur toute la vue actuelle, pas seulement sur les lignes affichées. « Lignes affichées » règle combien de lignes sont montrées (200 au départ).
+- **Statistiques** et **Exporter en Excel**, sous la table, portent sur toute la vue actuelle, pas seulement sur les lignes affichées, et sans les colonnes masquées. Les statistiques s'ouvrent dans un onglet. « Lignes affichées » règle combien de lignes sont montrées (200 au départ).
 - Les fenêtres se déplacent, s'agrandissent et gardent leur taille. Pendant qu'une formule y est écrite, les titres de la table restent cliquables derrière.
 - Au clavier dans la table : flèches, Page, Début, Fin (avec Ctrl pour aller au bout), Ctrl+C pour copier la cellule, touche Menu pour les actions.
-- **Clic sur un titre de colonne** : trier, filtrer, renommer, changer le type, **format d'affichage**, statistiques.
 - **Étapes**, à droite : glisser pour changer l'ordre (ou Alt+↑ et Alt+↓), désactiver, modifier, supprimer, ou cliquer pour revoir la table à ce moment-là.
 - **Script**, en bas : tout code Python Polars est accepté. Toute table créée y obtient un onglet.
 - **Exporter** (Ctrl+E) : la table affichée en Excel, CSV ou Parquet, seulement les lignes affichées, ou plusieurs tables dans un classeur Excel. « Copier » permet de coller dans un tableur (Ctrl+Maj+C).
@@ -69,7 +74,7 @@ Un format change l'affichage, jamais la valeur ni les calculs. Les fichiers Exce
 | `jj/mm/aaaa` | 03/02/2026 |
 | `jjjj j mmmm aaaa` | mardi 3 février 2026 |
 
-Ils sont gardés en tête du script, dans des commentaires : `#: ventes[montant] = # ##0,00 €`. Une table tirée d'une autre reprend le format des colonnes de même nom.
+Ils sont gardés en tête du script, dans des commentaires : `#: ventes[montant] = # ##0,00 €`. Une table tirée d'une autre reprend le format des colonnes de même nom. Les colonnes masquées et figées y sont aussi notées.
 
 ## Très gros fichiers
 

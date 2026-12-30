@@ -55,35 +55,43 @@ class StatistiquesColonne(FenetreOutil):
 COLONNES = ["Colonne", "Type", "Remplies", "Vides", "Vides (%)", "Différentes (environ)", "Somme", "Moyenne", "Écart-type", "Minimum", "Maximum"]
 
 
-class StatistiquesVue(FenetreOutil):
-    """Une ligne par colonne de la vue ; `detail(colonne)` ouvre les statistiques d'une seule."""
+class PageStatistiques(Gtk.Box):
+    """Contenu d'un onglet : une ligne par colonne de la vue mesurée.
 
-    def __init__(self, titre, r, codes, detail, copier):
-        super().__init__(titre, 1280, 720, "stats_vue", exclusive=False)
+    `detail(colonne)` ouvre les statistiques d'une seule colonne, `refaire()`
+    relance le calcul, `copier()` met le tableau dans le presse-papiers.
+    """
+
+    def __init__(self, titre, detail, refaire, copier):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL)
+        self.titre, self.lignes = titre, []
+        self.tableau = Tableau(sur_double_clic=lambda _c, _t, _v: detail(self.lignes[self.tableau.grille.case[0]][0]), types=False)
+        self.resume = Gtk.Label(xalign=0, hexpand=True, wrap=True)
+        tete = Gtk.Box(spacing=6, css_classes=["tete-stats"])
+        tete.append(self.resume)
+        for texte, f, aide in (("Actualiser", refaire, "Refaire le calcul avec le script actuel"), ("Copier", copier, "Copier ce tableau, pour le coller dans un tableur")):
+            b = Gtk.Button(label=texte, tooltip_text=aide)
+            b.connect("clicked", lambda _b, f=f: f())
+            tete.append(b)
+        self.append(tete)
+        self.append(self.tableau)
+
+    def montrer(self, r, codes):
         n = r["lignes"]
-        lignes = []
+        self.lignes, self.brut = [], []
         for c in r["colonnes"]:
             m, t, code = c["mesures"], c["type"], codes.get(c["nom"], "")
             vides = m["vides"]
-            lignes.append([
+            mesures = [m.get(k) for k in ("somme", "moyenne", "ecart", "minimum", "maximum")]
+            self.lignes.append([
                 c["nom"], libelle_type(t), nombre(n - vides), nombre(vides), formats.nombre("0,0 %")(vides / n if n else 0)[0],
-                ecrire_mesure(m.get("differentes"), "Int64"),
-                *(ecrire_mesure(m.get(k), t, code) for k in ("somme", "moyenne", "ecart")),
-                *(ecrire_mesure(m.get(k), t, code) for k in ("minimum", "maximum")),
+                ecrire_mesure(m.get("differentes"), "Int64"), *(ecrire_mesure(v, t, code) for v in mesures),
             ])
+            self.brut.append([c["nom"], libelle_type(t), n - vides, vides, 100 * vides / n if n else 0, m.get("differentes"), *(
+                cellule(v, t) if t.startswith("Date") and v is not None else v for v in mesures)])
         # Les textes sont déjà mis en forme ; « Decimal » ne sert ici qu'à les aligner à droite.
-        colonnes = [[c, "String" if i < 2 else "Decimal"] for i, c in enumerate(COLONNES)]
-        self.tableau = Tableau(sur_double_clic=lambda _c, _t, _v: detail(lignes[self.tableau.grille.case[0]][0]), types=False)
-        self.tableau.montrer(colonnes, lignes)
-        resume = Gtk.Label(
-            label=f"{nombre(n)} ligne{'s' if n > 1 else ''}  ·  {len(r['colonnes'])} colonnes  ·  double-clique sur une ligne pour le détail",
-            xalign=0, wrap=True, css_classes=["pied-stats"],
-        )
-        bouton = Gtk.Button(label="Copier", tooltip_text="Copier ce tableau, pour le coller dans un tableur")
-        bouton.connect("clicked", lambda *_: copier(tsv([[c, "String"] for c in COLONNES], lignes)))
-        barre = Adw.HeaderBar()
-        barre.pack_start(bouton)
-        vue = Adw.ToolbarView(content=self.tableau)
-        vue.add_top_bar(barre)
-        vue.add_top_bar(resume)
-        self.set_content(vue)
+        self.tableau.montrer([[c, "String" if i < 2 else "Decimal"] for i, c in enumerate(COLONNES)], self.lignes)
+        self.resume.set_label(f"{self.titre}  ·  {nombre(n)} ligne{'s' if n > 1 else ''}  ·  double-clique sur une ligne pour le détail d'une colonne")
+
+    def texte(self) -> str:
+        return tsv([[c, "String"] for c in COLONNES], self.lignes)

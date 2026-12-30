@@ -403,7 +403,8 @@ def _table(q):
         raise ValueError("Ce fichier est encore en cours de préparation. Réessaie quand la barre de progression a disparu.")
     if q["table"] not in r["ns"]:
         raise NameError(q["table"], name=q["table"])
-    return r["ns"][q["table"]].lazy()
+    lf = r["ns"][q["table"]].lazy()
+    return lf.select(q["colonnes"]) if q.get("colonnes") else lf
 
 
 def op_compter(q):
@@ -415,7 +416,7 @@ def op_valeurs(q):
     lf, maximum = _table(q), q.get("maximum", 200)
     c = q["colonne"]
     df = _calculer(lf.group_by(pl.col(c)).agg(pl.len().alias("__n")).sort("__n", descending=True).head(maximum + 1))
-    return {"valeurs": [_valeur(v) for v in df[c].to_list()[:maximum]], "nombres": df["__n"].to_list()[:maximum], "tronque": df.height > maximum}
+    return {"valeurs": [_valeur(v) for v in df[c].to_list()[:maximum]], "nombres": df["__n"].to_list()[:maximum], "tronque": df.height > maximum, "type": str(df[c].dtype)}
 
 
 def op_statistiques(q):
@@ -527,6 +528,36 @@ def _noms_feuilles(tables: list[str]) -> dict[str, str]:
     return sortie
 
 
+def _ecrire_contenu(chemin, genre, titres, lignes, francais):
+    """Écrit un tableau déjà calculé, comme une page de statistiques, où une colonne mêle textes et nombres."""
+    if genre == ".xlsx":
+        import xlsxwriter
+
+        with xlsxwriter.Workbook(chemin, {"strings_to_formulas": False, "strings_to_urls": False, "nan_inf_to_errors": True}) as classeur:
+            feuille = classeur.add_worksheet("Statistiques")
+            gras, nombre = classeur.add_format({"bold": True, "bottom": 1}), classeur.add_format({"num_format": "#,##0.##"})
+            entier = classeur.add_format({"num_format": "#,##0"})
+            feuille.write_row(0, 0, titres, gras)
+            for n, ligne in enumerate(lignes, 1):
+                for i, v in enumerate(ligne):
+                    if isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e300:
+                        feuille.write_number(n, i, v, entier if v == int(v) else nombre)
+                    elif v is not None:
+                        feuille.write_string(n, i, str(v))
+            feuille.freeze_panes(1, 1)
+            feuille.autofit()
+    elif genre == ".csv":
+        import csv
+
+        with open(chemin, "w", encoding="utf-8-sig" if francais else "utf-8", newline="") as f:
+            sortie = csv.writer(f, delimiter=";" if francais else ",")
+            sortie.writerow(titres)
+            for ligne in lignes:
+                sortie.writerow([str(v).replace(".", ",") if francais and isinstance(v, float) else v for v in ligne])
+    else:
+        raise ValueError("Exporte cette page en Excel ou en CSV")
+
+
 def op_exporter(q):
     """Écrit une table, ses premières lignes, ou plusieurs tables dans un classeur.
 
@@ -538,7 +569,9 @@ def op_exporter(q):
     provisoire = tempfile.mkdtemp(prefix="export-banquise-", dir=os.path.dirname(os.path.abspath(chemin)))
     partiel = os.path.join(provisoire, "export" + genre)
     try:
-        if q.get("tables"):
+        if q.get("contenu"):
+            _ecrire_contenu(partiel, genre, q["titres"], q["contenu"], q.get("francais", True))
+        elif q.get("tables"):
             import xlsxwriter
 
             tables = {t: _table(q | {"table": t}) for t in q["tables"]}

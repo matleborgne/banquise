@@ -25,7 +25,7 @@ class DialogueImport(FenetreOutil):
     """`valider(ligne_de_script, nom)` est appelé quand l'utilisateur confirme."""
 
     def __init__(self, chemin: str, pris, valider, lecture=None, nom=None, feuilles=None):
-        super().__init__(os.path.basename(chemin), 1240, 800 if feuilles is None else 360, "import" if feuilles is None else "import_excel")
+        super().__init__(os.path.basename(chemin), 1240, 800 if feuilles is None else 440, "import" if feuilles is None else "import_excel")
         self.chemin, self.valider = chemin, valider
         self.lecture, self.feuilles = None, feuilles
         self.edition = nom is not None
@@ -56,6 +56,8 @@ class DialogueImport(FenetreOutil):
         if feuilles is not None:
             self.feuille = _combo("Feuille", [(f, f) for f in feuilles])
             self.reglages.append(self.feuille)
+            self.tout_texte = Adw.SwitchRow(title="Tout importer en texte", subtitle="Tu choisiras les types ensuite, avec Colonnes puis Convertir")
+            self.reglages.append(self.tout_texte)
             self.bouton.set_sensitive(True)
             return
         self.encodage = _combo("Encodage", importer.ENCODAGES, None, self._relire)
@@ -66,7 +68,15 @@ class DialogueImport(FenetreOutil):
         self.apercu = Tableau(types=False)
         self.apercu.set_size_request(300, 200)
         self.cotes.set_end_child(self.apercu)
-        self.corps.append(Gtk.Label(label="Type des colonnes", xalign=0, css_classes=["heading"]))
+        tete = Gtk.Box(spacing=6)
+        tete.append(Gtk.Label(label="Type des colonnes", xalign=0, hexpand=True, css_classes=["heading"]))
+        texte = Gtk.Button(label="Tout en texte", tooltip_text="Garder chaque valeur telle qu'elle est écrite. Tu choisiras les types ensuite, avec Colonnes puis Convertir.")
+        texte.connect("clicked", lambda *_: self._types(lambda _c: "String"))
+        proposes = Gtk.Button(label="Types proposés", tooltip_text="Revenir aux types devinés")
+        proposes.connect("clicked", lambda *_: self._types(self._cle_type))
+        tete.append(texte)
+        tete.append(proposes)
+        self.corps.append(tete)
         self.types = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
         self.corps.append(self.types)
         self.combos = []
@@ -125,19 +135,31 @@ class DialogueImport(FenetreOutil):
         self.combos = []
         for c in r.colonnes:
             choix = list(TYPES)
-            cle = f"{c.type}|{c.format}" if c.format else c.type
+            cle = self._cle_type(c)
             if c.type == "Datetime":
                 choix.append((cle, "Date et heure"))
             combo = _combo(GLib.markup_escape_text(c.nom or "(sans nom)"), choix, cle)
             combo.set_subtitle(c.note)
+            combo.cles = [x[0] for x in choix]
             self.combos.append(combo)
             self.types.append(combo)
         self._nom_change()
 
+    @staticmethod
+    def _cle_type(c) -> str:
+        return f"{c.type}|{c.format}" if c.format else c.type
+
+    def _types(self, choisir):
+        """Change le type de toutes les colonnes d'un coup."""
+        if self.lecture:
+            for c, combo in zip(self.lecture.colonnes, self.combos, strict=True):
+                combo.set_selected(combo.cles.index(choisir(c)))
+
     def _appliquer(self, *_):
         nom = self.nom.get_text().strip()
         if self.feuilles is not None:
-            ligne = f"{nom} = pl.read_excel({chaine(self.chemin)}, sheet_name={chaine(self.feuille.valeur())}).lazy()"
+            texte = ", infer_schema_length=0" if self.tout_texte.get_active() else ""
+            ligne = f"{nom} = pl.read_excel({chaine(self.chemin)}, sheet_name={chaine(self.feuille.valeur())}{texte}).lazy()"
         else:
             for c, combo in zip(self.lecture.colonnes, self.combos, strict=True):
                 c.type, _, c.format = combo.valeur().partition("|")

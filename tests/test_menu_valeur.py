@@ -65,6 +65,6 @@ def test_valeurs_sans_filtre():
 
 
 def test_totaux():
-    m = totaux("k", [["k", "Int64"], ["a", "Int64"], ["t", "String"], ["b", "Float64"]])
+    m = totaux(["k"], [["k", "Int64"], ["a", "Int64"], ["t", "String"], ["b", "Float64"]])
     s = m.get_item_link(0, "section")
     assert s.get_n_items() == 2

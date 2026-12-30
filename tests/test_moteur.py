@@ -239,3 +239,28 @@ def test_statistiques_vue():
     assert n == {"vides": 1, "differentes": 2, "somme": 3, "moyenne": 1.5, "ecart": pytest.approx(0.7071, abs=1e-3), "minimum": 1, "maximum": 2}
     assert s["minimum"] == "a" and s["differentes"] == 2 and liste == {"vides": 0} and o["vides"] == 2
     assert r["colonnes"][63]["mesures"]["somme"] == 177
+
+
+def test_export_de_la_vue_et_des_statistiques(tmp_path):
+    import openpyxl
+
+    code = 'import polars as pl\nt = pl.LazyFrame({"a": [1], "b": [2], "c": [3]})\n'
+    f = tmp_path / "v.csv"
+    r = moteur.traiter({"op": "exporter", "code": code, "table": "t", "colonnes": ["c", "a"], "chemin": str(f)})
+    assert r.get("taille") and f.read_text("utf-8-sig") == "c;a\n3;1\n"
+    contenu = {"op": "exporter", "titres": ["x", "y"], "contenu": [["=1+1", 2.5], ["b", None]], "chemin": str(tmp_path / "s.xlsx")}
+    assert moteur.traiter(contenu).get("taille")
+    ws = openpyxl.load_workbook(tmp_path / "s.xlsx").active
+    assert [[c.value for c in x] for x in ws.rows] == [["x", "y"], ["=1+1", 2.5], ["b", None]] and ws["A2"].data_type == "s"
+    assert moteur.traiter(contenu | {"chemin": str(tmp_path / "s.csv")}).get("taille")
+    assert (tmp_path / "s.csv").read_text("utf-8-sig").splitlines() == ["x;y", "=1+1;2,5", "b;"]
+
+
+def test_excel_en_texte(tmp_path):
+    f = tmp_path / "c.xlsx"
+    pl.DataFrame({"a": [1, 2], "d": [1.5, None]}).write_excel(f, worksheet="F")
+    code = f'import polars as pl\nt = pl.read_excel("{f}", sheet_name="F", infer_schema_length=0).lazy()\n'
+    r = executer(code)
+    assert r["apercu"]["colonnes"] == [["a", "String"], ["d", "String"]] and r["apercu"]["lignes"] == [["1", "1.5"], ["2", None]]
+    convertir(r)
+    assert executer(code)["apercu"]["lignes"] == [["1", "1.5"], ["2", None]]

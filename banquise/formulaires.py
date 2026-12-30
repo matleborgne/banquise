@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 
 from gi.repository import Adw, GLib, Gtk
 
@@ -321,7 +322,14 @@ class ValeursDistinctes(Gtk.Box):
         self.message.set_visible(r["tronque"])
         trouves = [(v, n) for v, n in zip(r["valeurs"], r["nombres"], strict=True) if isinstance(v, (str, int, bool))]
         trouves.sort(key=lambda x: str(x[0]))
-        elements = [(v, cellule(v, "String"), f"{nombre(n)} lignes") for v, n in trouves]
+        genre = r.get("type", "")
+        if genre == "Date":
+            trouves = [(date.fromisoformat(v), n) for v, n in trouves]
+        elif genre.startswith(("Datetime", "Float", "Decimal")):
+            trouves = []
+            self.message.set_label("Convertis d'abord cette colonne en texte, en entier ou en date.")
+            self.message.set_visible(True)
+        elements = [(v, cellule(str(v), genre) if genre == "Date" else cellule(v, "String"), f"{nombre(n)} lignes") for v, n in trouves]
         choisis = [v for v in self.initial if v in [e[0] for e in elements]] or ([e[0] for e in elements] if len(elements) <= 50 else [])
         self.initial = []
         self.liste = ListeCoches(self.champ.titre, elements, choisis, self.rappel)

@@ -1,4 +1,4 @@
 """Banquise : tables de données massives, avec Polars, sans écrire de code."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 APP_ID = "io.github.banquise.Banquise"

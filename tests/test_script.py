@@ -125,3 +125,46 @@ def test_identifiant():
     assert identifiant("2024") == "t_2024"
     assert identifiant("class") == "t_class"
     assert identifiant("日本") == "table"
+
+
+def test_reglages_de_vue():
+    s = "import polars as pl\n#: v[b] = 0\nv = pl.scan_csv('a')\n"
+    s1 = script.changer_vue(s, "v", masquer=["a", "é\"]"], lignes=2)
+    assert script.vues(s1) == {"v": {"masquer": ["a", "é\"]"], "figer": [], "lignes": 2}}
+    assert script.formats(s1) == {("v", "b"): "0"} and len(script.etapes(s1)) == 2
+    s2 = script.changer_vue(s1, "v", figer=["b"], lignes=0)
+    assert script.vues(s2)["v"] == {"masquer": ["a", "é\"]"], "figer": ["b"], "lignes": 0}
+    assert script.changer_vue(s2, "v", masquer=[], figer=[]) == s
+    assert script.vues('#: v = {"lignes": "x"}\n#: w = {abc}\n#: z = {"figer": 3}\n') == {}
+
+
+def test_etat_colonnes():
+    def ecrire(op, p, table="t", cible=None):
+        return OPERATIONS[op].ecrire(table, p, cible) + "\n"
+
+    code = "import polars as pl\nt = pl.scan_csv('a.csv')\n"
+    code += ecrire("filtrer", {"formule": 'ET([a] > 1; [b] = "[non]")'})
+    code += ecrire("colonne", {"nom": "c", "type": "auto", "formule": "[a] * 2"})
+    code += ecrire("retirer_vides", {"colonnes": ["d"]})
+    code += ecrire("renommer", {"noms": [{"colonne": "a", "nouveau": "A"}, {"colonne": "c", "nouveau": "C"}]})
+    e = script.etapes(code)
+    assert script.etat_colonnes(e, "t") == ({2: {"A", "b"}, 4: {"d"}}, {"C": 3})
+    assert script.etat_colonnes(e, "autre") == ({}, {})
+    # Une table tirée d'une autre repart de zéro.
+    code += ecrire("filtrer", {"formule": "[A] = 1"}, cible="u")
+    assert script.etat_colonnes(script.etapes(code), "u") == ({6: {"A"}}, {})
+    code = script.basculer(code, script.etapes(code)[2])
+    assert script.etat_colonnes(script.etapes(code), "t")[0] == {4: {"d"}}
+
+
+def test_tableau_croise_sur_des_dates():
+    from datetime import date
+
+    op = OPERATIONS["vers_large"]
+    p = {"index": ["n"], "colonne": "d", "titres": [date(2025, 1, 2)], "valeur": "v", "fonction": "sum"}
+    code = op.ecrire("t", p, "u")
+    ns = {"pl": pl, "t": pl.LazyFrame({"d": [date(2025, 1, 1), date(2025, 1, 2)], "n": ["a", "a"], "v": [1, 2]})}
+    exec(code, ns)
+    assert ns["u"].collect().rows() == [("a", 2)]
+    e = script.etapes("import polars as pl\nt = pl.scan_csv('a')\n" + code)[-1]
+    assert e.operation == "vers_large" and e.params == p

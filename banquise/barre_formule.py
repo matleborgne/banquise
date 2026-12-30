@@ -18,10 +18,15 @@ class BarreFormule(Gtk.Box):
     """`verifier(code, limite, rappel)` essaie l'étape, `valider(nom, code)` l'ajoute.
 
     `sur_saisie(fonction ou None)` est appelé quand la saisie commence ou finit.
+
+    La barre n'est visible que pour ajouter une colonne, ou pour rappeler et
+    modifier le calcul de la colonne choisie. `verifier` et `valider` reçoivent
+    alors en plus l'étape modifiée, sinon None.
     """
 
     def __init__(self, etat, verifier, valider, sur_saisie):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, css_classes=["barre-formule"])
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, css_classes=["barre-formule"], visible=False)
+        self.edition = None  # (étape, nom, paramètres) du calcul rappelé
         self.etat, self.verifier, self.valider, self.sur_saisie = etat, verifier, valider, sur_saisie
         self.attente = self.tour = 0
         self.actif = False
@@ -32,14 +37,16 @@ class BarreFormule(Gtk.Box):
         self.types = Gtk.DropDown.new_from_strings(["Type automatique", *(t for _, t in TYPES)])
         self.types.set_tooltip_text("Type de la nouvelle colonne")
         self.types.connect("notify::selected", self._modifie)
-        ok = Gtk.Button(icon_name="object-select-symbolic", tooltip_text="Ajouter la colonne (Entrée)", css_classes=["suggested-action"])
+        ok = Gtk.Button(icon_name="object-select-symbolic", tooltip_text="Valider (Entrée)", css_classes=["suggested-action"])
         ok.connect("clicked", self.appliquer)
         self.bouton = ok
+        fermer = Gtk.Button(icon_name="window-close-symbolic", tooltip_text="Fermer sans rien changer (Échap)", css_classes=["flat"])
+        fermer.connect("clicked", lambda *_: self.abandonner())
         ligne = Gtk.Box(spacing=6)
-        for w in (self.nom, Gtk.Label(label="=", css_classes=["heading"]), self.formule, menu_recherche("Fonctions", fiches_fonctions(), self._fonction), self.types, ok):
+        for w in (self.nom, Gtk.Label(label="=", css_classes=["heading"]), self.formule, menu_recherche("Fonctions", fiches_fonctions(), self._fonction), self.types, ok, fermer):
             ligne.append(w)
         self.append(ligne)
-        self.message = Gtk.Label(xalign=0, ellipsize=3, css_classes=["caption"], margin_top=4, margin_start=3, visible=False)
+        self.message = Gtk.Label(xalign=0, ellipsize=3, css_classes=["caption"], margin_top=4, margin_start=3)
         self.append(self.message)
         self.nom.connect("changed", self._modifie)
         self.formule.connect("changed", self._modifie)
@@ -55,21 +62,59 @@ class BarreFormule(Gtk.Box):
 
     # -- saisie --
 
-    def commencer(self):
+    def commencer(self, nom="", formule=""):
+        """Ouvre la barre pour une nouvelle colonne."""
+        self.vider()
+        self.set_visible(True)
+        self.nom.set_text(nom)
+        self.formule.set_text(formule)
         self.nom.grab_focus()
 
+    def rappeler(self, etape, params):
+        """Montre le calcul d'une colonne existante, prêt à être modifié."""
+        if self.en_cours():
+            return
+        self.vider()
+        self.edition = (etape, dict(params))
+        self.nom.set_text(params["nom"])
+        self.formule.set_text(params["formule"])
+        self.types.set_selected(next((i for i, (t, _) in enumerate(TYPES, 1) if t == params.get("type")), 0))
+        self.set_visible(True)
+        self._activite()
+
+    def en_cours(self) -> bool:
+        """Vrai si l'utilisateur est en train d'écrire, ou a commencé."""
+        if not self.get_visible():
+            return False
+        if any(f.contains_focus() for f in self.focus):
+            return True
+        formule = self.formule.get_text().strip()
+        if self.edition:
+            return (self.nom.get_text(), formule) != (self.edition[1]["nom"], self.edition[1]["formule"].strip())
+        return bool(formule)
+
+    def oublier(self):
+        """Une autre colonne est choisie : le rappel disparaît, une saisie en cours reste."""
+        if not self.en_cours():
+            self.vider()
+
+    def abandonner(self):
+        self.get_root().set_focus(None)
+        self.vider()
+
     def vider(self):
+        self.edition = None
         self.nom.set_text("")
         self.formule.set_text("")
         self.types.set_selected(0)
         self.dernier = None
         self._dire("")
+        self.set_visible(False)
         self._activite()
 
     def _touche(self, _c, touche, _code, _etat):
         if touche == Gdk.KEY_Escape:
-            self.vider()
-            self.get_root().set_focus(None)
+            self.abandonner()
             return True
         if touche == Gdk.KEY_equal and self.focus[0].contains_focus():
             # « ttc = » tapé dans le nom fait passer à la formule.
@@ -89,16 +134,16 @@ class BarreFormule(Gtk.Box):
 
     def _activite(self):
         # Une formule commencée garde la main, même si l'on fait défiler la table.
-        actif = bool(self.formule.get_text().strip()) or any(f.contains_focus() for f in self.focus)
+        actif = self.en_cours()
         if actif != self.actif:
             self.actif = actif
-            self.message.set_visible(actif)
             if actif and not self.formule.get_text().strip():
                 self._dire("")
             self.sur_saisie(self.inserer_colonne if actif else None)
 
     def _dire(self, texte, erreur=False):
-        self.message.set_label(texte or INVITE)
+        invite = "Calcul de cette colonne. Clique dedans pour le modifier." if self.edition and not self.actif else INVITE
+        self.message.set_label(texte or invite)
         self.message.set_tooltip_text(texte or None)
         (self.message.add_css_class if erreur else self.message.remove_css_class)("error")
 
@@ -126,6 +171,9 @@ class BarreFormule(Gtk.Box):
 
     # -- code --
 
+    def _etape(self):
+        return self.edition[0] if self.edition else None
+
     def _code(self):
         table, _ = self.etat()
         nom, _, suite = self.nom.get_text().partition("=")  # « ttc = … » collé dans le nom
@@ -134,12 +182,12 @@ class BarreFormule(Gtk.Box):
             nom, f = m[1], m[2]
         f = f.removeprefix("=")
         genre = "auto" if not self.types.get_selected() else TYPES[self.types.get_selected() - 1][0]
-        return nom, OPERATIONS["colonne"].ecrire(table, {"nom": nom or "resultat", "type": genre, "formule": f})
+        return nom, OPERATIONS["colonne"].ecrire(table, {"nom": nom or "resultat", "type": genre, "formule": f, "tolerer": bool(self.edition and self.edition[1].get("tolerer"))})
 
     def _essayer(self):
         self.attente = 0
         table, colonnes = self.etat()
-        if not table or not self.formule.get_text().strip():
+        if not table or not self.formule.get_text().strip() or (self.edition and not self.en_cours()):
             self._dire("")
             return GLib.SOURCE_REMOVE
         try:
@@ -149,7 +197,7 @@ class BarreFormule(Gtk.Box):
             return GLib.SOURCE_REMOVE
         tour = self.tour
         # Montrer des valeurs n'est gratuit que si la formule se calcule ligne à ligne.
-        self.verifier(code, 0 if AGREGATS.search(code) else 5, lambda r: self._verifie(r, tour, nom, [c for c, _ in colonnes]))
+        self.verifier(code, 0 if AGREGATS.search(code) else 5, lambda r: self._verifie(r, tour, nom, [c for c, _ in colonnes]), self._etape())
         return GLib.SOURCE_REMOVE
 
     def _verifie(self, r, tour, nom, avant):
@@ -167,7 +215,7 @@ class BarreFormule(Gtk.Box):
         texte = f"Résultat : {libelle_type(colonnes[i][1])}"
         if r.get("apercu"):
             texte += "   " + "  ·  ".join(cellule(x[i], colonnes[i][1])[:30] for x in r["apercu"]["lignes"])
-        if nom in avant:
+        if nom in avant and not (self.edition and nom == self.edition[1]["nom"]):
             texte = f"Remplace la colonne « {nom} ». {texte}"
         elif not nom:
             texte += "   (il manque le nom de la colonne)"
@@ -195,7 +243,7 @@ class BarreFormule(Gtk.Box):
             return
         # La formule est essayée avant d'entrer dans le script, sans attendre un long calcul en cours.
         self.tour += 1
-        tour = self.tour
+        tour, etape = self.tour, self._etape()
 
         def conclure(r):
             if tour != self.tour:
@@ -205,10 +253,9 @@ class BarreFormule(Gtk.Box):
                 self.formule.add_css_class("error")
                 self._dire(erreur["message"], True)
                 return GLib.SOURCE_REMOVE
-            self.vider()
-            self.get_root().set_focus(None)
-            self.valider(nom, code)
+            self.abandonner()
+            self.valider(nom, code, etape)
             return GLib.SOURCE_REMOVE
 
-        self.verifier(code, 0, conclure)
+        self.verifier(code, 0, conclure, etape)
         GLib.timeout_add(1500, conclure, None)

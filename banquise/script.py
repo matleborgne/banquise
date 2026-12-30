@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import io
+import json
 import os
 import re
 import tokenize
@@ -229,6 +230,14 @@ def formats(source: str) -> dict[tuple[str, str], str]:
     return {(m[1], m[2]): m[3] for m in _LIGNE_FORMAT.finditer(source)}
 
 
+def _inserer_reglages(lignes: list[str], nouvelles: list[str]):
+    """Les réglages d'affichage restent groupés en tête, sous l'import de Polars."""
+    i = max((n + 1 for n, x in enumerate(lignes) if x.startswith(FORMAT)), default=None)
+    if i is None:
+        i = next((n + 1 for n, x in enumerate(lignes) if x.startswith("import polars as pl")), 0)
+    lignes[i:i] = nouvelles
+
+
 def changer_formats(source: str, table: str, colonnes: list[str], code: str) -> str:
     """Pose, remplace ou retire (code vide) le format de colonnes."""
     lignes = _avec_fin(source).splitlines(keepends=True)
@@ -239,11 +248,33 @@ def changer_formats(source: str, table: str, colonnes: list[str], code: str) -> 
             garder.append(ligne)
     if code:
         nouvelles = [f"{FORMAT}{table}[{c}] = {code}\n" for c in colonnes]
-        # Les formats restent groupés en tête, sous l'import de Polars.
-        i = max((n + 1 for n, x in enumerate(garder) if x.startswith(FORMAT)), default=None)
-        if i is None:
-            i = next((n + 1 for n, x in enumerate(garder) if x.startswith("import polars as pl")), 0)
-        garder[i:i] = nouvelles
+        _inserer_reglages(garder, nouvelles)
+    return "".join(garder)
+
+
+_LIGNE_VUE = re.compile(r"^#: (\w+) = (\{.*\})\s*$", re.M)
+
+
+def vues(source: str) -> dict[str, dict]:
+    """Réglages d'affichage de chaque table : colonnes masquées, colonnes et lignes figées."""
+    sortie = {}
+    for m in _LIGNE_VUE.finditer(source):
+        try:
+            v = json.loads(m[2])
+            sortie[m[1]] = {"masquer": list(map(str, v.get("masquer", []))), "figer": list(map(str, v.get("figer", []))), "lignes": int(v.get("lignes", 0))}
+        except (ValueError, TypeError, AttributeError):
+            continue  # ligne abîmée à la main : la table s'affiche normalement
+    return sortie
+
+
+def changer_vue(source: str, table: str, **reglages) -> str:
+    """Change les réglages d'affichage d'une table, gardés dans une ligne « #: table = {…} »."""
+    vue = vues(source).get(table, {}) | reglages
+    lignes = _avec_fin(source).splitlines(keepends=True)
+    garder = [x for x in lignes if not ((m := _LIGNE_VUE.match(x)) and m[1] == table)]
+    vue = {k: v for k, v in vue.items() if v}
+    if vue:
+        _inserer_reglages(garder, [f"{FORMAT}{table} = {json.dumps(vue, ensure_ascii=False)}\n"])
     return "".join(garder)
 
 
@@ -254,3 +285,40 @@ def format_de(connus: dict, table: str, colonne: str) -> str:
     """Format de la colonne ; à défaut, celui de la même colonne dans une autre table."""
     code = connus.get((table, colonne)) or next((f for (_, c), f in reversed(connus.items()) if c == colonne and f != STANDARD), "")
     return "" if code == STANDARD else code
+
+
+# --- Ce que les étapes disent de la table affichée ----------------------------
+
+
+def colonnes_citees(formule: str) -> set[str]:
+    """Colonnes entre crochets d'une formule, hors des textes entre guillemets."""
+    return set(re.findall(r"\[([^\[\]]+)\]", re.sub(r'"[^"]*"', "", formule)))
+
+
+def etat_colonnes(liste: list[Etape], table: str) -> tuple[dict[int, set[str]], dict[str, int]]:
+    """Filtres et calculs encore visibles dans une table.
+
+    Rend {étape de filtre: colonnes concernées} et {colonne calculée: étape}.
+    """
+    filtres, calculs = {}, {}
+    for i, e in enumerate(liste):
+        if not e.active or e.cible != table:
+            continue
+        if e.genre == "source" or (e.genre == "operation" and e.table != table):
+            filtres, calculs = {}, {}
+        if e.operation == "filtrer":
+            filtres[i] = colonnes_citees(e.params["formule"])
+        elif e.operation == "retirer_vides":
+            filtres[i] = set(e.params["colonnes"])
+        elif e.operation == "colonne":
+            calculs[e.params["nom"]] = i
+        elif e.operation == "renommer":
+            noms = {x["colonne"]: x["nouveau"] for x in e.params["noms"]}
+            filtres = {k: {noms.get(c, c) for c in v} for k, v in filtres.items()}
+            calculs = {noms.get(c, c): k for c, k in calculs.items()}
+        elif e.operation in ("regrouper", "vers_large", "vers_long"):
+            filtres, calculs = {}, {}
+        elif e.operation == "supprimer":
+            for c in e.params["colonnes"]:
+                calculs.pop(c, None)
+    return filtres, calculs

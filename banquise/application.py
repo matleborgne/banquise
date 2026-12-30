@@ -7,8 +7,19 @@ from .fenetre import Fenetre
 
 CSS = """
 /* Des gris distincts séparent les zones ; seules les données restent sur fond blanc. */
-.zone-onglets { background: var(--sidebar-bg-color); padding: 4px 6px; }
-.barre-formule { background: var(--sidebar-bg-color); padding: 2px 6px 8px 6px; }
+.zone-onglets { background: color-mix(in srgb, var(--sidebar-bg-color), var(--view-fg-color) 9%); padding: 6px 8px 0 8px; }
+.onglet { background: color-mix(in srgb, var(--sidebar-bg-color), var(--view-fg-color) 3%); border-radius: 9px 9px 0 0; margin-top: 3px; box-shadow: inset 0 -5px 5px -5px rgb(0 0 0 / 22%); }
+.onglet:hover { background: color-mix(in srgb, var(--sidebar-bg-color), var(--view-bg-color) 45%); }
+.onglet > button { background: none; min-height: 30px; padding: 3px 14px; border-radius: 9px 9px 0 0; font-weight: normal; }
+.onglet > button.fermer { min-height: 20px; min-width: 20px; padding: 2px; margin-right: 7px; }
+.onglet.actif { background: var(--view-bg-color); margin-top: 0; box-shadow: 0 -1px 4px rgb(0 0 0 / 28%), inset 0 3px 0 0 var(--accent-bg-color); }
+.onglet.actif > button { font-weight: bold; padding-top: 6px; }
+.zone-filtres { background: color-mix(in srgb, var(--view-bg-color), #f5b81a 16%); padding: 5px 10px; }
+.filtre { background: color-mix(in srgb, var(--view-bg-color), #f5b81a 42%); border-radius: 99px; }
+.filtre > button { background: none; min-height: 22px; padding: 1px 4px 1px 12px; font-weight: normal; }
+.filtre > button.fermer { min-width: 20px; min-height: 20px; padding: 2px; margin-right: 3px; }
+.tete-stats { padding: 6px 10px; background: var(--sidebar-bg-color); }
+.barre-formule { background: var(--sidebar-bg-color); padding: 7px 6px 7px 6px; }
 .barre-formule entry { background-color: var(--view-bg-color); }
 .panneau { background: var(--sidebar-bg-color); }
 .pied { background: var(--sidebar-bg-color); padding: 2px 6px 2px 9px; }
@@ -21,10 +32,8 @@ CSS = """
 
 .dense > row { min-height: 0; }
 .dense > row > box.header { min-height: 36px; }
-.pied-stats { padding: 0 12px 8px 12px; }
 .pied spinbutton { min-height: 28px; }
 .pied button { min-height: 26px; padding-top: 2px; padding-bottom: 2px; }
-.bouton-plus { border-radius: 0; min-width: 40px; }
 .titre-colonne { padding: 2px 8px; min-height: 22px; font-weight: normal; }
 
 scrolledwindow > scrollbar { background-color: color-mix(in srgb, var(--view-bg-color), var(--view-fg-color) 7%); }

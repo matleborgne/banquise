@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 import re
 from dataclasses import dataclass, field
+from datetime import date
 
 from .formule import FormuleErreur, chaine, crochets, traduire
 
@@ -591,7 +592,10 @@ class VersLarge(Operation):
     def appel(self, table, p):
         exiger(p["index"], "Choisis au moins une colonne en lignes")
         exiger(p["titres"], "Choisis les valeurs à mettre en colonnes")
-        titres = "[" + ", ".join(chaine(t) if isinstance(t, str) else repr(t) for t in p["titres"]) + "]"
+        dates = isinstance(p["titres"][0], date)
+        titres = "[" + ", ".join(chaine(str(t)) if dates or isinstance(t, str) else repr(t) for t in p["titres"]) + "]"
+        if dates:
+            titres = f"pl.Series({titres}).str.to_date()"
         index = liste(p["index"])
         return (
             f"{table}.pivot(on={chaine(p['colonne'])}, on_columns={titres}, index={index}, "
@@ -600,7 +604,9 @@ class VersLarge(Operation):
 
     def lire(self, ins, commentaire):
         if [a[0] for a in ins.appels] == ["pivot", "sort"]:
-            kw = ins.appels[0][2]
+            kw = dict(ins.appels[0][2])
+            if isinstance(kw["on_columns"], ast.AST):
+                kw["on_columns"] = [date.fromisoformat(t) for t in ast.literal_eval(kw["on_columns"].func.value.value.args[0])]
             return {"index": kw["index"], "colonne": kw["on"], "titres": kw["on_columns"], "valeur": kw["values"], "fonction": kw["aggregate_function"]}
 
     def resume(self, p):
