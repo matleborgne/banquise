@@ -10,6 +10,7 @@ correspond encore à la formule écrite en commentaire.
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 import unicodedata
@@ -180,8 +181,26 @@ def _si_vide(a):
 def _dans(a):
     for x in a[1:]:
         if x.genre == "expr":
-            raise FormuleErreur("DANS attend une liste de valeurs fixes")
-    return a[0].methode(f"is_in([{', '.join(x.code for x in a[1:])}])")
+            return _dans_dates(a)
+    codes = [x.code for x in a[1:]]
+    if any(re.search(r"[.e]", x.code) for x in a[1:] if x.genre == "nombre"):
+        codes = [f"{c}.0" if x.genre == "nombre" and re.fullmatch(r"-?\d+", c) else c for x, c in zip(a[1:], codes, strict=True)]
+    return a[0].methode(f"is_in([{', '.join(codes)}])")
+
+
+def _dans_dates(a):
+    """Liste de DATE(…) ou de DATEHEURE(…) : Polars les veut dans une série."""
+    lues = [re.fullmatch(r"pl\.(date|datetime)\(([\d, ]+)\)", x.code) for x in a[1:]]
+    if None in lues or len({m[1] for m in lues}) > 1:
+        raise FormuleErreur("DANS attend une liste de valeurs fixes, toutes du même type")
+    textes = []
+    for m in lues:
+        n = [*map(int, m[2].split(","))]
+        jour = f"{n[0]:04}-{n[1]:02}-{n[2]:02}"
+        n += [0] * (7 - len(n))
+        textes.append(chaine(jour if m[1] == "date" else f"{jour} {n[3]:02}:{n[4]:02}:{n[5]:02}" + (f".{n[6]:06}" if n[6] else "")))
+    lire = "str.to_date()" if lues[0][1] == "date" else 'str.to_datetime("%Y-%m-%d %H:%M:%S%.f")'
+    return a[0].methode(f"is_in(pl.Series([{', '.join(textes)}]).{lire}.implode())")
 
 
 def _agregat(noms, usage, aide, methode, horizontal=None):
@@ -297,25 +316,70 @@ def _supprespace(a):
     return a[0].methode(r'str.strip_chars().str.replace_all(r" {2,}", " ")')
 
 
-@fonction("SUBSTITUE SUBSTITUTE", 3, 3, 'SUBSTITUE([a]; "x"; "y")', "Remplace un texte par un autre")
+# Recherches : majuscules et minuscules sont confondues, sauf si le dernier argument est VRAI.
+RECHERCHES = {"SUBSTITUE": 3, "SUBSTITUTE": 3, "CONTIENT": 2, "COMMENCE.PAR": 2, "FINIT.PAR": 2}
+_CASSE = "Ajoute VRAI à la fin pour distinguer les majuscules"
+
+
+def _respecter(a, i: int) -> bool:
+    if len(a) <= i:
+        return False
+    if a[i].genre != "bool":
+        raise FormuleErreur("Le dernier argument est VRAI pour distinguer les majuscules, ou FAUX")
+    return a[i].code == "True"
+
+
+def _motif(n: Noeud, quoi: str, avant="", apres="") -> str:
+    """Le texte cherché, en expression régulière qui ignore la casse."""
+    texte = ast.literal_eval(_litteral_texte(n, quoi))
+    return chaine("(?i)" + avant + re.sub(r"([\\.+*?()|\[\]{}^$])", r"\\\1", texte) + apres)
+
+
+@fonction("SUBSTITUE SUBSTITUTE", 3, 4, 'SUBSTITUE([a]; "x"; "y")', f"Remplace un texte par un autre. {_CASSE}")
 def _substitue(a):
     x, y = _litteral_texte(a[1], "Le texte cherché"), _litteral_texte(a[2], "Le remplacement")
-    return a[0].methode(f"str.replace_all({x}, {y}, literal=True)")
+    if _respecter(a, 3):
+        return a[0].methode(f"str.replace_all({x}, {y}, literal=True)")
+    return a[0].methode(f"str.replace_all({_motif(a[1], 'Le texte cherché')}, {y.replace('$', '$$')})")
 
 
-@fonction("CONTIENT", 2, 2, 'CONTIENT([a]; "x")', "Vrai si le texte contient x")
+@fonction("CONTIENT", 2, 3, 'CONTIENT([a]; "x")', f"Vrai si le texte contient x. {_CASSE}")
 def _contient(a):
-    return a[0].methode(f"str.contains({_litteral_texte(a[1], 'Le texte cherché')}, literal=True)")
+    if _respecter(a, 2):
+        return a[0].methode(f"str.contains({_litteral_texte(a[1], 'Le texte cherché')}, literal=True)")
+    return a[0].methode(f"str.contains({_motif(a[1], 'Le texte cherché')})")
 
 
-@fonction("COMMENCE.PAR", 2, 2, 'COMMENCE.PAR([a]; "x")', "Vrai si le texte commence par x")
+@fonction("COMMENCE.PAR", 2, 3, 'COMMENCE.PAR([a]; "x")', f"Vrai si le texte commence par x. {_CASSE}")
 def _commence(a):
-    return a[0].methode(f"str.starts_with({_litteral_texte(a[1], 'Le début')})")
+    if _respecter(a, 2):
+        return a[0].methode(f"str.starts_with({_litteral_texte(a[1], 'Le début')})")
+    return a[0].methode(f"str.contains({_motif(a[1], 'Le début', avant='^')})")
 
 
-@fonction("FINIT.PAR", 2, 2, 'FINIT.PAR([a]; "x")', "Vrai si le texte finit par x")
+@fonction("FINIT.PAR", 2, 3, 'FINIT.PAR([a]; "x")', f"Vrai si le texte finit par x. {_CASSE}")
 def _finit(a):
-    return a[0].methode(f"str.ends_with({_litteral_texte(a[1], 'La fin')})")
+    if _respecter(a, 2):
+        return a[0].methode(f"str.ends_with({_litteral_texte(a[1], 'La fin')})")
+    return a[0].methode(f"str.contains({_motif(a[1], 'La fin', apres='$')})")
+
+
+def distinguer_casse(source: str) -> str:
+    """La même formule, où chaque recherche distingue les majuscules : c'était la règle jusqu'à la version 0.7."""
+    jetons, pile, ajouts = _jetons(source), [], []
+    for k, (genre, texte, position) in enumerate(jetons):
+        if texte == "(" and genre == "op":
+            avant = jetons[k - 1] if k else ("", "", 0)
+            pile.append([RECHERCHES.get(_cle(avant[1])) if avant[0] == "nom" else None, 1])
+        elif texte == ";" and genre == "op" and pile:
+            pile[-1][1] += 1
+        elif texte == ")" and genre == "op" and pile:
+            attendus, n = pile.pop()
+            if n == attendus:
+                ajouts.append(position)
+    for p in reversed(ajouts):
+        source = source[:p] + "; VRAI" + source[p:]
+    return source
 
 
 @fonction("REGEX.EXTRAIRE", 2, 2, r'REGEX.EXTRAIRE([a]; "(\d+)")', "Premier groupe d'une expression régulière")

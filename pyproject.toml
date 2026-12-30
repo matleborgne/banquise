@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "banquise"
-version = "0.7.0"
+version = "0.8.0"
 description = "Tables de données massives pour GNOME, avec Polars"
 requires-python = ">=3.12"
 dependencies = ["polars>=2.2", "fastexcel", "xlsxwriter", "pygobject"]

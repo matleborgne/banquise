@@ -283,3 +283,25 @@ def test_totaux_et_resume():
     assert r["lignes"] == 4 and r["colonnes"] == [
         {"vides": 1}, {"vides": 1, "somme": 8, "moyenne": 8 / 3}, {"vides": 2, "premiere": "2024-03-04", "derniere": "2025-01-02"},
     ]
+
+
+def test_choix_pour_un_filtre():
+    code = (
+        'import polars as pl\nimport datetime as dt\nt = pl.LazyFrame({"s": ["b", "A", "b", None, "é(", ""], "n": [3.5, 1.0, float("nan"), None, 1.0, 2.0],'
+        ' "d": [dt.date(2024, 5, 6), None, None, None, None, dt.date(2023, 1, 2)], "l": [[1]] * 6})\n'
+    )
+
+    def choix(c, **q):
+        return moteur.traiter({"op": "choix", "code": code, "table": "t", "colonne": c, **q})
+
+    r = choix("s")
+    assert r["valeurs"] == ["", "A", "b", "é(", None] and r["nombres"] == [1, 1, 2, 1, 1] and all(r["gardees"]) and not r["tronque"]
+    assert choix("s", gardes=['pl.col("s") == "b"', 'pl.col("s").is_not_null()'])["gardees"] == [False, False, True, False, False]
+    assert choix("s", recherche="É(")["valeurs"] == ["é("]
+    r = choix("s", maximum=1)
+    assert r["valeurs"] == ["b"] and r["tronque"]
+    r = choix("n")
+    assert r["valeurs"] == [1.0, 2.0, 3.5, None] and r["tronque"]
+    assert choix("n", recherche="3,5")["valeurs"] == [3.5]
+    assert choix("d", recherche="/2023")["valeurs"] == ["2023-01-02"]
+    assert "echec" in choix("l")

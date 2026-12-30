@@ -55,6 +55,28 @@ def filtres(colonne: str, dtype: str, v) -> list[list[tuple[str, str, str]]]:
     return sections
 
 
+def formule_choix(colonne: str, dtype: str, valeurs: list, exclure: bool, vides: bool | None) -> str:
+    """Filtre d'une liste de cases : ne garder que `valeurs`, ou tout sauf elles. `vides` : garder les cases vides, ou None s'il n'y en a pas."""
+    c = crochets(colonne)
+    textes = [valeur(float(v) if dtype.startswith("Decimal") else v, dtype) for v in valeurs]
+    if not textes:
+        return f"NON(ESTVIDE({c}))" if exclure else f"ESTVIDE({c})"
+    if len(textes) == 1:
+        f = f"{c} {'<>' if exclure else '='} {textes[0]}"
+    elif dtype.startswith("Decimal"):  # Polars ne cherche pas un décimal exact dans une liste
+        if len(textes) > 200:
+            raise FormuleErreur("Trop de valeurs pour cette colonne de décimaux exacts : choisis-en 200 au plus")
+        f = f"{'ET' if exclure else 'OU'}({'; '.join(f'{c} {'<>' if exclure else '='} {t}' for t in textes)})"
+    else:
+        f = f"DANS({c}; {'; '.join(textes)})"
+        f = f"NON({f})" if exclure else f
+    if vides is None or (vides and exclure and len(textes) == 1):  # « <> » garde déjà les vides
+        return f
+    if vides:
+        return f"OU(ESTVIDE({c}); {f})"
+    return f"ET(NON(ESTVIDE({c})); {f})" if exclure else f
+
+
 def _periode(c, debut: dt.date, fin: dt.date) -> str:
     a, b = (f"DATE({x.year}; {x.month}; {x.day})" for x in (debut, fin))
     return f"ET({c} >= {a}; {c} < {b})"

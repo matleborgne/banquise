@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
-from gi.repository import Gio, GLib, Gtk
+from gi.repository import Gdk, Gio, GLib, GObject, Gtk
 
 
 class Onglets(Gtk.Box):
     """`sur_choix(cle)` et `sur_fermeture(cle)` sont appelés quand l'utilisateur agit."""
 
-    def __init__(self, sur_choix, sur_fermeture):
+    def __init__(self, sur_choix, sur_fermeture, sur_deplacement, sur_renommage):
         super().__init__(css_classes=["zone-onglets"])
         self.sur_choix, self.sur_fermeture = sur_choix, sur_fermeture
+        # sur_deplacement(cle, repere, apres) ; sur_renommage(cle, nouveau) rend un message d'erreur ou None
+        self.sur_deplacement, self.sur_renommage = sur_deplacement, sur_renommage
+        self.bulle = None
         self.boutons: dict[str, Gtk.ToggleButton] = {}
         self.contenu: list = []
         self.actif = None
@@ -60,6 +63,8 @@ class Onglets(Gtk.Box):
                     x.connect("clicked", lambda _b, cle=cle: self.sur_fermeture(cle))
                     boite.append(x)
                 self.boutons[cle] = b
+                if not cle.startswith("stats:"):
+                    self._table(boite, cle, titre)
                 self.rangee.append(boite)
         self.defil.set_visible(bool(contenu))
         self.actif = actif
@@ -74,3 +79,118 @@ class Onglets(Gtk.Box):
 
     def set_active_name(self, cle):
         self.boutons[cle].set_active(True)
+
+    # -- déplacer et renommer une table --
+
+    def _table(self, boite, cle, titre):
+        clic = Gtk.GestureClick(button=0, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+
+        def appuye(g, n, _x, _y):
+            if g.get_current_button() == 3:
+                g.set_state(Gtk.EventSequenceState.CLAIMED)
+                self._menu(boite, cle)
+            elif g.get_current_button() == 1 and n == 2:
+                g.set_state(Gtk.EventSequenceState.CLAIMED)
+                self.renommer(cle)
+
+        clic.connect("pressed", appuye)
+        boite.add_controller(clic)
+        source = Gtk.DragSource(actions=Gdk.DragAction.MOVE, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        source.connect("prepare", lambda *_: Gdk.ContentProvider.new_for_value(GObject.Value(str, f"onglet:{cle}")))
+        source.connect("drag-begin", lambda d, _x: d.set_icon(Gtk.WidgetPaintable(widget=boite), 0, 0))
+        boite.add_controller(source)
+        depot = Gtk.DropTarget.new(str, Gdk.DragAction.MOVE)
+
+        def marquer(x=None):
+            milieu = boite.get_width() / 2
+            for nom, actif in (("depot-avant", x is not None and x < milieu), ("depot-apres", x is not None and x >= milieu)):
+                (boite.add_css_class if actif else boite.remove_css_class)(nom)
+
+        def bouger(_d, x, _y):
+            marquer(x)
+            return Gdk.DragAction.MOVE
+
+        def deposer(_d, v, x, _y):
+            marquer()
+            if not v.startswith("onglet:"):
+                return False
+            autre = v.removeprefix("onglet:")
+            if autre != cle:
+                self.sur_deplacement(autre, cle, x >= boite.get_width() / 2)
+            return True
+
+        depot.connect("motion", bouger)
+        depot.connect("leave", lambda _d: marquer())
+        depot.connect("drop", deposer)
+        boite.add_controller(depot)
+
+    def _ouvrir_bulle(self, bulle, parent):
+        if self.bulle:
+            self.bulle.unparent()
+        self.bulle = bulle
+        bulle.set_parent(self)  # la rangée d'onglets peut être refaite pendant que la bulle est ouverte
+        _, zone = parent.compute_bounds(self)
+        r = Gdk.Rectangle()
+        r.x, r.y, r.width, r.height = int(zone.get_x()), int(zone.get_y()), int(zone.get_width()), int(zone.get_height())
+        bulle.set_pointing_to(r)
+        bulle.set_position(Gtk.PositionType.BOTTOM)
+        bulle.popup()
+
+    def _menu(self, boite, cle):
+        tables = [c for c, *_ in self.contenu if not c.startswith("stats:")]
+        i = tables.index(cle)
+        menu = Gio.Menu()
+        for section in (
+            [("renommer", "Renommer…")],
+            [*([("gauche", "Déplacer à gauche")] if i else []), *([("droite", "Déplacer à droite")] if i < len(tables) - 1 else [])],
+            [("fermer", "Fermer")],
+        ):
+            s = Gio.Menu()
+            for action, texte in section:
+                item = Gio.MenuItem.new(texte, None)
+                item.set_action_and_target_value("win.onglet", GLib.Variant("(ss)", (action, cle)))
+                s.append_item(item)
+            menu.append_section(None, s)
+        self._ouvrir_bulle(Gtk.PopoverMenu(menu_model=menu, has_arrow=False), boite)
+
+    def agir(self, action, cle):
+        """Choix fait dans le menu d'un onglet."""
+        tables = [c for c, *_ in self.contenu if not c.startswith("stats:")]
+        if cle not in tables:
+            return
+        i = tables.index(cle)
+        if action == "renommer":
+            self.renommer(cle)
+        elif action == "fermer":
+            self.sur_fermeture(cle)
+        elif action == "gauche" and i:
+            self.sur_deplacement(cle, tables[i - 1], False)
+        elif action == "droite" and i < len(tables) - 1:
+            self.sur_deplacement(cle, tables[i + 1], True)
+
+    def renommer(self, cle):
+        boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        ligne = Gtk.Box(spacing=6)
+        saisie = Gtk.Entry(text=cle, width_chars=24)
+        bouton = Gtk.Button(label="Renommer", css_classes=["suggested-action"])
+        message = Gtk.Label(xalign=0, wrap=True, max_width_chars=36, visible=False, css_classes=["error", "caption"])
+        ligne.append(saisie)
+        ligne.append(bouton)
+        boite.append(ligne)
+        boite.append(message)
+        bulle = Gtk.Popover(child=boite)
+
+        def valider(*_):
+            erreur = self.sur_renommage(cle, saisie.get_text())
+            if erreur:
+                message.set_label(erreur)
+                message.set_visible(True)
+                saisie.grab_focus()
+            else:
+                bulle.popdown()
+
+        saisie.connect("activate", valider)
+        bouton.connect("clicked", valider)
+        self.saisie = saisie
+        self._ouvrir_bulle(bulle, self.boutons[cle].get_parent())
+        saisie.grab_focus()

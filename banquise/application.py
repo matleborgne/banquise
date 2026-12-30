@@ -27,6 +27,11 @@ CSS = """
 .etapes > row { background: var(--view-bg-color); margin: 2px 4px; padding: 0 4px; }
 .etapes > row:hover { background: color-mix(in srgb, var(--view-bg-color), var(--view-fg-color) 6%); }
 .etapes > row:selected { background: color-mix(in srgb, var(--view-bg-color), var(--accent-bg-color) 25%); }
+.onglet.depot-avant { box-shadow: -3px 0 0 0 var(--accent-bg-color); }
+.onglet.depot-apres { box-shadow: 3px 0 0 0 var(--accent-bg-color); }
+.filtre-colonne .action-filtre { font-weight: normal; padding: 4px 8px; }
+.filtre-colonne listview > row { padding: 3px 4px; }
+.filtre-colonne .tout { padding: 2px 4px; }
 .etapes > row.depot-avant { box-shadow: 0 -3px 0 0 var(--accent-bg-color); }
 .etapes > row.depot-apres { box-shadow: 0 3px 0 0 var(--accent-bg-color); }
 

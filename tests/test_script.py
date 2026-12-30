@@ -211,3 +211,38 @@ def test_fermer():
         assert script.fermer(code + suite, "a") == (code + suite, qui)
     s = script.changer_vue(code, "a", ferme=True)
     assert script.vues(s)["a"]["ferme"] is True and script.changer_vue(s, "a", ferme=False) == code
+
+
+def test_ancienne_recherche():
+    """Un filtre écrit avant la version 0.8 reste une étape modifiable, avec le même résultat."""
+    code = 'import polars as pl\nt = pl.scan_csv(\'a\')\nt = t.filter(pl.col("n").str.contains("ab", literal=True))  # filtre : CONTIENT([n]; "ab")\n'
+    e = script.etapes(code)[-1]
+    assert e.operation == "filtrer" and e.params == {"formule": 'CONTIENT([n]; "ab"; VRAI)'}
+
+
+def test_ordre_des_onglets():
+    s = "import polars as pl\n#: a[x] = 0\na = pl.scan_csv('a')\n"
+    s1 = script.changer_ordre(s, ["b", "a"])
+    assert script.ordre(s1) == ["b", "a"] and script.vues(s1) == {} and script.formats(s1) == {("a", "x"): "0"}
+    assert script.changer_ordre(s1, []) == s and script.ordre("#: onglets = [1, }\n#: onglets = [2]\n") == []
+    assert script.ordre(script.fermer(s1, "a")[0]) == ["b"]
+
+
+def test_renommer_table():
+    code = "import polars as pl\n" + "\n".join([
+        "#: a[a] = 0", '#: a = {"lignes": 1}', '#: onglets = ["b", "a"]', "a = pl.scan_csv('a.csv')", "b = pl.scan_csv('b.csv')",
+        OPERATIONS["filtrer"].ecrire("a", {"formule": '[a] = "é a"'}),
+        OPERATIONS["joindre"].ecrire("b", {"autre": "a", "mode": "left", "cles": [{"gauche": "k", "droite": "k"}], "premiere": True}),
+        OPERATIONS["correspondance"].ecrire("b", {"autre": "a", "reference": "a", "valeur": "v", "cle": "k", "nom": "é"}),
+        "#~ " + OPERATIONS["trier"].ecrire("a", {"cles": [{"colonne": "a", "sens": "asc"}]}),
+        'c = pl.concat([b, a], how="diagonal_relaxed")', 'd = {"é": a, "a": 1}["é"].select(pl.col("a"))',
+    ]) + "\n"
+    r = script.renommer_table(code, "a", "ventes")
+    avant, apres = script.etapes(code), script.etapes(r)
+    assert [e.operation for e in avant] == [e.operation for e in apres] and [e.active for e in avant] == [e.active for e in apres]
+    assert script.ordre(r) == ["b", "ventes"] and script.formats(r) == {("ventes", "a"): "0"} and script.vues(r)["ventes"]["lignes"] == 1
+    assert '#~ ventes = ventes.sort(["a"]' in r and "é = ventes[v] pour [k]" in r and '{"é": ventes, "a": 1}' in r and '[a] = "é a"' in r
+    jointure = next(e for e in apres if e.operation == "joindre")
+    assert jointure.params["autre"] == "ventes" and jointure.params["suffixe"] == "_a"  # les colonnes gardent leur nom
+    assert "a" not in script.noms_pris(r) and "ventes" in script.noms_pris(r)
+    assert script.renommer_table(r, "ventes", "a") == code

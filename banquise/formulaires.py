@@ -402,6 +402,7 @@ class Formulaire(FenetreOutil):
 
             params = params | {"autre": max((t for t in tables if t != table), key=commune, default="")}
         self.cle_connue = params.get("cle") or ""
+        self.suffixe = (params.get("autre"), params["suffixe"]) if params.get("suffixe") else None
         self.widgets = {}
         corps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, margin_top=12, margin_bottom=18, margin_start=18, margin_end=18)
         groupe = None
@@ -671,6 +672,8 @@ class Formulaire(FenetreOutil):
 
     def _params_complets(self):
         p = self.params()
+        if self.op.id == "joindre" and self.suffixe and p["autre"] == self.suffixe[0]:
+            return p | {"suffixe": self.suffixe[1]}
         if self.op.id == "convertir":
             return self.op.completer(p, self.tables.get(self.table, []))
         return self.op.completer(p, self.tables.get(self.table, []), self._colonnes_de("autre")) if self.op.id == "correspondance" else p

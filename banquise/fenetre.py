@@ -13,10 +13,11 @@ from .barre_formule import BarreFormule
 from .client import Client, Tache
 from .dialogue_format import DialogueFormat
 from .dialogue_import import DialogueImport
-from .formulaires import Formulaire, ListeCoches, RemplirVides
-from .formule import FormuleErreur, chaine, crochets, valeur
+from .filtre_colonne import FiltreColonne
+from .formulaires import AGREGATS, Formulaire, ListeCoches, RemplirVides
+from .formule import FormuleErreur, chaine, crochets, traduire, valeur
 from .onglets import Onglets
-from .operations import OPERATIONS
+from .operations import OPERATIONS, SaisieErreur, identifiant
 from .outils import FenetreOutil, barre_choix
 from .pied import dire_colonnes, dire_lignes, pluriel
 from .statistiques import COLONNES, PageStatistiques, StatistiquesColonne
@@ -95,6 +96,7 @@ class Fenetre(Adw.ApplicationWindow):
         action("statistiques", lambda: self.statistiques_vue())
         action("valeur", self._action_valeur, "(ss)")
         action("selection", self._action_selection, "(ss)")
+        action("onglet", lambda p: self.onglets.agir(*p), "(ss)")
         action("vue", self._action_vue, "(ss)")
         action("nouveau", self.nouveau)
 
@@ -155,9 +157,10 @@ class Fenetre(Adw.ApplicationWindow):
         self._action_banniere = lambda: None
 
         # Table
-        self.onglets = Onglets(self._onglet, self._fermer_onglet)
+        self.onglets = Onglets(self._onglet, self._fermer_onglet, self._deplacer_onglet, self._renommer_table)
         self.tableau = Tableau(
-            self._double_clic, self._menu_colonne, self._menu_valeur, self._menu_selection, self._menu_ligne, self.nouvelle_formule, self._selection
+            self._double_clic, self._menu_colonne, self._menu_valeur, self._menu_selection, self._menu_ligne, self.nouvelle_formule, self._selection,
+            self._filtre_colonne,
         )
         self.formule = BarreFormule(
             lambda: (self.table, self.tables.get(self.table, [])), self._verifier_formule, self._formule_validee, self.tableau.capturer
@@ -523,7 +526,8 @@ class Fenetre(Adw.ApplicationWindow):
     def _dire_filtre(self, i) -> str:
         e = self.etapes[i]
         if e.operation == "filtrer":
-            return e.params["formule"]
+            f = e.params["formule"]
+            return f if len(f) <= 300 else f[:299] + "…"
         return (", ".join(e.params["colonnes"]) or "aucune colonne") + (" non vide" if e.params["colonnes"] else " vide")
 
     def _montrer_filtres(self, filtres):
@@ -838,7 +842,7 @@ class Fenetre(Adw.ApplicationWindow):
         table = self.table
         code = OPERATIONS["filtrer"].ecrire(table, {"formule": f})
         self._ajouter(code, table)
-        t = Adw.Toast(title=GLib.markup_escape_text(f"Filtre : {f}"), button_label="Annuler", action_name="win.annuler")
+        t = Adw.Toast(title=GLib.markup_escape_text(f"Filtre : {f if len(f) <= 80 else f[:79] + '…'}"), button_label="Annuler", action_name="win.annuler")
         self.toasts.add_toast(t)
 
     def nouvelle_formule(self, nom="", formule=""):
@@ -1052,6 +1056,72 @@ class Fenetre(Adw.ApplicationWindow):
         self._fin_vue()
         self._ecrire_script(code)
 
+    # -- filtre à cases à cocher -----------------------------------------------
+
+    def _filtres_de(self, c) -> list[int]:
+        """Étapes de filtre qui ne parlent que de cette colonne, et que l'on peut donc remplacer."""
+        trouves = []
+        for i in range(len(self.etapes) - 1, -1, -1):
+            e = self.etapes[i]
+            if e.cible != self.table or not e.active:
+                if e.active and e.genre == "libre":
+                    break  # du code libre a pu lire ou changer cette table
+                continue
+            p = e.params
+            if e.operation == "filtrer":
+                if script.colonnes_citees(p["formule"]) == {c} and not AGREGATS.search(self._texte_etape(e)):
+                    trouves.append(i)
+            elif e.table != e.cible or not (
+                e.operation in ("trier", "correspondance", "retirer_vides") or (e.operation == "colonne" and p["nom"] != c)
+                or (e.operation == "convertir" and c not in [t["colonne"] for t in p["types"]])
+            ):
+                break
+        return trouves[::-1]
+
+    def _filtre_colonne(self, c, dtype):
+        """La bulle ouverte par la flèche d'un titre."""
+        if self.outils or self.suspendu or self.attente or not self.table:
+            return None
+        table, avant = self.table, self.code
+        siens = self._filtres_de(c) if self.etape_vue is None else []
+        base, gardes = avant, [traduire(self.etapes[i].params["formule"]) for i in siens]
+        for i in reversed(siens):
+            base = script.supprimer(base, self.etapes[i])
+        # Une autre table a pu être calculée avec ces filtres : elle ne sert pas ici, seule la nôtre est lue.
+        requete = {"op": "choix", "code": base, "table": table, "colonne": c, "gardes": gardes}
+        if self.etape_vue is not None:
+            requete["jusqua"] = self.etapes[self.etape_vue].fin
+        f = formats.compiler(self._formats(table, self.tableau.colonnes).get(c, ""), dtype)
+
+        def appliquer(mode, valeurs, vides):
+            if self.code != avant:
+                self.dire("Le script a changé entre-temps, rouvre le filtre")
+                return
+            if mode == "tout":
+                if siens:
+                    self._ecrire_script(base)
+                return
+            try:
+                formule = menu_valeur.formule_choix(c, dtype, valeurs, mode == "exclure", vides)
+                code = OPERATIONS["filtrer"].ecrire(table, {"formule": formule})
+            except (FormuleErreur, SaisieErreur, ValueError) as e:
+                self.dire(str(e))
+                return
+            if not siens:
+                self._filtrer(formule)
+                return
+            nouveau = script.remplacer(avant, self.etapes[siens[-1]], code)
+            for i in reversed(siens[:-1]):
+                nouveau = script.supprimer(nouveau, self.etapes[i])
+            self._ecrire_script(nouveau)
+
+        return FiltreColonne(
+            c, lambda v: f(v)[0] if f else cellule(v, dtype),
+            lambda texte, rappel: self.client.demander(requete | {"recherche": texte}, rappel, "valeurs"),
+            appliquer, lambda sens: self._entete((sens, c)), lambda: self._entete(("filtrer", c)),
+            (lambda: self._defiltrer(c)) if c in self.tableau.grille.filtrees else None,
+        )
+
     # -- clic droit sur une valeur --------------------------------------------
 
     def _menu_valeur(self, nom, dtype, v):
@@ -1119,15 +1189,15 @@ class Fenetre(Adw.ApplicationWindow):
         """Ouvre un onglet avec les mesures de chaque colonne de la vue, ou des seules lignes qui vérifient une formule."""
         if not self.table or self.suspendu or self.page:
             return
-        table = self.table
+        table, etat = self.table, {"table": self.table}
         titre = f"{table} : {formule}" if formule else f"{table} : {', '.join(colonnes)}" if colonnes else table
         cle = next((k for k, p in self.pages.items() if p.titre == titre), None) or f"stats:{max([0, *(int(k[6:]) for k in self.pages)]) + 1}"
         sauf = self._reglages()["masquer"]
         jusqua = self.etapes[self.etape_vue].fin if self.etape_vue is not None else None
-        etat = {}
 
         def requete():
             """Toujours sur le script actuel : « Actualiser » suit donc les changements."""
+            table = etat["table"]  # la table a pu être renommée
             q = {"code": self.code, "table": table}
             if jusqua is not None:
                 q["jusqua"] = jusqua
@@ -1142,17 +1212,18 @@ class Fenetre(Adw.ApplicationWindow):
             if "echec" in r:
                 self.dire(r["echec"]["message"])
                 return
-            codes = self._formats(table, [(c["nom"], c["type"]) for c in r["colonnes"]])
+            codes = self._formats(etat["table"], [(c["nom"], c["type"]) for c in r["colonnes"]])
             etat["types"] = {c["nom"]: c["type"] for c in r["colonnes"]}
             if cle not in self.pages:
                 page = self.pages[cle] = PageStatistiques(titre, detail, calculer, lambda: self.get_clipboard().set(page.texte()))
-                page.table = table
+                page.table = etat["table"]
+                page.renommee = lambda nom: etat.update(table=nom)
                 self.contenus.add_named(page, cle)
             self.pages[cle].montrer(r, codes)
             self._ouvrir_page(cle)
 
         def detail(c):
-            self.statistiques(c, etat["requete"], etat["types"][c], self._formats(table, [(c, "")]).get(c, ""))
+            self.statistiques(c, etat["requete"], etat["types"][c], self._formats(etat["table"], [(c, "")]).get(c, ""))
 
         def calculer():
             etat["requete"] = requete()
@@ -1208,8 +1279,49 @@ class Fenetre(Adw.ApplicationWindow):
 
     def _tables_visibles(self) -> list[str]:
         """Tables qui ont un onglet : une table fermée n'en a plus, sauf pendant qu'on la regarde."""
-        vues = script.vues(self.code)
-        return [t for t in self.tables if t == self.table or not vues.get(t, {}).get("ferme")]
+        code = self.code
+        vues, rangs = script.vues(code), script.ordre(code)
+        tables = sorted(self.tables, key=lambda t: rangs.index(t) if t in rangs else len(rangs))
+        return [t for t in tables if t == self.table or not vues.get(t, {}).get("ferme")]
+
+    def _deplacer_onglet(self, table, repere, apres):
+        if self.outils or self.suspendu or self.attente:
+            return
+        rangs = script.ordre(self.code)
+        tables = sorted(self.tables, key=lambda t: rangs.index(t) if t in rangs else len(rangs))
+        if table not in tables or repere not in tables:
+            return
+        tables.remove(table)
+        tables.insert(tables.index(repere) + apres, table)
+        # L'ordre de création se passe de réglage.
+        self._ecrire_script(script.changer_ordre(self.code, [] if tables == list(self.tables) else tables))
+        self._remplir_onglets()
+
+    def _renommer_table(self, ancien, texte) -> str | None:
+        """Rend un message si le nom ne convient pas."""
+        if self.outils or self.suspendu or self.attente or ancien not in self.tables:
+            return "Le script vient de changer, réessaie dans un instant"
+        if not texte.strip():
+            return "Écris un nom"
+        nouveau = identifiant(texte)
+        if nouveau == ancien:
+            return None
+        if nouveau in script.noms_pris(self.code) | set(self.tables):
+            return f"« {nouveau} » est déjà utilisé"
+        code = script.renommer_table(self.code, ancien, nouveau)
+        if self.table == ancien:
+            self.table = nouveau
+        if self.table_montree == ancien:
+            self.table_montree = nouveau
+        for page in self.pages.values():
+            if page.table == ancien:
+                page.renommer(ancien, nouveau)
+        self.formule.abandonner()
+        self._ecrire_script(code)
+        self.actualiser()
+        if nouveau != texte.strip():
+            self.dire(f"Table renommée {nouveau} : son nom n'a que des lettres sans accent, des chiffres et _")
+        return None
 
     def _fermer_onglet(self, cle):
         if cle in self.pages:
@@ -1294,7 +1406,6 @@ class Fenetre(Adw.ApplicationWindow):
         if genre == ".py":
             self._ouvrir_script(chemin)
         elif genre == ".parquet":
-            from .operations import identifiant
 
             nom = script.nom_libre(identifiant(os.path.splitext(os.path.basename(chemin))[0]), self.tables)
             self._ajouter(f"{nom} = pl.scan_parquet({chaine(chemin)})", nom)

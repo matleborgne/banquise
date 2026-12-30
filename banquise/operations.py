@@ -14,7 +14,7 @@ from datetime import date
 from difflib import SequenceMatcher
 
 from . import conversion
-from .formule import FormuleErreur, chaine, crochets, traduire
+from .formule import FormuleErreur, chaine, crochets, distinguer_casse, traduire
 
 
 @dataclass
@@ -580,7 +580,7 @@ class Joindre(Operation):
             autre += f'.unique(subset={droite}, keep="first", maintain_order=True)'
         fin = ""
         if mode in ("left", "inner", "full"):
-            fin = f', suffix="_{p["autre"]}"'
+            fin = f', suffix="{p.get("suffixe") or "_" + p["autre"]}"'
         if mode == "full":
             fin += ', coalesce=True, maintain_order="left_right"'
         elif mode in ("left", "inner"):
@@ -596,7 +596,9 @@ class Joindre(Operation):
         if premiere:
             n = n.func.value
         cles = [{"gauche": a, "droite": b} for a, b in zip(kw["left_on"], kw["right_on"], strict=True)]
-        return {"autre": n.id, "mode": mode, "cles": cles, "premiere": premiere}
+        p = {"autre": n.id, "mode": mode, "cles": cles, "premiere": premiere}
+        # Une table renommée garde le suffixe d'origine : les noms de colonnes ne changent pas.
+        return p | {"suffixe": kw["suffix"]} if kw.get("suffix", f"_{n.id}") != f"_{n.id}" else p
 
     def resume(self, p):
         return f"avec {p['autre']} sur {', '.join(c['gauche'] for c in p['cles'])}"
@@ -700,6 +702,10 @@ OPERATIONS: dict[str, Operation] = {
 }
 
 
+def _ecrit(op, table, p, cible) -> str:
+    return ast.dump(ast.parse(op.ecrire(table, p, cible)).body[0])
+
+
 def reconnaitre(noeud: ast.stmt, commentaire: str = ""):
     """(opération, table lue, table écrite, paramètres), ou None."""
     ins = decomposer(noeud)
@@ -715,9 +721,12 @@ def reconnaitre(noeud: ast.stmt, commentaire: str = ""):
             table = p.pop("_table", ins.base)
             if table == "pl":
                 continue
-            code = op.ecrire(table, p, ins.cible)
-            if ast.dump(ast.parse(code).body[0]) == attendu:
+            if _ecrit(op, table, p, ins.cible) == attendu:
                 return op, table, ins.cible, p
+            if "formule" in p and (f := distinguer_casse(p["formule"])) != p["formule"]:
+                p = p | {"formule": f}  # script d'une version qui distinguait toujours les majuscules
+                if _ecrit(op, table, p, ins.cible) == attendu:
+                    return op, table, ins.cible, p
         except (AttributeError, KeyError, IndexError, TypeError, ValueError, SyntaxError):
             continue
     return None

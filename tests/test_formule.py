@@ -3,7 +3,7 @@ import datetime as dt
 import polars as pl
 import pytest
 
-from banquise.formule import FONCTIONS, FormuleErreur, traduire, valeur
+from banquise.formule import FONCTIONS, FormuleErreur, distinguer_casse, traduire, valeur
 
 T = pl.DataFrame(
     {
@@ -125,3 +125,36 @@ def test_valeurs():
     assert valeur(1.5, "Float64") == "1,5"
     assert eval(traduire(valeur(1e22, "Float64")), {"pl": pl}) is not None
     assert valeur('a"b', "String") == '"a""b"'
+
+
+R = pl.DataFrame({"t": ["Été (1)", "ÉTÉ$", "x.y", None], "d": [dt.date(2024, 1, 31), dt.date(2024, 3, 3), None, None], "f": [1.0, 2.5, 3.0, None]})
+
+
+@pytest.mark.parametrize(
+    "formule, attendu",
+    [
+        ('CONTIENT([t]; "été")', [True, True, False, None]),
+        ('CONTIENT([t]; "été"; VRAI)', [False, False, False, None]),
+        ('CONTIENT([t]; "ÉTÉ"; FAUX)', [True, True, False, None]),
+        ('CONTIENT([t]; "(1)")', [True, False, False, None]),
+        ('CONTIENT([t]; ".")', [False, False, True, None]),
+        ('COMMENCE.PAR([t]; "ét")', [True, True, False, None]),
+        ('COMMENCE.PAR([t]; "Ét"; VRAI)', [True, False, False, None]),
+        ('FINIT.PAR([t]; "té$")', [False, True, False, None]),
+        ('FINIT.PAR([t]; "Y"; VRAI)', [False, False, False, None]),
+        ('SUBSTITUE([t]; "é"; "$1")', ["$1t$1 (1)", "$1T$1$", "x.y", None]),
+        ('SUBSTITUE([t]; "É"; "e"; VRAI)', ["eté (1)", "eTe$", "x.y", None]),
+        ("DANS([d]; DATE(2024; 1; 31); DATE(2020; 1; 1))", [True, False, None, None]),
+        ("DANS([f]; 1; 2,5)", [True, True, False, None]),
+    ],
+)
+def test_recherches(formule, attendu):
+    assert R.select(eval(traduire(formule), {"pl": pl}).alias("r"))["r"].to_list() == attendu
+
+
+def test_recherche_mal_ecrite():
+    for f in ('CONTIENT([t]; "a"; "b")', "DANS([d]; DATE(2024; 1; 31); 3)", "DANS([d]; [f])"):
+        with pytest.raises(FormuleErreur):
+            traduire(f)
+    f = 'ET(CONTIENT([t]; "a;)("); NON(FINIT.PAR(SUBSTITUE([t]; "x"; "y"); "b")); CONTIENT([t]; "c"; FAUX); [f] > 1)'
+    assert distinguer_casse(f) == 'ET(CONTIENT([t]; "a;)("; VRAI); NON(FINIT.PAR(SUBSTITUE([t]; "x"; "y"; VRAI); "b"; VRAI)); CONTIENT([t]; "c"; FAUX); [f] > 1)'

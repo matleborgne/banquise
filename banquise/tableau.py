@@ -593,6 +593,9 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
             self._choisir_titres(self._plage(min(self.ancre, len(self.specs) - 1), i))
             return
         fleche = bouton == 1 and x >= self._x(i) + self.largeurs[i] - FLECHE - 4
+        if fleche and t.sur_fleche:
+            self.ouvrir_filtre(i)
+            return
         if (bouton == 3 or fleche) and len(self.selection) > 1 and nom in self.selection:
             self.montrer_menu(t.menu_selection(list(self.selection)), x, self.entete)
             return
@@ -628,6 +631,23 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
         self.popover.set_pointing_to(r)
         self.popover.popup()
 
+    def ouvrir_filtre(self, i):
+        """Filtre à cases à cocher sous le titre d'une colonne."""
+        self.rendre_visible(None, i)
+        self.montrer_bulle(self.tableau.sur_fleche(*self.specs[i][:2]), self._x(i), self.entete)
+
+    def montrer_bulle(self, bulle, x, y):
+        self._fermer_menu()
+        if not bulle:
+            return
+        self.popover = bulle
+        bulle.set_parent(self)
+        r = Gdk.Rectangle()
+        r.x, r.y, r.width, r.height = int(x), int(y), 1, 1
+        bulle.set_position(Gtk.PositionType.BOTTOM)
+        bulle.set_pointing_to(r)
+        bulle.popup()
+
     def _fermer_menu(self):
         if self.popover:
             self.popover.unparent()
@@ -647,6 +667,9 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
             k.KEY_Up: (-1, 0), k.KEY_Down: (1, 0), k.KEY_Left: (0, -1), k.KEY_Right: (0, 1),
             k.KEY_Page_Up: (-page, 0), k.KEY_Page_Down: (page, 0), k.KEY_Home: (-(10**9) if ctrl else 0, -(10**9)), k.KEY_End: (10**9 if ctrl else 0, 10**9),
         }
+        if touche == k.KEY_Down and etat & Gdk.ModifierType.ALT_MASK and self.tableau.sur_fleche and self.case:
+            self.ouvrir_filtre(i)  # comme dans Excel
+            return True
         if touche in deplacements and not etat & Gdk.ModifierType.ALT_MASK:
             dn, di = deplacements[touche]
             if ctrl and touche in (k.KEY_Up, k.KEY_Down, k.KEY_Left, k.KEY_Right):
@@ -700,9 +723,10 @@ class Tableau(Gtk.ScrolledWindow):
     le nom de la colonne au lieu de la choisir.
     """
 
-    def __init__(self, sur_double_clic=None, menu=None, menu_valeur=None, menu_selection=None, menu_ligne=None, sur_plus=None, sur_selection=None, types=True):
+    def __init__(self, sur_double_clic=None, menu=None, menu_valeur=None, menu_selection=None, menu_ligne=None, sur_plus=None, sur_selection=None, sur_fleche=None, types=True):
         super().__init__(vexpand=True, hexpand=True, overlay_scrolling=False, css_classes=["grille"])
         self.sur_double_clic, self.sur_plus, self.sur_selection = sur_double_clic, sur_plus, sur_selection
+        self.sur_fleche = sur_fleche
         self.menu, self.menu_valeur, self.menu_selection, self.menu_ligne = menu, menu_valeur, menu_selection, menu_ligne
         self.colonnes: list = []  # toutes, même masquées, dans l'ordre des lignes
         self.lignes: list = []

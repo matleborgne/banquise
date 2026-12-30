@@ -16,6 +16,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -456,6 +457,44 @@ def op_format_date(q):
     return {"format": deviner(valeurs), "exemples": valeurs[:3]}
 
 
+DIFFERENTES_MAX = 1_000_000  # au-delà, regrouper demanderait trop de mémoire
+
+
+def op_choix(q):
+    """Valeurs différentes d'une colonne, triées, pour un filtre à cases à cocher.
+
+    `gardes` : conditions déjà posées sur cette colonne ; dit lesquelles des valeurs les vérifient.
+    """
+    c, maximum = pl.col(q["colonne"]), q.get("maximum", 5000)
+    lf = _table(q).select(c)
+    genre = lf.collect_schema()[q["colonne"]]
+    if genre.is_nested() or genre in (pl.Binary, pl.Object):
+        raise ValueError("Les valeurs de cette colonne ne se prêtent pas à un filtre")
+    if texte := q.get("recherche"):
+        # Les dates se cherchent comme elles s'affichent.
+        ecrit = c.dt.to_string("%d/%m/%Y") if genre == pl.Date else c.dt.to_string("%d/%m/%Y %H:%M:%S") if genre == pl.Datetime else c.cast(pl.String)
+        cherche = texte.replace(",", ".") if genre.is_numeric() else texte
+        lf = lf.filter(ecrit.str.contains("(?i)" + re.sub(r"([\\.+*?()|\[\]{}^$])", r"\\\1", cherche)))
+    partiel = _calculer(lf.select(c.approx_n_unique())).item() > DIFFERENTES_MAX
+    df = _calculer((lf.head(DIFFERENTES_MAX) if partiel else lf).group_by(c).agg(pl.len().alias("__n")))
+    total = df.height
+    if genre.is_float():
+        df = df.filter(c.is_not_nan() | c.is_null())
+    elif genre == pl.String:
+        df = df.filter((c.str.len_chars() <= 2000) | c.is_null())
+    cle = c.str.to_lowercase() if genre == pl.String else c.cast(pl.String) if genre in (pl.Categorical, pl.Enum) else c
+    if df.height > maximum:
+        # Les plus fréquentes d'abord : ce sont celles que l'on cherche le plus souvent.
+        df = df.sort("__n", descending=True).head(maximum)
+    df = df.sort(cle, nulls_last=True)
+    masque = pl.lit(True)
+    for code in q.get("gardes", []):
+        masque = masque & eval(code, {"pl": pl}).fill_null(False)
+    gardees = df.lazy().select(c, masque.alias("__g")).collect()["__g"].to_list()
+    valeurs = [_valeur(v) for v in df[q["colonne"]].to_list()]
+    return {"valeurs": valeurs, "nombres": df["__n"].to_list(), "gardees": gardees, "tronque": partiel or df.height < total}
+
+
 def op_repetees(q):
     """Nombre de références qui ont plusieurs valeurs différentes, dans une table de correspondance."""
     c, v = pl.col(q["colonne"]), pl.col(q["valeur"])
@@ -655,7 +694,7 @@ def op_cache(q):
 
 OPS = {
     "cache": op_cache,
-    "executer": op_executer, "compter": op_compter, "total": op_total, "resumer": op_resumer, "valeurs": op_valeurs, "repetees": op_repetees, "format_date": op_format_date, "statistiques": op_statistiques,
+    "executer": op_executer, "compter": op_compter, "total": op_total, "resumer": op_resumer, "valeurs": op_valeurs, "repetees": op_repetees, "choix": op_choix, "format_date": op_format_date, "statistiques": op_statistiques,
     "statistiques_vue": op_statistiques_vue,
     "feuilles": op_feuilles, "convertir": op_convertir, "exporter": op_exporter,
 }

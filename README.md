@@ -33,9 +33,11 @@ programs.banquise.enable = true;
 - **Ouvrir** un fichier : l'encodage, le séparateur et les types sont proposés, puis modifiables.
 - **+**, dans la rangée d'onglets, ouvre une autre table. À l'import, « Tout en texte » laisse choisir les types plus tard.
 - **×**, sur un onglet, ferme la table et retire ses étapes du script. Si une autre table s'en sert, seul l'onglet se ferme, et le bouton « 1 fermée » permet de le rouvrir. Le fichier n'est jamais touché.
+- **Onglets** : glisse un onglet pour le déplacer. Double clic, ou clic droit puis « Renommer », pour changer le nom de la table : le script suit partout. Un nom n'a que des lettres sans accent, des chiffres et `_`.
 - **+**, après la dernière colonne, ouvre la barre « nom = formule » (Ctrl+=). Pendant la saisie, **un clic sur un titre de colonne l'ajoute à la formule** : clique sur `ht`, tape `+`, clique sur `tva`, puis Entrée. Échap abandonne.
 - **Colonne calculée** (marquée *ƒx*) : clique sur son titre pour revoir son calcul et le modifier.
-- **Titres de colonnes** : un clic choisit la colonne. Ctrl+clic, Maj+clic ou glisser en choisissent plusieurs. Un clic droit, ou la flèche du titre, ouvre les actions : trier, filtrer, totaliser, masquer, figer, renommer, format d'affichage, etc.
+- **Titres de colonnes** : un clic choisit la colonne. Ctrl+clic, Maj+clic ou glisser en choisissent plusieurs. Un clic droit ouvre les actions : trier, filtrer, totaliser, masquer, figer, renommer, format d'affichage, etc.
+- **Flèche d'un titre** (ou Alt+↓ dans la colonne) : trier, ou filtrer en cochant les valeurs à garder, comme dans Excel. Une recherche suivie de « Appliquer » ne garde que ses résultats. Au-delà de 5 000 valeurs, la liste est partielle, mais la recherche porte sur toute la table.
 - **Changer le type** : choisis seulement le type voulu, « Date » ou « Décimal » par exemple. Pour une date, le format est deviné et reste libre : `JJ/MM/AAAA`, `AAAAMMJJ`, `AAAA-MM-JJ hh:mm`… Une date redevient un texte dans le format de ton choix.
 - **Filtres actifs** : les colonnes filtrées sont en jaune avec un entonnoir, et chaque filtre est rappelé au-dessus de la table, à modifier ou à retirer.
 - **Figer** : clic droit sur une cellule, un titre ou un numéro de ligne. Les colonnes figées passent à gauche.
@@ -54,6 +56,10 @@ programs.banquise.enable = true;
 ### Ouvrir un fichier
 
 ![Choix de l'encodage et des types, avec un aperçu](images/import.png)
+
+### Filtrer par valeurs
+
+![Cases à cocher ouvertes par la flèche du titre](images/filtre.png)
 
 ### Ramener une valeur, comme RECHERCHEV
 
@@ -88,9 +94,11 @@ Style Excel français : `;` entre les arguments, virgule décimale, colonnes ent
 | Total par groupe | `SOMME([a]) PAR [region]` |
 | Cumul | `CUMUL([a]) PAR [region] TRI [date]` |
 | Valeur précédente | `PRECEDENT([a]) PAR [client] TRI [date]` |
+| Chercher dans un texte | `CONTIENT([a]; "dupont")`, `COMMENCE.PAR(…)`, `FINIT.PAR(…)` |
+| Même chose en distinguant les majuscules | `CONTIENT([a]; "Dupont"; VRAI)` |
 | Texte vers nombre ou date | `CNUM([a])`, `DATEVAL([a]; "jj/mm/aaaa")` |
 
-`PAR` et `TRI` viennent de SQL, pour ce qu'Excel n'a pas. La liste complète est dans le bouton « Fonctions ». Contrairement à Excel, `=` distingue les majuscules.
+`PAR` et `TRI` viennent de SQL, pour ce qu'Excel n'a pas. La liste complète est dans le bouton « Fonctions ». Les recherches de texte, `SUBSTITUE` compris, ne tiennent pas compte des majuscules, sauf avec `VRAI` en dernier argument. Contrairement à Excel, `=` les distingue, comme `REGEX.EXTRAIRE`.
 
 ## Formats d'affichage
 
@@ -124,7 +132,7 @@ Chaque CSV ou Excel est copié une fois en Parquet dans `~/.cache/banquise` (dos
 | `importer.py` | analyse des CSV par extraits |
 | `moteur.py` | processus de calcul : exécution, cache Parquet, export |
 | `client.py` | lien entre la fenêtre et ce processus |
-| `fenetre.py`, `outils.py`, `formulaires.py`, `dialogue_import.py`, `dialogue_format.py`, `barre_formule.py`, `menu_valeur.py`, `statistiques.py`, `tableau.py` | interface |
+| `fenetre.py`, `outils.py`, `formulaires.py`, `dialogue_import.py`, `dialogue_format.py`, `barre_formule.py`, `menu_valeur.py`, `filtre_colonne.py`, `onglets.py`, `statistiques.py`, `tableau.py` | interface |
 | `nix/` | paquet, module NixOS, Polars 2 depuis les fichiers officiels de PyPI |
 
 Pour ajouter une opération : une classe dans `operations.py`, une entrée dans `BARRE` de `fenetre.py`, un cas dans `tests/test_script.py`.

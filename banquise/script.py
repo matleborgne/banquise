@@ -201,7 +201,63 @@ def fermer(source: str, table: str) -> tuple[str, list[str]]:
     retirees = {n for e in propres for n in range(e.debut - 1, e.fin)}
     garder = [x for i, x in enumerate(lignes) if i not in retirees]
     garder = [x for x in garder if not any((m := r.match(x)) and m[1] == table for r in (_LIGNE_FORMAT, _LIGNE_VUE))]
-    return "".join(garder), []
+    source = "".join(garder)
+    rangs = ordre(source)
+    return (changer_ordre(source, [x for x in rangs if x != table]) if table in rangs else source), []
+
+
+_LIGNE_ORDRE = re.compile(r"^#: onglets = (\[.*\])\s*$", re.M)
+
+
+def ordre(source: str) -> list[str]:
+    """Ordre des onglets choisi par l'utilisateur."""
+    m = _LIGNE_ORDRE.search(source)
+    try:
+        return [x for x in json.loads(m[1]) if isinstance(x, str)] if m else []
+    except ValueError:
+        return []
+
+
+def changer_ordre(source: str, noms: list[str]) -> str:
+    lignes = [x for x in _avec_fin(source).splitlines(keepends=True) if not _LIGNE_ORDRE.match(x)]
+    if noms:
+        _inserer_reglages(lignes, [f"{FORMAT}onglets = {json.dumps(noms)}\n"])
+    return "".join(lignes)
+
+
+def noms_pris(source: str) -> set[str]:
+    """Tous les noms utilisés par le script, y compris dans les étapes désactivées."""
+    texte = "\n".join(x.removeprefix(DESACTIVE) for x in source.splitlines())
+    try:
+        arbre = ast.parse(texte)
+    except SyntaxError:
+        arbre = analyser_python(source)
+    pris = {n.id for n in ast.walk(arbre) if isinstance(n, ast.Name)} | {n.arg for n in ast.walk(arbre) if isinstance(n, ast.arg)}
+    return pris | {n.name for n in ast.walk(arbre) if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
+
+
+def renommer_table(source: str, ancien: str, nouveau: str) -> str:
+    """Change le nom d'une table partout : étapes, étapes désactivées, réglages et commentaires."""
+    lignes = _avec_fin(source).splitlines(keepends=True)
+    for e in etapes(source):
+        if e.genre == "preparation":
+            continue
+        prefixe = "" if e.active else DESACTIVE
+        bloc = [x.removeprefix(prefixe).encode() for x in lignes[e.debut - 1 : e.fin]]
+        # Les colonnes de l'arbre se comptent en octets.
+        noms = {(n.lineno, n.col_offset) for n in ast.walk(ast.parse(b"".join(bloc))) if (n.id if isinstance(n, ast.Name) else n.arg if isinstance(n, ast.arg) else None) == ancien}
+        for ligne, col in sorted(noms, reverse=True):
+            x = bloc[ligne - 1]
+            bloc[ligne - 1] = x[:col] + nouveau.encode() + x[col + len(ancien.encode()):]
+        lignes[e.debut - 1 : e.fin] = [prefixe + x.decode() for x in bloc]
+        if e.operation == "correspondance" and e.params["autre"] == ancien:
+            lignes[e.fin - 1] = lignes[e.fin - 1].replace(f" = {ancien}[", f" = {nouveau}[")
+    for i, x in enumerate(lignes):
+        if x.startswith((f"{FORMAT}{ancien}[", f"{FORMAT}{ancien} = {{")):
+            lignes[i] = FORMAT + nouveau + x[len(FORMAT) + len(ancien):]
+    source = "".join(lignes)
+    rangs = ordre(source)
+    return changer_ordre(source, [nouveau if x == ancien else x for x in rangs]) if ancien in rangs else source
 
 
 def _desactiver(code: str) -> str:
