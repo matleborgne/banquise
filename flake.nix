@@ -22,7 +22,7 @@
       devShells = pour (pkgs: {
         default = pkgs.mkShell {
           inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default ];
-          packages = [ pkgs.python3Packages.pytest pkgs.ruff ];
+          packages = [ pkgs.python3Packages.pytest pkgs.python3Packages.openpyxl pkgs.ruff ];
         };
       });
     };

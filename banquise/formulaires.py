@@ -17,6 +17,9 @@ COMPARATEURS = [
 ]
 
 
+AGREGATS = re.compile(r"\.(over|sum|mean|median|min|max|std|var|count|n_unique|rank|cum_sum|shift)\(|int_range")
+
+
 def condition(colonne: str, dtype: str, comparateur: str, saisie: str) -> str:
     """Condition simple écrite comme une formule."""
     from .formule import valeur
@@ -126,6 +129,40 @@ class ListeCoches(Gtk.Box):
         return list(self.choisis)
 
 
+def menu_recherche(titre, elements, action):
+    """Bouton qui ouvre une liste à filtrer ; `action` reçoit l'élément choisi."""
+    bouton = Gtk.MenuButton(label=titre)
+    liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["navigation-sidebar"])
+    recherche = Gtk.SearchEntry(placeholder_text="Rechercher")
+    boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    boite.append(recherche)
+    boite.append(Gtk.ScrolledWindow(child=liste, min_content_height=260, min_content_width=340, hscrollbar_policy=Gtk.PolicyType.NEVER))
+    popover = Gtk.Popover(child=boite)
+    bouton.set_popover(popover)
+    for element in elements:
+        contenu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        contenu.append(Gtk.Label(label=element[0], xalign=0, ellipsize=3))
+        contenu.append(Gtk.Label(label=element[1], xalign=0, wrap=True, css_classes=["dim-label", "caption"]))
+        ligne = Gtk.ListBoxRow(child=contenu)
+        ligne.element = element
+        liste.append(ligne)
+
+    def choisir(_, ligne):
+        popover.popdown()
+        action(ligne.element)
+
+    liste.connect("row-activated", choisir)
+    liste.set_filter_func(lambda ligne: recherche.get_text().lower() in " ".join(ligne.element[:2]).lower())
+    recherche.connect("search-changed", lambda *_: liste.invalidate_filter())
+    return bouton
+
+
+def fiches_fonctions():
+    """(usage, explication, nom) de chaque fonction, sans les synonymes."""
+    fonctions = {id(f): (n, f) for n, f in reversed(FONCTIONS.items())}
+    return [(f.usage, f.aide, n) for n, f in sorted(fonctions.values(), key=lambda x: x[1].usage)]
+
+
 class SaisieFormule(Gtk.Box):
     """Champ de formule, avec insertion de colonnes, de fonctions et de conditions."""
 
@@ -138,38 +175,17 @@ class SaisieFormule(Gtk.Box):
         self.entree = Gtk.Entry(text=valeur or "", placeholder_text=champ.aide, css_classes=["monospace"], activates_default=True)
         self.entree.connect("changed", lambda *_: rappel())
         self.append(self.entree)
+        # La table est cachée par le dialogue : ses titres restent cliquables ici.
+        titres = Adw.WrapBox(child_spacing=4, line_spacing=4)
+        for c, t in colonnes[:200]:
+            b = Gtk.Button(child=Gtk.Label(label=c, ellipsize=3, max_width_chars=24), css_classes=["titre-colonne"], tooltip_text=f"Insérer {crochets(c)} ({libelle_type(t)})", focus_on_click=False)
+            b.connect("clicked", lambda _b, c=c: self._inserer_colonne((c,)))
+            titres.append(b)
+        self.append(Gtk.ScrolledWindow(child=titres, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=104, overlay_scrolling=False))
         boutons = Gtk.Box(spacing=6)
-        boutons.append(self._menu("Colonnes", [(c, libelle_type(t), None) for c, t in colonnes], self._inserer_colonne))
-        fonctions = {id(f): (n, f) for n, f in reversed(FONCTIONS.items())}
-        fiches = [(f.usage, f.aide, n) for n, f in sorted(fonctions.values(), key=lambda x: x[1].usage)]
-        boutons.append(self._menu("Fonctions", fiches, self._inserer_fonction))
+        boutons.append(menu_recherche("Colonnes", [(c, libelle_type(t), None) for c, t in colonnes], self._inserer_colonne))
+        boutons.append(menu_recherche("Fonctions", fiches_fonctions(), self._inserer_fonction))
         self.append(boutons)
-
-    def _menu(self, titre, elements, action):
-        bouton = Gtk.MenuButton(label=titre)
-        liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["navigation-sidebar"])
-        recherche = Gtk.SearchEntry(placeholder_text="Rechercher")
-        boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        boite.append(recherche)
-        boite.append(Gtk.ScrolledWindow(child=liste, min_content_height=260, min_content_width=340, hscrollbar_policy=Gtk.PolicyType.NEVER))
-        popover = Gtk.Popover(child=boite)
-        bouton.set_popover(popover)
-        for element in elements:
-            contenu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-            contenu.append(Gtk.Label(label=element[0], xalign=0, ellipsize=3))
-            contenu.append(Gtk.Label(label=element[1], xalign=0, wrap=True, css_classes=["dim-label", "caption"]))
-            ligne = Gtk.ListBoxRow(child=contenu)
-            ligne.element = element
-            liste.append(ligne)
-
-        def choisir(_, ligne):
-            popover.popdown()
-            action(ligne.element)
-
-        liste.connect("row-activated", choisir)
-        liste.set_filter_func(lambda ligne: recherche.get_text().lower() in " ".join(ligne.element[:2]).lower())
-        recherche.connect("search-changed", lambda *_: liste.invalidate_filter())
-        return bouton
 
     def _conditions(self):
         """Ligne « colonne, comparaison, valeur » qui complète la formule."""
@@ -215,7 +231,7 @@ class SaisieFormule(Gtk.Box):
         self.entree.set_position(position + len(texte) - recul)
 
     def _inserer_colonne(self, element):
-        self._inserer(f"[{element[0]}]")
+        self._inserer(crochets(element[0]))
 
     def _inserer_fonction(self, element):
         self._inserer(f"{element[2]}()", 1)
@@ -320,8 +336,6 @@ class Formulaire(Adw.Dialog):
     `verifier(code, rappel)` exécute l'étape proposée ; `valeurs(colonne, rappel)`
     donne les valeurs d'une colonne ; `valider(code)` enregistre l'étape.
     """
-
-    AGREGATS = re.compile(r"\.(over|sum|mean|median|min|max|std|var|count|n_unique|rank|cum_sum|shift)\(|int_range")
 
     def __init__(self, op: Operation, table: str, tables: dict, params: dict | None, cible: str | None, verifier, valeurs, valider):
         super().__init__(title=op.titre, content_width=560, content_height=620 if len(op.champs) > 1 else 460)
@@ -502,7 +516,7 @@ class Formulaire(Adw.Dialog):
         self.bouton.set_sensitive(True)
         self._dire("Vérification…")
         # Montrer des valeurs n'est gratuit que si la formule se calcule ligne à ligne.
-        leger = self.op.id in ("colonne", "convertir") and not self.AGREGATS.search(code)
+        leger = self.op.id in ("colonne", "convertir") and not AGREGATS.search(code)
         self.verifier(code, self.cible.get_text().strip(), 5 if leger else 0, lambda r: self._verifie(r, tour))
         return GLib.SOURCE_REMOVE
 

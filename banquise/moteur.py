@@ -18,6 +18,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 import time
 import traceback
 from collections import OrderedDict
@@ -234,9 +235,30 @@ class Session:
     """Garde l'état après chaque instruction pour ne rejouer que la fin."""
 
     MAXIMUM = 400
+    APERCUS = 12
 
     def __init__(self):
         self.etats: OrderedDict[str, dict] = OrderedDict()
+        self.apercus: OrderedDict[tuple, dict] = OrderedDict()
+
+    def oublier(self):
+        self.etats.clear()
+        self.apercus.clear()
+
+    def apercu(self, cle: str, ns: dict, table: str, limite: int) -> dict:
+        """Premières lignes d'une table. Un aperçu déjà calculé n'est pas refait."""
+        k = (cle, table, limite)
+        if k not in self.apercus:
+            df = _calculer(ns[table].head(limite))
+            self.apercus[k] = {
+                "table": table,
+                "colonnes": [[n, str(d)] for n, d in df.schema.items()],
+                "lignes": [[_valeur(v) for v in ligne] for ligne in df.rows()],
+            }
+            while len(self.apercus) > self.APERCUS:
+                self.apercus.popitem(last=False)
+        self.apercus.move_to_end(k)
+        return self.apercus[k]
 
     def executer(self, code: str, jusqua: int | None = None) -> dict:
         """Exécute les instructions, ou celles qui finissent avant la ligne `jusqua`."""
@@ -245,7 +267,7 @@ class Session:
         try:
             arbre = ast.parse(code)
         except SyntaxError as e:
-            return {"ns": ns, "sources": [], "sortie": "", "erreur": {"message": f"Python ne comprend pas cette ligne : {e.msg}", "ligne": e.lineno}}
+            return {"ns": ns, "sources": [], "sortie": "", "cle": "", "erreur": {"message": f"Python ne comprend pas cette ligne : {e.msg}", "ligne": e.lineno}}
         empreinte, plan = hashlib.sha256(), []
         for noeud in arbre.body:
             if jusqua is not None and noeud.end_lineno > jusqua:
@@ -263,6 +285,7 @@ class Session:
             self.etats.move_to_end(cle)
             ns = dict(self.etats[cle]["ns"])
             sortie.write(self.etats[cle]["sortie"])
+        faite = plan[depart - 1][2] if depart else ""
         for noeud, nouveau, cle in plan[depart:]:
             pure = _pure(noeud, ns)
             try:
@@ -275,10 +298,12 @@ class Session:
             if not pure:
                 # Elle a pu modifier un objet partagé avec les états précédents.
                 self.etats.clear()
+                self.apercus.clear()
             self.etats[cle] = {"ns": dict(ns), "sortie": sortie.getvalue()}
+            faite = cle
             while len(self.etats) > self.MAXIMUM:
                 self.etats.popitem(last=False)
-        return {"ns": ns, "sources": sources, "sortie": sortie.getvalue(), "erreur": erreur}
+        return {"ns": ns, "sources": sources, "sortie": sortie.getvalue(), "erreur": erreur, "cle": faite}
 
     @staticmethod
     def _instruction(noeud: ast.stmt, ns: dict, sortie: io.StringIO):
@@ -349,6 +374,8 @@ SESSION = Session()
 
 def op_executer(q: dict) -> dict:
     t0 = time.perf_counter()
+    if q.get("forcer"):
+        SESSION.oublier()
     r = SESSION.executer(q["code"], q.get("jusqua"))
     ns, tables = r["ns"], []
     for nom in _tables(r["ns"]):
@@ -363,12 +390,7 @@ def op_executer(q: dict) -> dict:
         table = noms[-1] if noms and not q.get("strict") else None
     if table and q.get("limite", 100):
         try:
-            df = _calculer(ns[table].head(q.get("limite", 100)))
-            reponse["apercu"] = {
-                "table": table,
-                "colonnes": [[n, str(d)] for n, d in df.schema.items()],
-                "lignes": [[_valeur(v) for v in ligne] for ligne in df.rows()],
-            }
+            reponse["apercu"] = SESSION.apercu(r["cle"], ns, table, q.get("limite", 100))
         except Exception as e:
             reponse["erreur"] = reponse["erreur"] or expliquer(e) | {"table": table}
     reponse["duree"] = time.perf_counter() - t0
@@ -449,29 +471,70 @@ def op_convertir(q):
     return {"taille": os.path.getsize(parquet)}
 
 
+DATES_EXCEL = {pl.Date: "dd/mm/yyyy", pl.Datetime: "dd/mm/yyyy hh:mm:ss"}
+
+
+def _verifier_excel(lf, nom=None):
+    n = _calculer(lf.select(pl.len())).item()
+    if n > LIGNES_MAX_EXCEL:
+        sujet = f"La table « {nom} »" if nom else "La table"
+        raise ValueError(f"{sujet} a {n:,} lignes et Excel en accepte {LIGNES_MAX_EXCEL:,}. Exporte en CSV ou en Parquet.".replace(",", " "))
+
+
+def _feuille(df: pl.DataFrame, classeur, nom: str, formats: dict):
+    connus = {c: f for c, f in formats.items() if c in df.columns}
+    df.write_excel(classeur, worksheet=nom, dtype_formats=DATES_EXCEL, column_formats=connus, autofit=df.height < 10_000, freeze_panes=(1, 0))
+
+
+def _noms_feuilles(tables: list[str]) -> dict[str, str]:
+    """Excel limite un nom de feuille à 31 caractères, sans tenir compte des majuscules."""
+    sortie, pris = {}, set()
+    for t in tables:
+        nom, i = t[:31], 2
+        while nom.lower() in pris:
+            nom, i = f"{t[: 30 - len(str(i))]}_{i}", i + 1
+        pris.add(nom.lower())
+        sortie[t] = nom
+    return sortie
+
+
 def op_exporter(q):
-    """Écrit une table complète dans un fichier, sans abîmer l'ancien en cas d'échec."""
-    lf, chemin = _table(q), q["chemin"]
+    """Écrit une table, ses premières lignes, ou plusieurs tables dans un classeur.
+
+    L'ancien fichier n'est remplacé que si l'écriture a réussi.
+    """
+    chemin, formats = q["chemin"], q.get("formats", {})
     genre = os.path.splitext(chemin)[1].lower()
-    partiel = f"{chemin}.{os.getpid()}.partiel"
+    # Un dossier à part : Polars peut créer son fichier un instant après avoir échoué.
+    provisoire = tempfile.mkdtemp(prefix="export-banquise-", dir=os.path.dirname(os.path.abspath(chemin)))
+    partiel = os.path.join(provisoire, "export" + genre)
     try:
-        if genre == ".parquet":
-            lf.sink_parquet(partiel)
-        elif genre == ".csv":
-            fr = q.get("francais", True)
-            lf.sink_csv(partiel, separator=";" if fr else ",", decimal_comma=fr, include_bom=fr)
-        elif genre == ".xlsx":
-            n = _calculer(lf.select(pl.len())).item()
-            if n > LIGNES_MAX_EXCEL:
-                raise ValueError(f"La table a {n:,} lignes et Excel en accepte {LIGNES_MAX_EXCEL:,}. Exporte en CSV ou en Parquet.".replace(",", " "))
-            partiel += ".xlsx"
-            _calculer(lf).write_excel(partiel, autofit=n < 10_000)
+        if q.get("tables"):
+            import xlsxwriter
+
+            tables = {t: _table(q | {"table": t}) for t in q["tables"]}
+            for t, lf in tables.items():
+                _verifier_excel(lf, t)
+            with xlsxwriter.Workbook(partiel, {"strings_to_formulas": False, "strings_to_urls": False, "nan_inf_to_errors": True}) as classeur:
+                for t, nom in _noms_feuilles(list(tables)).items():
+                    _feuille(_calculer(tables[t]), classeur, nom, formats.get(t, {}))
         else:
-            raise ValueError("Choisis un nom qui finit par .csv, .xlsx ou .parquet")
+            lf = _table(q)
+            if q.get("lignes"):
+                lf = lf.head(q["lignes"])
+            if genre == ".parquet":
+                lf.sink_parquet(partiel)
+            elif genre == ".csv":
+                fr = q.get("francais", True)
+                lf.sink_csv(partiel, separator=";" if fr else ",", decimal_comma=fr, include_bom=fr)
+            elif genre == ".xlsx":
+                _verifier_excel(lf)
+                _feuille(_calculer(lf), partiel, _noms_feuilles([q["table"]])[q["table"]], formats)
+            else:
+                raise ValueError("Choisis un nom qui finit par .csv, .xlsx ou .parquet")
         os.replace(partiel, chemin)
     finally:
-        if os.path.exists(partiel):
-            os.unlink(partiel)
+        shutil.rmtree(provisoire, ignore_errors=True)
     return {"chemin": chemin, "taille": os.path.getsize(chemin)}
 
 

@@ -5,7 +5,7 @@
 
 python3Packages.buildPythonApplication {
   pname = "banquise";
-  version = "0.1.0";
+  version = "0.2.0";
   pyproject = true;
 
   src = lib.fileset.toSource {
@@ -36,7 +36,7 @@ python3Packages.buildPythonApplication {
     desktop-file-validate $out/share/applications/*.desktop
   '';
 
-  nativeCheckInputs = [ python3Packages.pytestCheckHook ];
+  nativeCheckInputs = [ python3Packages.pytestCheckHook python3Packages.openpyxl ];
 
   meta = {
     description = "Tables de données massives pour GNOME, avec Polars et sans écrire de code";

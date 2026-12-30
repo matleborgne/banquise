@@ -195,3 +195,62 @@ def nom_libre(nom: str, pris) -> str:
     while f"{nom}_{i}" in pris:
         i += 1
     return f"{nom}_{i}"
+
+
+def _avec_commentaires(lignes: list[str], debut: int) -> int:
+    """Première ligne d'une étape, avec les commentaires collés au-dessus."""
+    while debut > 1 and lignes[debut - 2].startswith("#") and not lignes[debut - 2].startswith((DESACTIVE, FORMAT)):
+        debut -= 1
+    return debut
+
+
+def deplacer(source: str, etape: Etape, repere: Etape, apres: bool) -> str:
+    """Place une étape juste avant ou juste après une autre."""
+    lignes = _avec_fin(source).splitlines(keepends=True)
+    if etape.debut <= repere.fin and repere.debut <= etape.fin:
+        return source  # même étape, ou deux instructions sur une même ligne
+    debut = _avec_commentaires(lignes, etape.debut)
+    bloc = lignes[debut - 1 : etape.fin]
+    position = repere.fin if apres else _avec_commentaires(lignes, repere.debut) - 1
+    if position > debut - 1:
+        position -= len(bloc)
+    reste = lignes[: debut - 1] + lignes[etape.fin :]
+    return "".join(reste[:position] + bloc + reste[position:])
+
+
+# --- Formats d'affichage, en commentaires -----------------------------------
+
+FORMAT = "#: "
+_LIGNE_FORMAT = re.compile(r"^#: (\w+)\[(.+?)\] = (.+?)\s*$", re.M)
+
+
+def formats(source: str) -> dict[tuple[str, str], str]:
+    """{(table, colonne): format} d'après les lignes « #: ventes[montant] = # ##0,00 € »."""
+    return {(m[1], m[2]): m[3] for m in _LIGNE_FORMAT.finditer(source)}
+
+
+def changer_formats(source: str, table: str, colonnes: list[str], code: str) -> str:
+    """Pose, remplace ou retire (code vide) le format de colonnes."""
+    lignes = _avec_fin(source).splitlines(keepends=True)
+    garder = []
+    for ligne in lignes:
+        m = _LIGNE_FORMAT.match(ligne)
+        if not (m and m[1] == table and m[2] in colonnes):
+            garder.append(ligne)
+    if code:
+        nouvelles = [f"{FORMAT}{table}[{c}] = {code}\n" for c in colonnes]
+        # Les formats restent groupés en tête, sous l'import de Polars.
+        i = max((n + 1 for n, x in enumerate(garder) if x.startswith(FORMAT)), default=None)
+        if i is None:
+            i = next((n + 1 for n, x in enumerate(garder) if x.startswith("import polars as pl")), 0)
+        garder[i:i] = nouvelles
+    return "".join(garder)
+
+
+STANDARD = "Standard"  # affichage automatique, malgré un format posé dans une autre table
+
+
+def format_de(connus: dict, table: str, colonne: str) -> str:
+    """Format de la colonne ; à défaut, celui de la même colonne dans une autre table."""
+    code = connus.get((table, colonne)) or next((f for (_, c), f in reversed(connus.items()) if c == colonne and f != STANDARD), "")
+    return "" if code == STANDARD else code

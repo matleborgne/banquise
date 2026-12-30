@@ -193,3 +193,39 @@ def test_dialogue():
     pret, r = map(json.loads, out.splitlines())
     assert pret["polars"] == pl.__version__
     assert r["id"] == 7 and r["erreur"]["ligne"] == 4 and r["tables"][0]["nom"] == "t"
+
+
+def test_apercu_garde_en_memoire(monkeypatch):
+    code = 'import polars as pl\nt = pl.LazyFrame({"x": [1, 2]})\n'
+    calculs = []
+    original = moteur._calculer
+    monkeypatch.setattr(moteur, "_calculer", lambda lf: calculs.append(1) or original(lf))
+    a = executer(code)["apercu"]
+    assert executer("#: t[x] = 0\n" + code)["apercu"] == a and len(calculs) == 1
+    executer(code, forcer=True)
+    assert len(calculs) == 2
+    executer(code + "t = t.head(1)\n")
+    assert len(calculs) == 3
+
+
+def test_apercu_refait_apres_code_libre():
+    code = 'import polars as pl\nl = [1]\nt = pl.DataFrame({"x": l})\nl.append(2)\n'
+    assert executer(code)["apercu"]["lignes"] == [[1]]
+    code2 = code + 't = pl.DataFrame({"x": l})\n'
+    assert executer(code2)["apercu"]["lignes"] == [[1], [2]]
+
+
+def test_export_formats_lignes_et_classeur(tmp_path):
+    import openpyxl
+
+    code = 'import polars as pl\nimport datetime as dt\nt = pl.LazyFrame({"m": [1.5, -2.5], "d": [dt.date(2026, 1, 2)] * 2})\nu = t.head(1)\n'
+    f = tmp_path / "c.xlsx"
+    r = moteur.traiter({"op": "exporter", "code": code, "table": "t", "chemin": str(f), "lignes": 1, "formats": {"m": '#,##0.00"€"', "zz": "0"}})
+    assert r.get("taille"), r
+    ws = openpyxl.load_workbook(f).active
+    assert ws.max_row == 2 and ws["A2"].number_format == '#,##0.00"€"' and ws["B2"].number_format == "dd/mm/yyyy"
+    r = moteur.traiter({"op": "exporter", "code": code, "tables": ["t", "u"], "chemin": str(f), "formats": {"t": {"m": "0.0"}}})
+    assert r.get("taille"), r
+    c = openpyxl.load_workbook(f)
+    assert c.sheetnames == ["t", "u"] and c["t"].max_row == 3 and c["t"]["A2"].number_format == "0.0"
+    assert moteur._noms_feuilles(["a" * 40, "a" * 41])["a" * 41] == "a" * 29 + "_2"

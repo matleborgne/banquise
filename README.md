@@ -27,11 +27,12 @@ programs.banquise.enable = true;
 ## Utiliser
 
 - **Ouvrir** un fichier : l'encodage, le séparateur et les types sont proposés, puis modifiables.
-- **+** ajoute une colonne typée avec une formule. La barre sous les onglets fait la même chose : `ttc = [montant] * 1,2`.
+- **+** place le curseur dans la barre « nom = formule », au-dessus de la table. Pendant la saisie, **un clic sur un titre de colonne l'ajoute à la formule** : clique sur `ht`, tape `+`, clique sur `tva`, puis Entrée. Échap abandonne.
 - **Double clic** sur une cellule : ne garde que les lignes qui ont cette valeur.
-- **Clic sur un titre de colonne** : trier, filtrer, renommer, changer le type, statistiques.
-- **Étapes**, à droite : désactiver, modifier, supprimer, ou cliquer pour revoir la table à ce moment-là.
+- **Clic sur un titre de colonne** : trier, filtrer, renommer, changer le type, **format d'affichage**, statistiques.
+- **Étapes**, à droite : glisser pour changer l'ordre (ou Alt+↑ et Alt+↓), désactiver, modifier, supprimer, ou cliquer pour revoir la table à ce moment-là.
 - **Script**, en bas : tout code Python Polars est accepté. Toute table créée y obtient un onglet.
+- **Exporter** (Ctrl+E) : la table affichée en Excel, CSV ou Parquet, seulement les lignes affichées, ou plusieurs tables dans un classeur Excel. « Copier » permet de coller dans un tableur (Ctrl+Maj+C).
 - Ctrl+Z annule n'importe quelle action, car tout est dans le script.
 
 ## Formules
@@ -51,6 +52,21 @@ Style Excel français : `;` entre les arguments, virgule décimale, colonnes ent
 
 `PAR` et `TRI` viennent de SQL, pour ce qu'Excel n'a pas. La liste complète est dans le bouton « Fonctions ». Contrairement à Excel, `=` distingue les majuscules.
 
+## Formats d'affichage
+
+Un format change l'affichage, jamais la valeur ni les calculs. Les fichiers Excel exportés le gardent. Les codes sont ceux d'Excel en français, avec au plus trois parties : positif ; négatif ; zéro.
+
+| Code | -1234,5 ou 3 février 2026 |
+| --- | --- |
+| `# ##0,00 €` | -1 234,50 € |
+| `# ##0,00 €;- # ##0,00 €` | - 1 234,50 € |
+| `# ##0;[Rouge]-# ##0` | -1 235 en rouge |
+| `0,0 %` | -123450,0 % |
+| `jj/mm/aaaa` | 03/02/2026 |
+| `jjjj j mmmm aaaa` | mardi 3 février 2026 |
+
+Ils sont gardés en tête du script, dans des commentaires : `#: ventes[montant] = # ##0,00 €`. Une table tirée d'une autre reprend le format des colonnes de même nom.
+
 ## Très gros fichiers
 
 Chaque CSV ou Excel est copié une fois en Parquet dans `~/.cache/banquise` (dossier et taille maximale réglables dans les préférences). Prévois environ la moitié de la taille du CSV, et 1,6 fois sa taille s'il n'est pas en UTF-8, car il faut alors une copie intermédiaire. Les tris trop gros pour la mémoire utilisent aussi ce dossier.
@@ -64,10 +80,11 @@ Chaque CSV ou Excel est copié une fois en Parquet dans `~/.cache/banquise` (dos
 | `formule.py` | formule Excel vers expression Polars |
 | `operations.py` | catalogue des opérations : écrire et relire leur ligne de Python |
 | `script.py` | découpage du script en étapes, modifications |
+| `formats.py` | formats d'affichage à la manière d'Excel |
 | `importer.py` | analyse des CSV par extraits |
 | `moteur.py` | processus de calcul : exécution, cache Parquet, export |
 | `client.py` | lien entre la fenêtre et ce processus |
-| `fenetre.py`, `formulaires.py`, `dialogue_import.py`, `tableau.py` | interface |
+| `fenetre.py`, `formulaires.py`, `dialogue_import.py`, `dialogue_format.py`, `barre_formule.py`, `tableau.py` | interface |
 | `nix/` | paquet, module NixOS, Polars 2 depuis les fichiers officiels de PyPI |
 
 Pour ajouter une opération : une classe dans `operations.py`, une entrée dans `BARRE` de `fenetre.py`, un cas dans `tests/test_script.py`.

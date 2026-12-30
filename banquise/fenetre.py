@@ -7,13 +7,15 @@ import shutil
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, GtkSource
 
-from . import config, importer, script
-from .affichage import duree, nombre, taille
+from . import config, formats, importer, script
+from .affichage import cellule, duree, nombre, taille
+from .barre_formule import BarreFormule
 from .client import Client, Tache
+from .dialogue_format import DialogueFormat
 from .dialogue_import import DialogueImport
-from .formulaires import Formulaire, RemplirVides
+from .formulaires import Formulaire, ListeCoches, RemplirVides
 from .formule import FormuleErreur, chaine, crochets, valeur
-from .operations import OPERATIONS, SaisieErreur
+from .operations import OPERATIONS
 from .tableau import Tableau
 
 BARRE = [
@@ -25,18 +27,20 @@ BARRE = [
     ("Nettoyer", "edit-clear-all-symbolic", ["dedoublonner", "retirer_vides", "remplir", "limiter"]),
     ("Restructurer", "object-rotate-right-symbolic", ["vers_large", "vers_long", "empiler"]),
 ]
+LIGNES = 1000  # lignes affichées au départ
 RACCOURCIS_OPS = {**OPERATIONS, "remplir": RemplirVides()}
 
 
 class Fenetre(Adw.ApplicationWindow):
     def __init__(self, **kw):
-        super().__init__(title="Banquise", default_width=1280, default_height=820, **kw)
+        super().__init__(title="Banquise", default_width=1280, default_height=820, width_request=780, height_request=480, **kw)
         self.client = Client(self._activite, self._mots)
         self.tables: dict[str, list] = {}
         self.table: str | None = None
         self.etapes: list[script.Etape] = []
+        self.table_montree: str | None = None
         self.etape_vue: int | None = None  # indice de l'étape dont on regarde le résultat
-        self.limite = 100
+        self.limite = LIGNES
         self.conversions: dict[str, Tache] = {}
         self.refusees: dict[str, str] = {}
         self.attente = 0
@@ -62,10 +66,15 @@ class Fenetre(Adw.ApplicationWindow):
 
         action("ouvrir", self.choisir_fichier)
         action("enregistrer", self.enregistrer)
-        action("exporter", self.exporter)
+        action("exporter", lambda: self.menu_export.popup())
+        action("exporter-vers", lambda p: self.exporter(*p), "(ss)")
+        action("exporter-classeur", self.exporter_classeur)
+        action("copier", self.copier)
+        action("formule", lambda: self.table and self.formule.commencer())
+        action("etape", lambda p: self._action_etape(*p), "(si)")
         action("annuler", lambda: self.tampon.undo())
         action("retablir", lambda: self.tampon.redo())
-        action("executer", self.actualiser)
+        action("executer", lambda: self.actualiser(True))
         action("operation", self.operation, "s")
         action("entete", self._entete, "(ss)")
         action("preferences", self.preferences)
@@ -90,7 +99,26 @@ class Fenetre(Adw.ApplicationWindow):
         self.voir_etapes = Gtk.ToggleButton(icon_name="view-list-symbolic", active=True, tooltip_text="Afficher les étapes")
         entete.pack_end(self.voir_script)
         entete.pack_end(self.voir_etapes)
-        entete.pack_end(Gtk.Button(label="Exporter", action_name="win.exporter", tooltip_text="Enregistrer la table entière dans un fichier (Ctrl+E)"))
+        menu = Gio.Menu()
+        for titre, choix in (
+            ("Table affichée, en entier", [("table", "xlsx", "Excel…"), ("table", "csv", "CSV…"), ("table", "parquet", "Parquet…")]),
+            ("Lignes affichées seulement", [("lignes", "xlsx", "Excel…"), ("lignes", "csv", "CSV…")]),
+        ):
+            s = Gio.Menu()
+            for portee, genre, texte in choix:
+                item = Gio.MenuItem.new(texte, None)
+                item.set_action_and_target_value("win.exporter-vers", GLib.Variant("(ss)", (portee, genre)))
+                s.append_item(item)
+            if portee == "lignes":
+                s.append("Copier, pour coller dans un tableur", "win.copier")
+            menu.append_section(titre, s)
+        s = Gio.Menu()
+        s.append("Un classeur Excel…", "win.exporter-classeur")
+        menu.append_section("Plusieurs tables", s)
+        self.menu_export = Gtk.MenuButton(
+            label="Exporter", menu_model=menu, always_show_arrow=True, sensitive=False, tooltip_text="Enregistrer le résultat dans un fichier (Ctrl+E)"
+        )
+        entete.pack_end(self.menu_export)
 
         self.barre = Gtk.Box(spacing=3, margin_start=6, margin_end=6, margin_bottom=6)
         for titre, icone, ops in BARRE:
@@ -112,17 +140,13 @@ class Fenetre(Adw.ApplicationWindow):
         # Table
         self.onglets = Adw.ToggleGroup(css_classes=["flat"], halign=Gtk.Align.START)
         self.onglets.connect("notify::active-name", self._onglet)
-        defil = Gtk.ScrolledWindow(child=self.onglets, vscrollbar_policy=Gtk.PolicyType.NEVER, margin_start=6, margin_top=4, margin_bottom=4)
-        self.formule = Gtk.Entry(
-            placeholder_text="Nouvelle colonne : nom = formule, par exemple  ttc = [montant] * 1,2", css_classes=["monospace"], hexpand=True,
-            margin_start=6, margin_end=6, margin_bottom=6,
-        )
-        self.formule.connect("activate", self._formule_rapide)
-        self.formule.connect("changed", lambda *_: self.formule.remove_css_class("error"))
+        defil = Gtk.ScrolledWindow(child=self.onglets, vscrollbar_policy=Gtk.PolicyType.NEVER, css_classes=["zone-onglets"])
         self.tableau = Tableau(self._double_clic, self._menu_colonne)
+        self.formule = BarreFormule(
+            lambda: (self.table, self.tables.get(self.table, [])), self._verifier_formule, self._formule_validee, self.tableau.capturer
+        )
         plus = Gtk.Button(
-            icon_name="list-add-symbolic", action_name="win.operation", action_target=GLib.Variant("s", "colonne"),
-            tooltip_text="Ajouter une colonne", valign=Gtk.Align.START, css_classes=["flat", "bouton-plus"],
+            icon_name="list-add-symbolic", action_name="win.formule", tooltip_text="Ajouter une colonne (Ctrl++)", valign=Gtk.Align.START, css_classes=["flat", "bouton-plus"],
         )
         grille = Gtk.Box()
         grille.append(self.tableau)
@@ -136,7 +160,7 @@ class Fenetre(Adw.ApplicationWindow):
         self.roue = Adw.Spinner(visible=False)
         self.plus_de_lignes = Gtk.Button(label="Plus de lignes", css_classes=["flat"], tooltip_text="Afficher dix fois plus de lignes")
         self.plus_de_lignes.connect("clicked", self._plus_de_lignes)
-        bas = Gtk.Box(spacing=6, margin_start=9, margin_end=6, margin_top=2, margin_bottom=2)
+        bas = Gtk.Box(spacing=6, css_classes=["pied"])
         for w in (self.roue, self.pied, self.stop, self.retour, self.plus_de_lignes,
                   Gtk.Button(label="Compter les lignes", action_name="win.compter", css_classes=["flat"])):
             bas.append(w)
@@ -145,12 +169,15 @@ class Fenetre(Adw.ApplicationWindow):
             zone.append(w)
 
         # Étapes
-        self.liste = Gtk.ListBox(css_classes=["navigation-sidebar"], selection_mode=Gtk.SelectionMode.SINGLE)
+        self.liste = Gtk.ListBox(css_classes=["navigation-sidebar", "etapes"], selection_mode=Gtk.SelectionMode.SINGLE)
         self.liste.connect("row-activated", lambda _l, r: self.voir_etape(r.indice))
         self.liste.set_placeholder(Gtk.Label(label="Aucune étape", css_classes=["dim-label"], margin_top=18))
-        self.panneau = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, width_request=290)
+        touches = Gtk.EventControllerKey()
+        touches.connect("key-pressed", self._touche_etape)
+        self.liste.add_controller(touches)
+        self.panneau = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, width_request=300, css_classes=["panneau"])
         self.panneau.append(Gtk.Label(label="Étapes", xalign=0, css_classes=["heading"], margin_start=12, margin_top=10, margin_bottom=6))
-        self.panneau.append(Gtk.ScrolledWindow(child=self.liste, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER))
+        self.panneau.append(Gtk.ScrolledWindow(child=self.liste, vexpand=True, overlay_scrolling=False, hscrollbar_policy=Gtk.PolicyType.NEVER))
         haut = Gtk.Paned(start_child=zone, end_child=self.panneau, resize_end_child=False, shrink_end_child=False, shrink_start_child=False)
 
         # Script
@@ -175,11 +202,11 @@ class Fenetre(Adw.ApplicationWindow):
         self.zone_sortie = Gtk.ScrolledWindow(child=self.sortie, visible=False, propagate_natural_height=True, max_content_height=140)
         bloc = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         bloc.append(Gtk.Separator())
-        bloc.append(Gtk.ScrolledWindow(child=self.vue, vexpand=True, min_content_height=90))
+        bloc.append(Gtk.ScrolledWindow(child=self.vue, vexpand=True, overlay_scrolling=False, min_content_height=90))
         bloc.append(self.zone_message)
         bloc.append(self.zone_sortie)
         self.paned = Gtk.Paned(
-            orientation=Gtk.Orientation.VERTICAL, start_child=haut, end_child=bloc, position=520, shrink_end_child=False, shrink_start_child=False
+            orientation=Gtk.Orientation.VERTICAL, start_child=haut, end_child=bloc, position=520, resize_end_child=False, shrink_end_child=False, shrink_start_child=False
         )
         self.voir_script.bind_property("active", bloc, "visible")
         self.voir_etapes.bind_property("active", self.panneau, "visible")
@@ -207,6 +234,9 @@ class Fenetre(Adw.ApplicationWindow):
         vue.add_top_bar(self.banniere)
         vue.add_top_bar(self.avancement)
         self.set_content(vue)
+        etroit = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 1050px"))
+        etroit.add_setter(self.formule.types, "visible", False)
+        self.add_breakpoint(etroit)
         style = Adw.StyleManager.get_default()
         style.connect("notify::dark", self._theme)
         self._theme(style)
@@ -256,7 +286,7 @@ class Fenetre(Adw.ApplicationWindow):
             GLib.source_remove(self.attente)
         self.attente = GLib.timeout_add(600, self.actualiser)
 
-    def actualiser(self):
+    def actualiser(self, forcer=False):
         if self.attente:
             GLib.source_remove(self.attente)
             self.attente = 0
@@ -274,15 +304,15 @@ class Fenetre(Adw.ApplicationWindow):
             self.etape_vue = None
         self._remplir_etapes()
         # Les étapes sont vérifiées sur le script entier, puis l'aperçu demandé.
-        self._demander_apercu()
+        self._demander_apercu(forcer)
         return GLib.SOURCE_REMOVE
 
-    def _demander_apercu(self):
+    def _demander_apercu(self, forcer=False):
         if self.suspendu:
             return
         complet = self.etape_vue is None
         q = {"op": "executer", "code": self.code, "table": self.table, "limite": self.limite if complet else 0}
-        self.client.demander(q, self._execute, "script")
+        self.client.demander(q | {"forcer": True} if forcer else q, self._execute, "script")
         if not complet:
             e = self.etapes[self.etape_vue]
             q = q | {"jusqua": e.fin, "table": e.cible or self.table, "limite": self.limite}
@@ -300,6 +330,7 @@ class Fenetre(Adw.ApplicationWindow):
             self.table = r["apercu"]["table"] if r["apercu"] else next(reversed(self.tables), None)
         self._remplir_onglets()
         self.barre.set_sensitive(bool(self.tables))
+        self.menu_export.set_sensitive(bool(self.tables))
         if r["apercu"]:
             self._montrer_apercu(r)
         elif not self.tables:
@@ -315,7 +346,8 @@ class Fenetre(Adw.ApplicationWindow):
 
     def _montrer_apercu(self, r):
         a = r["apercu"]
-        self.tableau.montrer(a["colonnes"], a["lignes"])
+        self.table_montree = a["table"]
+        self.tableau.montrer(a["colonnes"], a["lignes"], self._formats(a["table"], a["colonnes"]))
         n = len(a["lignes"])
         toutes = n < self.limite
         texte = f"{nombre(n)} ligne{'s' if n > 1 else ''}, table complète" if toutes else f"{nombre(n)} premières lignes"
@@ -326,6 +358,14 @@ class Fenetre(Adw.ApplicationWindow):
             texte = f"Après l'étape {self._numero(self.etape_vue)}  ·  {texte}"
         self.pied.set_label(texte)
         self.plus_de_lignes.set_visible(not toutes and self.limite < 10_000)
+
+    def _formats(self, table, colonnes) -> dict[str, str]:
+        connus = script.formats(self.code)
+        return {c: f for c, _ in colonnes if (f := script.format_de(connus, table, c))}
+
+    def _formats_excel(self, table, colonnes) -> dict[str, str]:
+        codes = self._formats(table, colonnes)
+        return {c: f for c, t in colonnes if c in codes and (f := formats.vers_excel(codes[c], t))}
 
     def _montrer_erreur(self, e):
         self.erreur = e
@@ -373,6 +413,8 @@ class Fenetre(Adw.ApplicationWindow):
             ligne = Gtk.ListBoxRow(tooltip_text="Voir la table après cette étape")
             ligne.indice = i
             boite = Gtk.Box(spacing=6, margin_top=4, margin_bottom=4)
+            boite.append(Gtk.Image(icon_name="list-drag-handle-symbolic", css_classes=["dim-label"], tooltip_text="Glisser pour changer l'ordre"))
+            self._glisser(ligne)
             coche = Gtk.CheckButton(active=e.active, valign=Gtk.Align.CENTER, tooltip_text="Activer ou désactiver")
             coche.connect("toggled", lambda _c, e=e: self._ecrire_script(script.basculer(self.code, e)))
             boite.append(coche)
@@ -386,13 +428,104 @@ class Fenetre(Adw.ApplicationWindow):
                 modifier = Gtk.Button(icon_name="document-edit-symbolic", css_classes=["flat"], valign=Gtk.Align.CENTER, tooltip_text="Modifier", sensitive=e.active)
                 modifier.connect("clicked", lambda _b, i=i: self.modifier(i))
                 boite.append(modifier)
-            retirer = Gtk.Button(icon_name="user-trash-symbolic", css_classes=["flat"], valign=Gtk.Align.CENTER, tooltip_text="Supprimer cette étape")
-            retirer.connect("clicked", lambda _b, e=e: self._ecrire_script(script.supprimer(self.code, e)))
-            boite.append(retirer)
+            menu = Gio.Menu()
+            for section in ([("monter", "Monter"), ("descendre", "Descendre")], [("supprimer", "Supprimer")]):
+                bloc = Gio.Menu()
+                for cle, titre in section:
+                    item = Gio.MenuItem.new(titre, None)
+                    item.set_action_and_target_value("win.etape", GLib.Variant("(si)", (cle, i)))
+                    bloc.append_item(item)
+                menu.append_section(None, bloc)
+            boite.append(Gtk.MenuButton(
+                icon_name="view-more-symbolic", menu_model=menu, css_classes=["flat"], valign=Gtk.Align.CENTER, tooltip_text="Déplacer ou supprimer"
+            ))
             ligne.set_child(boite)
             self.liste.append(ligne)
             if i == self.etape_vue:
                 self.liste.select_row(ligne)
+
+    def _glisser(self, ligne):
+        """Une étape se déplace à la souris, avant ou après une autre."""
+        source = Gtk.DragSource(actions=Gdk.DragAction.MOVE)
+        source.connect("prepare", lambda *_: Gdk.ContentProvider.new_for_value(ligne.indice))
+        source.connect("drag-begin", lambda d, _x: d.set_icon(Gtk.WidgetPaintable(widget=ligne), 0, 0))
+        ligne.add_controller(source)
+        depot = Gtk.DropTarget.new(int, Gdk.DragAction.MOVE)
+
+        def marquer(y=None):
+            milieu = ligne.get_height() / 2
+            for nom, actif in (("depot-avant", y is not None and y < milieu), ("depot-apres", y is not None and y >= milieu)):
+                (ligne.add_css_class if actif else ligne.remove_css_class)(nom)
+
+        def bouger(_d, _x, y):
+            marquer(y)
+            return Gdk.DragAction.MOVE
+
+        def deposer(_d, i, _x, y):
+            marquer()
+            self.deplacer_etape(i, ligne.indice, y >= ligne.get_height() / 2)
+            return True
+
+        depot.connect("motion", bouger)
+        depot.connect("leave", lambda _d: marquer())
+        depot.connect("drop", deposer)
+        ligne.add_controller(depot)
+
+    def _touche_etape(self, _c, touche, _code, etat):
+        ligne = self.liste.get_focus_child()
+        if ligne and etat & Gdk.ModifierType.ALT_MASK and touche in (Gdk.KEY_Up, Gdk.KEY_Down):
+            self._action_etape("monter" if touche == Gdk.KEY_Up else "descendre", ligne.indice)
+            return True
+        return False
+
+    def _action_etape(self, action, i):
+        if self.suspendu or self.attente or i >= len(self.etapes):
+            return  # le script vient de changer, la liste n'est plus à jour
+        if action == "supprimer":
+            self._fin_vue()
+            self._ecrire_script(script.supprimer(self.code, self.etapes[i]))
+            return
+        visibles = [k for k, e in enumerate(self.etapes) if e.genre != "preparation"]
+        rang = visibles.index(i) + (-1 if action == "monter" else 1)
+        if 0 <= rang < len(visibles):
+            self.deplacer_etape(i, visibles[rang], action == "descendre")
+
+    def _fin_vue(self):
+        self.etape_vue = None
+        self.retour.set_visible(False)
+
+    def deplacer_etape(self, i, repere, apres):
+        """Change l'ordre, seulement si le script fonctionne encore ensuite."""
+        avant = self.code
+        if self.suspendu or self.attente or max(i, repere) >= len(self.etapes):
+            return
+        etape = self.etapes[i]
+        texte = self._texte_etape(etape)
+        nouveau = script.deplacer(avant, etape, self.etapes[repere], apres)
+        if nouveau in (avant, avant + "\n"):
+            return
+
+        def pret(r):
+            if self.code != avant:
+                return
+            erreur = r.get("echec") or r.get("erreur")
+            if erreur and not self.erreur:
+                d = Adw.AlertDialog(
+                    heading="Cet ordre n'est pas possible",
+                    body=f"« {etape.titre} » ne peut pas aller à cette place, car une étape dépend du résultat d'une autre.\n\n{erreur['message']}",
+                )
+                d.add_response("ok", "Garder l'ordre actuel")
+                d.present(self)
+                return
+            self._fin_vue()
+            self._ecrire_script(nouveau)
+            # Le clavier reste sur l'étape, pour la déplacer encore.
+            for ligne in list(self.liste):
+                if self._texte_etape(self.etapes[ligne.indice]) == texte:
+                    ligne.grab_focus()
+                    break
+
+        self.client.demander({"op": "executer", "code": nouveau, "table": None, "limite": 0}, pret, "ordre")
 
     def voir_etape(self, indice):
         if indice is not None and (not self.etapes[indice].active or indice == len(self.etapes) - 1):
@@ -496,27 +629,41 @@ class Fenetre(Adw.ApplicationWindow):
         t = Adw.Toast(title=GLib.markup_escape_text(f"Filtre : {f}"), button_label="Annuler", action_name="win.annuler")
         self.toasts.add_toast(t)
 
-    def _formule_rapide(self, entree):
-        nom, egal, f = entree.get_text().partition("=")
-        if not self.table:
+    def _verifier_formule(self, code, limite, rappel):
+        if self.suspendu:
             return
-        try:
-            if not egal or not nom.strip():
-                raise SaisieErreur("Écris un nom, puis « = », puis la formule")
-            code = OPERATIONS["colonne"].ecrire(self.table, {"nom": nom.strip().strip("[]"), "type": "auto", "formule": f})
-        except (FormuleErreur, SaisieErreur) as e:
-            entree.add_css_class("error")
-            self.dire(str(e))
-            return
-        entree.set_text("")
+        q = {"op": "executer", "code": script.ajouter(self.code, code), "table": self.table, "limite": limite, "strict": True}
+        self.client.demander(q, rappel, "verification")
+
+    def _formule_validee(self, nom, code):
+        self.tableau.viser = nom
         self._ajouter(code, self.table)
 
-    def _menu_colonne(self, nom):
+    def formater(self, colonne, dtype):
+        """Change l'affichage d'une colonne, jamais ses valeurs."""
+        table, colonnes = self.table_montree, self.tableau.colonnes
+        i = [c for c, _ in colonnes].index(colonne)
+        exemples = [x[i] for x in self.tableau.lignes if x[i] is not None]
+
+        def valider(code, toutes):
+            genre = formats.genre(dtype)
+            choisies = [c for c, t in colonnes if formats.genre(t) == genre] if toutes else [colonne]
+            nouveau = script.changer_formats(self.code, table, choisies, code)
+            if not code:
+                # Un format repris d'une autre table doit aussi disparaître ici.
+                connus = script.formats(nouveau)
+                nouveau = script.changer_formats(nouveau, table, [c for c in choisies if script.format_de(connus, table, c)], script.STANDARD)
+            self._ecrire_script(nouveau)
+
+        DialogueFormat(colonne, dtype, script.format_de(script.formats(self.code), table, colonne), exemples, valider).present(self)
+
+    def _menu_colonne(self, nom, dtype):
         menu = Gio.Menu()
+        affichage = [("format", "Format d'affichage…")] if formats.genre(dtype) else []
         for section in (
             [("asc", "Trier par ordre croissant"), ("desc", "Trier par ordre décroissant")],
             [("filtrer", "Filtrer…"), ("renommer", "Renommer…"), ("convertir", "Changer le type…"), ("remplir", "Remplir les vides…")],
-            [("stats", "Statistiques")],
+            [*affichage, ("stats", "Statistiques")],
             [("supprimer", "Supprimer la colonne")],
         ):
             s = Gio.Menu()
@@ -542,6 +689,8 @@ class Fenetre(Adw.ApplicationWindow):
             self.operation("convertir", {"types": [{"colonne": c}]})
         elif action == "remplir":
             self.operation("remplir", {"colonne": c})
+        elif action == "format":
+            self.formater(c, dict(self.tableau.colonnes)[c])
         elif action == "stats":
             self.statistiques(c)
 
@@ -552,8 +701,6 @@ class Fenetre(Adw.ApplicationWindow):
         return q
 
     def statistiques(self, colonne):
-        from .affichage import cellule
-
         def pret(r):
             if "echec" in r:
                 self.dire(r["echec"]["message"])
@@ -605,7 +752,7 @@ class Fenetre(Adw.ApplicationWindow):
         nom = self.onglets.get_active_name()
         if getattr(self, "_onglets_en_cours", False) or not nom or nom == self.table:
             return
-        self.table, self.etape_vue, self.limite = nom, None, 100
+        self.table, self.etape_vue, self.limite = nom, None, LIGNES
         self.retour.set_visible(False)
         self.liste.unselect_all()
         self._demander_apercu()
@@ -671,6 +818,8 @@ class Fenetre(Adw.ApplicationWindow):
             self.suspendu = True
             self.panneau.set_sensitive(False)
             self.barre.set_sensitive(False)
+            self.menu_export.set_sensitive(False)
+            self.formule.vider()
             self.tables, self.table, self.etape_vue = {}, None, None
             self._montrer_erreur(None)
             self.zone_sortie.set_visible(False)
@@ -764,26 +913,79 @@ class Fenetre(Adw.ApplicationWindow):
         d.connect("response", reponse)
         d.present(self)
 
-    def exporter(self):
+    def exporter(self, portee="table", genre="csv"):
+        """La table affichée, entière ou limitée aux lignes montrées."""
         if not self.table:
             return
-        table, requete = self.table, self._requete_table(op="exporter", francais=config.lire("csv_francais"))
+        table = self.table_montree or self.table
+        requete = self._requete_table(op="exporter", francais=config.lire("csv_francais"), formats=self._formats_excel(table, self.tableau.colonnes))
+        if portee == "lignes":
+            requete["lignes"] = self.limite
+        self._demander_fichier(f"Exporter {table}", f"{table}{'_extrait' if portee == 'lignes' else ''}", genre, requete)
+
+    def _demander_fichier(self, titre, nom, genre, requete):
         filtres = Gio.ListStore(item_type=Gtk.FileFilter)
-        for nom, s in (("CSV", "csv"), ("Excel", "xlsx"), ("Parquet", "parquet")):
-            f = Gtk.FileFilter(name=nom)
-            f.add_suffix(s)
-            filtres.append(f)
+        f = Gtk.FileFilter(name={"csv": "CSV", "xlsx": "Excel", "parquet": "Parquet"}[genre])
+        f.add_suffix(genre)
+        filtres.append(f)
 
         def choisi(d, res):
             try:
                 chemin = d.save_finish(res).get_path()
             except GLib.Error:
                 return
-            if not os.path.splitext(chemin)[1]:
-                chemin += ".csv"
+            if not chemin.lower().endswith(f".{genre}"):
+                chemin += f".{genre}"
+                if os.path.exists(chemin):
+                    self.dire(f"{os.path.basename(chemin)} existe déjà : choisis un autre nom")
+                    return
             self.exporter_vers(chemin, requete)
 
-        Gtk.FileDialog(title=f"Exporter {table} (.csv, .xlsx ou .parquet)", initial_name=f"{table}.csv", filters=filtres).save(self, None, choisi)
+        Gtk.FileDialog(title=titre, initial_name=f"{nom}.{genre}", filters=filtres).save(self, None, choisi)
+
+    def exporter_classeur(self):
+        """Plusieurs tables dans un classeur, une feuille par table."""
+        if not self.tables:
+            return
+        d = Adw.Dialog(title="Classeur Excel", content_width=460)
+        bouton = Gtk.Button(label="Choisir le fichier", css_classes=["suggested-action"])
+        choix = ListeCoches(
+            "Une feuille par table", [(t, t, f"{len(c)} colonnes") for t, c in self.tables.items()], list(self.tables),
+            lambda: bouton.set_sensitive(bool(choix.valeur())),
+        )
+
+        def suite(*_):
+            tables = [t for t in self.tables if t in choix.valeur()]
+            d.close()
+            q = {"op": "exporter", "code": self.code, "tables": tables, "formats": {t: self._formats_excel(t, self.tables[t]) for t in tables}}
+            self._demander_fichier("Enregistrer le classeur", "classeur", "xlsx", q)
+
+        bouton.connect("clicked", suite)
+        for cote in ("top", "bottom", "start", "end"):
+            getattr(choix, f"set_margin_{cote}")(18)
+        barre = Adw.HeaderBar()
+        barre.pack_start(bouton)
+        vue = Adw.ToolbarView(content=choix)
+        vue.add_top_bar(barre)
+        d.set_child(vue)
+        d.present(self)
+
+    def copier(self):
+        """Copie les lignes affichées, avec des valeurs qu'un tableur français relit."""
+
+        def ecrire(v, dtype):
+            texte = "" if v is None else str(v) if isinstance(v, str) and not dtype.startswith("Date") else cellule(v, dtype)
+            if dtype.startswith("Decimal"):
+                texte = texte.replace(".", ",")
+            return '"' + texte.replace('"', '""') + '"' if any(x in texte for x in '\t\n\r"') else texte
+
+        colonnes, lignes = self.tableau.colonnes, self.tableau.lignes
+        if not colonnes:
+            return
+        texte = ["\t".join(ecrire(c, "String") for c, _ in colonnes)]
+        texte += ["\t".join(ecrire(v, t) for v, (_, t) in zip(x, colonnes, strict=True)) for x in lignes]
+        self.get_clipboard().set("\n".join(texte) + "\n")
+        self.dire(f"{nombre(len(lignes))} ligne{'s' if len(lignes) > 1 else ''} copiée{'s' if len(lignes) > 1 else ''}")
 
     def exporter_vers(self, chemin, requete):
         lus = [s for s in (script.chemin_source(n) for n in script.analyser_python(self.code).body) if s]
