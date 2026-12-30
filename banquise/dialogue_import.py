@@ -1,0 +1,147 @@
+"""Ouverture d'un fichier CSV ou Excel : réglages proposés, puis confirmés."""
+
+from __future__ import annotations
+
+import os
+import threading
+
+from gi.repository import Adw, GLib, Gtk
+
+from . import importer
+from .affichage import taille
+from .formulaires import _combo
+from .formule import chaine
+from .operations import identifiant
+from .script import nom_libre
+from .tableau import Tableau
+
+TYPES = [("String", "Texte"), ("Int64", "Entier"), ("Float64", "Décimal")] + [
+    (f"Date|{f}", "Date " + f.replace("%d", "jj").replace("%m", "mm").replace("%Y", "aaaa")) for f, _, _ in importer.FORMATS_DATE
+]
+
+
+class DialogueImport(Adw.Dialog):
+    """`valider(ligne_de_script, nom)` est appelé quand l'utilisateur confirme."""
+
+    def __init__(self, chemin: str, pris, valider, lecture=None, nom=None, feuilles=None):
+        super().__init__(title=os.path.basename(chemin), content_width=860, content_height=680)
+        self.chemin, self.valider = chemin, valider
+        self.lecture, self.feuilles = None, feuilles
+        self.edition = nom is not None
+        base = identifiant(os.path.splitext(os.path.basename(chemin))[0])
+        self.tour = 0
+
+        annuler = Gtk.Button(label="Annuler")
+        annuler.connect("clicked", lambda *_: self.close())
+        self.bouton = Gtk.Button(label="Modifier" if self.edition else "Ouvrir", css_classes=["suggested-action"], sensitive=False)
+        self.bouton.connect("clicked", self._appliquer)
+        barre = Adw.HeaderBar(show_start_title_buttons=False, show_end_title_buttons=False)
+        barre.pack_start(annuler)
+        barre.pack_end(self.bouton)
+        barre.set_title_widget(Adw.WindowTitle(title=os.path.basename(chemin), subtitle=taille(os.path.getsize(chemin))))
+
+        self.corps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, margin_top=12, margin_bottom=18, margin_start=18, margin_end=18)
+        self.nom = Adw.EntryRow(title="Nom de la table", text=nom or nom_libre(base, pris))
+        self.nom.connect("changed", self._nom_change)
+        self.reglages = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
+        self.reglages.append(self.nom)
+        self.corps.append(self.reglages)
+        self.message = Gtk.Label(xalign=0, wrap=True, visible=False, css_classes=["error"])
+        self.corps.append(self.message)
+        vue = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=self.corps, hscrollbar_policy=Gtk.PolicyType.NEVER))
+        vue.add_top_bar(barre)
+        self.set_child(vue)
+        self.set_default_widget(self.bouton)
+
+        if feuilles is not None:
+            self.feuille = _combo("Feuille", [(f, f) for f in feuilles])
+            self.reglages.append(self.feuille)
+            self.bouton.set_sensitive(True)
+            return
+        self.encodage = _combo("Encodage", importer.ENCODAGES, None, self._relire)
+        self.separateur = _combo("Séparateur", importer.SEPARATEURS, None, self._relire)
+        self.virgule = _combo("Décimales", [(True, "Virgule : 1,5"), (False, "Point : 1.5")], None, self._relire)
+        for w in (self.encodage, self.separateur, self.virgule):
+            self.reglages.append(w)
+        self.corps.append(Gtk.Label(label="Aperçu", xalign=0, css_classes=["heading"]))
+        self.apercu = Tableau()
+        self.apercu.set_size_request(-1, 220)
+        self.corps.append(self.apercu)
+        self.corps.append(Gtk.Label(label="Type des colonnes", xalign=0, css_classes=["heading"]))
+        self.types = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
+        self.corps.append(self.types)
+        self.combos = []
+        self.initial = lecture
+        self._charge = True
+        self._analyser(*((lecture.encodage, lecture.separateur, lecture.virgule) if lecture else ()))
+
+    def _nom_change(self, *_):
+        self.bouton.set_sensitive(self._nom_valide() and (self.lecture is not None or self.feuilles is not None))
+
+    def _nom_valide(self):
+        n = self.nom.get_text().strip()
+        return n.isidentifier() and n not in ("pl", "en_utf8")
+
+    def _relire(self):
+        if not self._charge:
+            self._analyser(self.encodage.valeur(), self.separateur.valeur(), self.virgule.valeur())
+
+    def _analyser(self, *reglages):
+        self.tour += 1
+        tour = self.tour
+        self.bouton.set_sensitive(False)
+
+        def travail():
+            try:
+                r = importer.analyser(self.chemin, *reglages)
+            except (OSError, UnicodeError, importer.ImportErreur) as e:
+                r = e
+            GLib.idle_add(self._analyse, r, tour)
+
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _analyse(self, r, tour):
+        if tour != self.tour:
+            return
+        self.message.set_visible(isinstance(r, Exception))
+        if isinstance(r, Exception):
+            self.message.set_label(str(r))
+            return
+        if self.initial:
+            connus = {c.nom: c for c in self.initial.colonnes}
+            r.colonnes = [connus.get(c.nom, c) for c in r.colonnes]
+            r.nuls = self.initial.nuls
+            self.initial = None
+        self.lecture, self._charge = r, True
+        for combo, choix, v in (
+            (self.encodage, importer.ENCODAGES, r.encodage),
+            (self.separateur, importer.SEPARATEURS, r.separateur),
+            (self.virgule, [(True, ""), (False, "")], r.virgule),
+        ):
+            combo.set_selected([c[0] for c in choix].index(v))
+        self._charge = False
+        n = len(r.colonnes)
+        self.apercu.montrer([[c.nom, "String"] for c in r.colonnes], [(x + [None] * n)[:n] for x in r.apercu[:20]])
+        self.types.remove_all()
+        self.combos = []
+        for c in r.colonnes:
+            choix = list(TYPES)
+            cle = f"{c.type}|{c.format}" if c.format else c.type
+            if c.type == "Datetime":
+                choix.append((cle, "Date et heure"))
+            combo = _combo(GLib.markup_escape_text(c.nom or "(sans nom)"), choix, cle)
+            combo.set_subtitle(c.note)
+            self.combos.append(combo)
+            self.types.append(combo)
+        self._nom_change()
+
+    def _appliquer(self, *_):
+        nom = self.nom.get_text().strip()
+        if self.feuilles is not None:
+            ligne = f"{nom} = pl.read_excel({chaine(self.chemin)}, sheet_name={chaine(self.feuille.valeur())}).lazy()"
+        else:
+            for c, combo in zip(self.lecture.colonnes, self.combos, strict=True):
+                c.type, _, c.format = combo.valeur().partition("|")
+            ligne = importer.ecrire(nom, self.lecture)
+        self.valider(ligne, nom)
+        self.close()

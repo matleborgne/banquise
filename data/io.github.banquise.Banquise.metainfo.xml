@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.banquise.Banquise</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <name>Banquise</name>
+  <summary>Tables de données massives, sans écrire de code</summary>
+  <description>
+    <p>Banquise ouvre des fichiers CSV et Excel plus gros que la mémoire, permet de les transformer comme dans un tableur, et garde un script Python Polars qui reproduit tout le travail.</p>
+  </description>
+  <launchable type="desktop-id">io.github.banquise.Banquise.desktop</launchable>
+</component>

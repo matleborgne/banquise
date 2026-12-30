@@ -1,0 +1,195 @@
+import datetime as dt
+import json
+import subprocess
+import sys
+
+import polars as pl
+import pytest
+
+from banquise import importer, moteur, script
+
+
+@pytest.fixture(autouse=True)
+def session():
+    moteur.nettoyer_cache(set())
+    moteur.SESSION = moteur.Session()
+
+
+def executer(code, **q):
+    r = moteur.traiter({"op": "executer", "code": code, **q})
+    assert "echec" not in r, r
+    return r
+
+
+def convertir(r):
+    for s in r["sources"]:
+        c = moteur.traiter({"op": "convertir", **s})
+        assert "echec" not in c, c
+
+
+@pytest.fixture
+def ventes(tmp_path):
+    f = tmp_path / "ventes été.csv"
+    f.write_text("cp;montant;date;n;région\n01000;1,5;03/02/2024;1;Ain\n75001;2;13/02/2024;NA;Île\n", encoding="cp1252")
+    return f
+
+
+def test_import_complet(ventes):
+    l = importer.analyser(str(ventes))
+    assert (l.encodage, l.separateur, l.virgule, l.nuls) == ("cp1252", ";", True, ["NA"])
+    assert [(c.nom, c.type) for c in l.colonnes] == [("cp", "String"), ("montant", "Float64"), ("date", "Date"), ("n", "Int64"), ("région", "String")]
+    ligne = importer.ecrire("v", l)
+    assert importer.lire(ligne) == ("v", l)
+    code = script.ajouter("", ligne)
+    attendu = [["01000", 1.5, "2024-02-03", 1, "Ain"], ["75001", 2.0, "2024-02-13", None, "Île"]]
+    r = executer(code)
+    assert r["erreur"] is None and r["sources"][0]["pret"] is False
+    assert r["apercu"]["lignes"] == attendu
+    # Tant que seul le début est lisible, aucun total ne doit être donné.
+    assert "préparation" in moteur.traiter({"op": "compter", "code": code, "table": "v"})["echec"]["message"]
+    convertir(r)
+    r = executer(code)
+    assert r["sources"][0]["pret"] is True
+    assert r["apercu"]["lignes"] == attendu
+    assert moteur.traiter({"op": "compter", "code": code, "table": "v"})["lignes"] == 2
+
+    # Le script seul, sans l'application, donne le même résultat.
+    sortie = subprocess.run([sys.executable, "-c", code + "\nprint(v.collect().rows())"], capture_output=True, text=True, check=True).stdout
+    assert eval(sortie, {"datetime": dt}) == [("01000", 1.5, dt.date(2024, 2, 3), 1, "Ain"), ("75001", 2.0, dt.date(2024, 2, 13), None, "Île")]
+
+
+def test_cache_perime(tmp_path):
+    f = tmp_path / "a.csv"
+    f.write_text("a\n1\n")
+    code = script.ajouter("", importer.ecrire("t", importer.analyser(str(f))))
+    convertir(executer(code))
+    assert executer(code)["sources"][0]["pret"]
+    f.write_text("a\n1\n2\n")
+    r = executer(code)
+    assert not r["sources"][0]["pret"] and len(r["apercu"]["lignes"]) == 2
+
+
+def test_colonne_a_relire_en_texte(tmp_path):
+    """Une valeur imprévue hors des extraits est expliquée, et la colonne peut passer en texte."""
+    f = tmp_path / "a.csv"
+    f.write_text("a;d\n1;01/01/2024\n2;01/01/2024\n")
+    ligne = importer.ecrire("t", importer.analyser(str(f)))
+    f.write_text("a;d\n1;01/01/2024\nx;99/01/2024\n")
+    code = script.ajouter("", ligne)
+    e = executer(code)["erreur"]
+    assert e["lecture"] and e["colonne"] == "a"
+    ligne = importer.en_texte(ligne, "a")
+    e = executer(script.ajouter("", ligne))["erreur"]
+    assert e["colonne"] == "d", e
+    ligne = importer.en_texte(ligne, "d")
+    assert executer(script.ajouter("", ligne))["apercu"]["lignes"][1] == ["x", "99/01/2024"]
+
+
+def test_types_devines(tmp_path):
+    def types(texte):
+        f = tmp_path / "x.csv"
+        f.write_text(texte)
+        l = importer.analyser(str(f))
+        pl.scan_csv(f, separator=l.separateur).collect_schema()
+        return [(c.type, c.format) for c in l.colonnes]
+
+    assert types("a,b\n1.5,x\n2,\n") == [("Float64", ""), ("String", "")]
+    assert types("a,b\n01/31/2024,2024-01-01 10:00\n02/01/2024,2024-01-01 11:00\n") == [("Date", "%m/%d/%Y"), ("Datetime", "%Y-%m-%d %H:%M")]
+    assert types("a;b\n99999999999999999999;31/02/2024\n") == [("String", ""), ("String", "")]
+    assert types('a;b\n"x;\ny";1\n') == [("String", ""), ("Int64", "")]
+
+
+def test_gros_fichier_echantillonne(tmp_path):
+    f = tmp_path / "gros.csv"
+    n = 2_000_000
+    pl.DataFrame({"i": range(n)}).with_columns(x=pl.when(pl.col("i") > n * 0.6).then(pl.lit("abc")).otherwise(pl.lit("1"))).write_csv(f)
+    assert f.stat().st_size > importer.EXTRAITS * importer.TAILLE_EXTRAIT
+    assert [c.type for c in importer.analyser(str(f)).colonnes] == ["Int64", "String"]
+
+
+def test_erreur_a_la_bonne_ligne():
+    code = 'import polars as pl\na = pl.LazyFrame({"x": [1]})\nb = a.select("y")\nc = a.head(1)\n'
+    r = executer(code)
+    assert r["erreur"]["ligne"] == 3 and "« y »" in r["erreur"]["message"]
+    assert [t["nom"] for t in r["tables"]] == ["a"]
+    assert executer("x = (")["erreur"]["ligne"] == 1
+    assert executer("def f():\n    return zz\n\nf()")["erreur"]["ligne"] == 2
+
+
+def test_code_libre():
+    code = 'import polars as pl\nl = [1]\nl.append(2)\nt = pl.DataFrame({"x": l})\nprint("bonjour")\nt["x"].sum()\n'
+    r = executer(code)
+    assert r["sortie"] == "bonjour\n3\n" and r["apercu"]["lignes"] == [[1], [2]]
+    # Rejouer une fin modifiée ne doit pas ajouter deux fois à la liste.
+    r = executer(code.replace("sum()", "len()"))
+    assert r["sortie"] == "bonjour\n2\n"
+    r = executer(code.replace("append(2)", "append(5)"))
+    assert r["apercu"]["lignes"] == [[1], [5]]
+
+
+def test_etat_reutilise(tmp_path):
+    temoin = tmp_path / "temoin"
+    code = f'import polars as pl\nopen({str(temoin)!r}, "a").write("x")\nt = pl.LazyFrame({{"x": [1]}})\nt = t.head(1)\n'
+    executer(code)
+    executer(code + "t = t.head(2)\n")
+    assert temoin.read_text() == "x"
+
+
+def test_jusqua():
+    code = 'import polars as pl\nt = pl.LazyFrame({"x": [1, 2]})\nt = t.head(1)\n'
+    assert len(executer(code, jusqua=2)["apercu"]["lignes"]) == 2
+    assert len(executer(code)["apercu"]["lignes"]) == 1
+
+
+def test_mesures():
+    code = 'import polars as pl\nt = pl.LazyFrame({"x": [1, 2, 2, None], "s": ["a", "b", "b", None], "l": [[1], [2], [3], None]})\n'
+    q = {"code": code, "table": "t"}
+    assert moteur.traiter({"op": "compter", **q})["lignes"] == 4
+    r = moteur.traiter({"op": "valeurs", "colonne": "s", **q})
+    assert r["valeurs"][0] == "b" and not r["tronque"]
+    for c in "xsl":
+        r = moteur.traiter({"op": "statistiques", "colonne": c, **q})
+        assert dict(r["mesures"])["Vides"] == 1, r
+
+
+@pytest.mark.parametrize("genre", ["csv", "xlsx", "parquet"])
+def test_export(tmp_path, genre):
+    code = 'import polars as pl\nt = pl.LazyFrame({"x": [1.5, 2.5], "é": ["a", "b"]})\n'
+    f = tmp_path / f"s.{genre}"
+    r = moteur.traiter({"op": "exporter", "code": code, "table": "t", "chemin": str(f)})
+    assert r.get("taille"), r
+    if genre == "csv":
+        assert f.read_text(encoding="utf-8-sig") == "x;é\n1,5;a\n2,5;b\n"
+    else:
+        lu = pl.read_excel(f) if genre == "xlsx" else pl.read_parquet(f)
+        assert lu.rows() == [(1.5, "a"), (2.5, "b")]
+    assert [x.name for x in tmp_path.iterdir()] == [f.name]
+
+
+def test_excel(tmp_path):
+    f = tmp_path / "c.xlsx"
+    pl.DataFrame({"a": [1, 2]}).write_excel(f, worksheet="Mes données")
+    assert moteur.traiter({"op": "feuilles", "chemin": str(f)})["feuilles"] == ["Mes données"]
+    code = f'import polars as pl\nt = pl.read_excel("{f}", sheet_name="Mes données").lazy()\n'
+    r = executer(code)
+    assert r["apercu"]["lignes"] == [[1], [2]]
+    convertir(r)
+    r = executer(code)
+    assert r["sources"][0]["pret"] and r["apercu"]["lignes"] == [[1], [2]]
+
+
+def test_export_echoue_sans_ecraser(tmp_path):
+    f = tmp_path / "s.csv"
+    f.write_text("ancien")
+    code = 'import polars as pl\nt = pl.LazyFrame({"x": ["a"]}).with_columns(pl.col("x").cast(pl.Int64))\n'
+    assert "echec" in moteur.traiter({"op": "exporter", "code": code, "table": "t", "chemin": str(f)})
+    assert f.read_text() == "ancien" and len(list(tmp_path.iterdir())) == 1
+
+
+def test_dialogue():
+    p = subprocess.Popen([sys.executable, "-m", "banquise.moteur"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    code = 'import os, polars as pl\nos.system("echo pollution")\nt = pl.DataFrame({"x": [1]})\ninput()\n'
+    out, _ = p.communicate(json.dumps({"id": 7, "op": "executer", "code": code}) + "\n", timeout=30)
+    pret, r = map(json.loads, out.splitlines())
+    assert pret["polars"] == pl.__version__
+    assert r["id"] == 7 and r["erreur"]["ligne"] == 4 and r["tables"][0]["nom"] == "t"

@@ -1,0 +1,197 @@
+"""Le script Python est la seule description du travail.
+
+Ce module le découpe en étapes sans l'exécuter, et modifie une étape sans
+toucher au reste du texte.
+"""
+
+from __future__ import annotations
+
+import ast
+import io
+import os
+import re
+import tokenize
+from dataclasses import dataclass, field
+
+from .operations import decomposer, reconnaitre
+
+ENTETE = "import polars as pl\n"
+DESACTIVE = "#~ "
+
+EN_UTF8 = '''def en_utf8(chemin, encodage):
+    """Copie un fichier texte en UTF-8, le seul encodage que Polars lit au fil de l'eau."""
+    copie = chemin + ".utf8"
+    with open(chemin, encoding=encodage, newline="") as entree, open(copie, "w", encoding="utf-8", newline="") as sortie:
+        while bloc := entree.read(1 << 24):
+            sortie.write(bloc)
+    return copie
+'''
+
+
+@dataclass
+class Etape:
+    genre: str  # preparation, source, operation, libre
+    titre: str
+    detail: str
+    debut: int  # lignes, à partir de 1, bornes incluses
+    fin: int
+    active: bool = True
+    cible: str = ""
+    table: str = ""
+    operation: str = ""
+    params: dict = field(default_factory=dict)
+    icone: str = "utilities-terminal-symbolic"
+
+
+class ScriptErreur(ValueError):
+    def __init__(self, message, ligne):
+        super().__init__(message)
+        self.ligne = ligne
+
+
+def _commentaires(source: str) -> dict[int, str]:
+    sortie = {}
+    try:
+        for j in tokenize.generate_tokens(io.StringIO(source).readline):
+            if j.type == tokenize.COMMENT:
+                sortie[j.start[0]] = j.string.lstrip("#").strip()
+    except (tokenize.TokenError, SyntaxError, IndentationError):
+        pass
+    return sortie
+
+
+def analyser_python(source: str) -> ast.Module:
+    try:
+        return ast.parse(source)
+    except SyntaxError as e:
+        raise ScriptErreur(f"Python ne comprend pas cette ligne : {e.msg}", e.lineno or 1) from None
+    except ValueError as e:
+        raise ScriptErreur(str(e), 1) from None
+
+
+def _etape(noeud: ast.stmt, commentaire: str, texte: str) -> Etape:
+    pos = (noeud.lineno, noeud.end_lineno)
+    if isinstance(noeud, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and noeud.decorator_list:
+        pos = (min(d.lineno for d in noeud.decorator_list), noeud.end_lineno)
+    if isinstance(noeud, (ast.Import, ast.ImportFrom)) or (isinstance(noeud, ast.FunctionDef) and noeud.name == "en_utf8"):
+        return Etape("preparation", "Préparation", "", *pos)
+    trouve = reconnaitre(noeud, commentaire)
+    if trouve:
+        op, table, cible, p = trouve
+        return Etape("operation", op.titre, op.resume(p), *pos, cible=cible, table=table, operation=op.id, params=p, icone=op.icone)
+    ins = decomposer(noeud)
+    chemin = chemin_source(noeud)
+    if ins and chemin:
+        return Etape("source", "Ouvrir", os.path.basename(chemin), *pos, cible=ins.cible, icone="document-open-symbolic")
+    premiere = texte.splitlines()[noeud.lineno - 1].strip()
+    return Etape("libre", "Code libre", premiere, *pos, cible=ins.cible if ins else "")
+
+
+def chemin_source(noeud: ast.AST) -> str | None:
+    """Chemin du fichier lu par `pl.scan_xxx("…")` ou `pl.read_xxx("…")`."""
+    for n in ast.walk(noeud):
+        if (
+            isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute)
+            and isinstance(n.func.value, ast.Name)
+            and n.func.value.id == "pl"
+            and re.match(r"(scan|read)_(csv|excel|parquet)$", n.func.attr)
+            and n.args
+        ):
+            a = n.args[0]
+            if isinstance(a, ast.Call) and isinstance(a.func, ast.Name) and a.func.id == "en_utf8" and a.args:
+                a = a.args[0]
+            if isinstance(a, ast.Constant) and isinstance(a.value, str):
+                return a.value
+    return None
+
+
+def etapes(source: str) -> list[Etape]:
+    """Étapes du script, dans l'ordre. Lève ScriptErreur si la syntaxe est fausse."""
+    arbre = analyser_python(source)
+    commentaires = _commentaires(source)
+    sortie = [_etape(n, commentaires.get(n.end_lineno, ""), source) for n in arbre.body]
+    lignes = source.splitlines()
+    i = 0
+    while i < len(lignes):
+        if lignes[i].startswith(DESACTIVE):
+            debut = i
+            # Un bloc désactivé s'arrête à la fin de la première instruction complète.
+            bloc = ""
+            while i < len(lignes) and lignes[i].startswith(DESACTIVE):
+                bloc += lignes[i][len(DESACTIVE):] + "\n"
+                i += 1
+                try:
+                    corps = ast.parse(bloc).body
+                except SyntaxError:
+                    continue
+                if corps:
+                    break
+            try:
+                noeud = ast.parse(bloc).body[0]
+                e = _etape(noeud, _commentaires(bloc).get(noeud.end_lineno, ""), bloc)
+            except (SyntaxError, IndexError):
+                e = Etape("libre", "Code libre", bloc.strip(), 1, 1)
+            e.debut, e.fin, e.active = debut + 1, i, False
+            sortie.append(e)
+        else:
+            i += 1
+    return sorted(sortie, key=lambda e: e.debut)
+
+
+# --- Modifications ---------------------------------------------------------
+
+
+def _avec_fin(texte: str) -> str:
+    return texte if not texte or texte.endswith("\n") else texte + "\n"
+
+
+def ajouter(source: str, code: str, apres: int | None = None) -> str:
+    """Ajoute une instruction à la fin, ou après la ligne indiquée."""
+    source = _avec_fin(source)
+    if not re.search(r"^import polars as pl\b", source, re.M):
+        source = ENTETE + ("\n" if source else "") + source
+        if apres is not None:
+            apres += source.count("\n", 0, len(ENTETE) + 1)
+    if "en_utf8(" in code and "def en_utf8(" not in source:
+        source = source.replace(ENTETE, ENTETE + "\n\n" + EN_UTF8 + "\n\n", 1)
+        apres = None
+    if apres is None:
+        return source + _avec_fin(code)
+    lignes = source.splitlines(keepends=True)
+    return "".join(lignes[:apres]) + _avec_fin(code) + "".join(lignes[apres:])
+
+
+def remplacer(source: str, etape: Etape, code: str) -> str:
+    lignes = _avec_fin(source).splitlines(keepends=True)
+    if not etape.active:
+        code = _desactiver(code)
+    return "".join(lignes[: etape.debut - 1]) + (_avec_fin(code) if code else "") + "".join(lignes[etape.fin:])
+
+
+def supprimer(source: str, etape: Etape) -> str:
+    return remplacer(source, etape, "")
+
+
+def _desactiver(code: str) -> str:
+    return "".join(DESACTIVE + ligne for ligne in _avec_fin(code).splitlines(keepends=True))
+
+
+def basculer(source: str, etape: Etape) -> str:
+    """Active ou désactive une étape, en la mettant en commentaire."""
+    lignes = _avec_fin(source).splitlines(keepends=True)
+    bloc = lignes[etape.debut - 1 : etape.fin]
+    if etape.active:
+        nouveau = [DESACTIVE + x for x in bloc]
+    else:
+        nouveau = [x[len(DESACTIVE):] for x in bloc]
+    return "".join(lignes[: etape.debut - 1] + nouveau + lignes[etape.fin:])
+
+
+def nom_libre(nom: str, pris) -> str:
+    if nom not in pris:
+        return nom
+    i = 2
+    while f"{nom}_{i}" in pris:
+        i += 1
+    return f"{nom}_{i}"

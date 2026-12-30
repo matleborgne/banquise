@@ -1,0 +1,652 @@
+"""Catalogue des opérations proposées en graphique.
+
+Chaque opération sait écrire sa ligne de Python et relire cette même ligne.
+Une ligne n'est reconnue que si la régénérer donne exactement le même code :
+le formulaire ne peut donc pas afficher autre chose que ce qui est exécuté.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+from dataclasses import dataclass, field
+
+from .formule import FormuleErreur, chaine, crochets, traduire
+
+
+@dataclass
+class Champ:
+    nom: str
+    titre: str
+    genre: str  # colonne, colonnes, choix, texte, nombre, bool, table, tables, formule, valeurs, lignes
+    defaut: object = None
+    choix: list = field(default_factory=list)  # [(valeur, libellé)]
+    sous: list = field(default_factory=list)  # champs d'une ligne répétée
+    aide: str = ""
+    optionnel: bool = False
+    source: str = ""  # champ « table » dont viennent les colonnes
+
+
+TYPES = [
+    ("String", "Texte"),
+    ("Int64", "Entier"),
+    ("Float64", "Décimal"),
+    ("Boolean", "Vrai/Faux"),
+    ("Date", "Date"),
+    ("Datetime", "Date et heure"),
+]
+LIBELLES_TYPES = dict(TYPES)
+
+CONVERSIONS = TYPES + [
+    ("texte>decimal", "Décimal, depuis un texte « 1 234,5 »"),
+    ("texte>date", "Date, depuis un texte jj/mm/aaaa"),
+    ("texte>dateiso", "Date, depuis un texte aaaa-mm-jj"),
+]
+
+FONCTIONS_GROUPE = [
+    ("sum", "Somme"),
+    ("mean", "Moyenne"),
+    ("median", "Médiane"),
+    ("min", "Minimum"),
+    ("max", "Maximum"),
+    ("len", "Nombre de lignes"),
+    ("count", "Nombre de valeurs"),
+    ("n_unique", "Nombre de valeurs différentes"),
+    ("first", "Première valeur"),
+    ("std", "Écart-type"),
+]
+
+
+def libelle_type(dtype: str) -> str:
+    if dtype.startswith(("Int", "UInt")):
+        return "entier"
+    if dtype.startswith(("Float", "Decimal")):
+        return "décimal"
+    if dtype.startswith("Datetime"):
+        return "date et heure"
+    connus = {
+        "String": "texte", "Boolean": "vrai/faux", "Date": "date", "Time": "heure",
+        "Null": "vide", "Categorical": "catégorie", "Duration": "durée",
+    }
+    return connus.get(dtype.split("(")[0], dtype)
+
+
+def liste(noms) -> str:
+    return "[" + ", ".join(chaine(n) for n in noms) + "]"
+
+
+def identifiant(texte: str) -> str:
+    """Nom de table utilisable comme variable Python."""
+    import keyword
+    import unicodedata
+
+    texte = unicodedata.normalize("NFKD", texte)
+    texte = "".join(c for c in texte if not unicodedata.combining(c))
+    nom = re.sub(r"[^0-9a-zA-Z]+", "_", texte).strip("_").lower() or "table"
+    if nom[0].isdigit() or keyword.iskeyword(nom) or nom in ("pl", "en_utf8"):
+        nom = "t_" + nom
+    return nom
+
+
+class SaisieErreur(ValueError):
+    pass
+
+
+def exiger(condition, message):
+    if not condition:
+        raise SaisieErreur(message)
+
+
+# --- Lecture d'une instruction --------------------------------------------
+
+
+@dataclass
+class Instruction:
+    """`cible = base.m1(...).m2(...)` décomposé."""
+
+    cible: str
+    base: str  # nom de table, ou "pl"
+    appels: list  # [(méthode, args, kwargs)] ; valeurs littérales ou nœuds ast
+
+
+def _litteral(noeud):
+    try:
+        return ast.literal_eval(noeud)
+    except (ValueError, TypeError, SyntaxError):
+        return noeud
+
+
+def decomposer(noeud: ast.stmt) -> Instruction | None:
+    if not (isinstance(noeud, ast.Assign) and len(noeud.targets) == 1 and isinstance(noeud.targets[0], ast.Name)):
+        return None
+    appels, e = [], noeud.value
+    while isinstance(e, ast.Call) and isinstance(e.func, ast.Attribute):
+        kwargs = {k.arg: _litteral(k.value) for k in e.keywords}
+        appels.append((e.func.attr, [_litteral(a) for a in e.args], kwargs))
+        e = e.func.value
+    if not isinstance(e, ast.Name):
+        return None
+    return Instruction(noeud.targets[0].id, e.id, appels[::-1])
+
+
+def _expr(noeud) -> tuple[str, list] | None:
+    """`pl.col("a").x().y(1)` -> ("a", [("x", [], {}), ("y", [1], {})])."""
+    appels = []
+    while isinstance(noeud, ast.Call) and isinstance(noeud.func, ast.Attribute):
+        if isinstance(noeud.func.value, ast.Name) and noeud.func.value.id == "pl":
+            appels.append((noeud.func.attr, [_litteral(a) for a in noeud.args], {}))
+            racine = appels.pop()
+            nom = racine[1][0] if racine[0] == "col" and racine[1] else None
+            return nom, racine[0], appels[::-1]
+        appels.append((noeud.func.attr, [_litteral(a) for a in noeud.args], {k.arg: _litteral(k.value) for k in noeud.keywords}))
+        noeud = noeud.func.value
+        while isinstance(noeud, ast.Attribute):  # espaces de noms : .str, .dt
+            noeud = noeud.value
+    return None
+
+
+# --- Opérations ------------------------------------------------------------
+
+
+class Operation:
+    id = ""
+    titre = ""
+    icone = "applications-science-symbolic"
+    champs: list[Champ] = []
+    nouvelle_table = False  # résultat proposé dans une nouvelle table
+
+    def appel(self, table: str, p: dict) -> str:
+        """Partie droite de l'affectation."""
+        raise NotImplementedError
+
+    def commentaire(self, p: dict) -> str:
+        return ""
+
+    def lire(self, ins: Instruction, commentaire: str) -> dict | None:
+        raise NotImplementedError
+
+    def resume(self, p: dict) -> str:
+        return ""
+
+    def nom_propose(self, table: str, p: dict) -> str:
+        return table
+
+    def ecrire(self, table: str, p: dict, cible: str | None = None) -> str:
+        code = f"{cible or table} = {self.appel(table, p)}"
+        c = self.commentaire(p)
+        return f"{code}  # {c}" if c else code
+
+
+def _formule_en_ligne(f: str) -> str:
+    f = " ".join(f.split("\n")).strip()
+    return f[1:].strip() if f.startswith("=") else f
+
+
+class Filtrer(Operation):
+    id, titre, icone = "filtrer", "Filtrer", "funnel-symbolic"
+    champs = [Champ("formule", "Garder les lignes où", "formule", "", aide='Exemple : ET([montant] > 100; [region] = "Bretagne")')]
+
+    def appel(self, table, p):
+        return f"{table}.filter({traduire(p['formule'])})"
+
+    def commentaire(self, p):
+        return f"filtre : {_formule_en_ligne(p['formule'])}"
+
+    def lire(self, ins, commentaire):
+        if [a[0] for a in ins.appels] == ["filter"] and commentaire.startswith("filtre : "):
+            return {"formule": commentaire[len("filtre : "):]}
+
+    def resume(self, p):
+        return _formule_en_ligne(p["formule"])
+
+
+class Colonne(Operation):
+    id, titre, icone = "colonne", "Ajouter une colonne", "list-add-symbolic"
+    champs = [
+        Champ("nom", "Nom", "texte", ""),
+        Champ("type", "Type", "choix", "auto", [("auto", "Automatique"), *TYPES]),
+        Champ("formule", "Formule", "formule", "", aide="Exemple : [montant] * 1,2"),
+        Champ("tolerer", "Vider les valeurs impossibles à convertir", "bool", False),
+    ]
+
+    def appel(self, table, p):
+        nom = p["nom"].strip()
+        exiger(nom, "Donne un nom à la colonne")
+        code = traduire(p["formule"])
+        if p.get("type", "auto") != "auto":
+            strict = ", strict=False" if p.get("tolerer") else ""
+            code = f"({code}).cast(pl.{p['type']}{strict})"
+        else:
+            code = f"({code})"
+        return f"{table}.with_columns({code}.alias({chaine(nom)}))"
+
+    def commentaire(self, p):
+        return f"{p['nom'].strip()} = {_formule_en_ligne(p['formule'])}"
+
+    def lire(self, ins, commentaire):
+        if [a[0] for a in ins.appels] != ["with_columns"] or len(ins.appels[0][1]) != 1:
+            return None
+        arg = ins.appels[0][1][0]
+        if not (isinstance(arg, ast.Call) and isinstance(arg.func, ast.Attribute) and arg.func.attr == "alias" and arg.args):
+            return None
+        nom = _litteral(arg.args[0])
+        if not isinstance(nom, str) or not commentaire.startswith(nom + " = "):
+            return None
+        p = {"nom": nom, "type": "auto", "formule": commentaire[len(nom) + 3:], "tolerer": False}
+        cast = arg.func.value
+        if isinstance(cast, ast.Call) and isinstance(cast.func, ast.Attribute) and cast.func.attr == "cast" and cast.args:
+            t = cast.args[0]
+            if isinstance(t, ast.Attribute) and t.attr in LIBELLES_TYPES:
+                # La formule peut elle-même finir par une conversion.
+                if not self._identique(ins, p):
+                    p |= {"type": t.attr, "tolerer": bool(cast.keywords)}
+        return p
+
+    def _identique(self, ins, p):
+        try:
+            a = ast.parse(self.appel(ins.base, p), mode="eval").body
+        except (FormuleErreur, SaisieErreur):
+            return False
+        return ast.dump(a.args[0]) == ast.dump(ins.appels[0][1][0])
+
+    def resume(self, p):
+        return f"{p['nom']} = {_formule_en_ligne(p['formule'])}"
+
+
+class Trier(Operation):
+    id, titre, icone = "trier", "Trier", "view-sort-ascending-symbolic"
+    champs = [
+        Champ("cles", "Trier par", "lignes", sous=[
+            Champ("colonne", "Colonne", "colonne"),
+            Champ("sens", "Ordre", "choix", "asc", [("asc", "Croissant"), ("desc", "Décroissant")]),
+        ])
+    ]
+
+    def appel(self, table, p):
+        exiger(p["cles"], "Choisis au moins une colonne")
+        noms = liste(c["colonne"] for c in p["cles"])
+        sens = [c["sens"] == "desc" for c in p["cles"]]
+        return f"{table}.sort({noms}, descending={sens}, nulls_last=True, maintain_order=True)"
+
+    def lire(self, ins, commentaire):
+        if [a[0] for a in ins.appels] == ["sort"]:
+            _, args, kw = ins.appels[0]
+            return {"cles": [
+                {"colonne": c, "sens": "desc" if d else "asc"}
+                for c, d in zip(args[0], kw["descending"], strict=True)
+            ]}
+
+    def resume(self, p):
+        return ", ".join(c["colonne"] + (" ↓" if c["sens"] == "desc" else " ↑") for c in p["cles"])
+
+
+class Garder(Operation):
+    id, titre, icone = "garder", "Choisir les colonnes", "view-list-symbolic"
+    champs = [Champ("colonnes", "Colonnes à garder, dans cet ordre", "colonnes", [])]
+
+    def appel(self, table, p):
+        exiger(p["colonnes"], "Garde au moins une colonne")
+        return f"{table}.select({liste(p['colonnes'])})"
+
+    def lire(self, ins, commentaire):
+        if [a[0] for a in ins.appels] == ["select"]:
+            return {"colonnes": ins.appels[0][1][0]}
+
+    def resume(self, p):
+        return ", ".join(p["colonnes"])
+
+
+class Supprimer(Garder):
+    id, titre, icone = "supprimer", "Supprimer des colonnes", "user-trash-symbolic"
+    champs = [Champ("colonnes", "Colonnes à supprimer", "colonnes", [])]
+
+    def appel(self, table, p):
+        exiger(p["colonnes"], "Choisis au moins une colonne")
+        return f"{table}.drop({liste(p['colonnes'])})"
+
+    def lire(self, ins, commentaire):
+        if [a[0] for a in ins.appels] == ["drop"]:
+            return {"colonnes": ins.appels[0][1][0]}
+
+
+class Renommer(Operation):
+    id, titre, icone = "renommer", "Renommer des colonnes", "document-edit-symbolic"
+    champs = [
+        Champ("noms", "Colonnes à renommer", "lignes", sous=[
+            Champ("colonne", "Colonne", "colonne"),
+            Champ("nouveau", "Nouveau nom", "texte", ""),
+        ])
+    ]
+
+    def appel(self, table, p):
+        exiger(p["noms"], "Choisis au moins une colonne")
+        exiger(all(n["nouveau"].strip() for n in p["noms"]), "Donne un nouveau nom à chaque colonne")
+        paires = ", ".join(f"{chaine(n['colonne'])}: {chaine(n['nouveau'].strip())}" for n in p["noms"])
+        return f"{table}.rename({{{paires}}})"
+
+    def lire(self, ins, commentaire):
+        if [a[0] for a in ins.appels] == ["rename"]:
+            return {"noms": [{"colonne": a, "nouveau": b} for a, b in ins.appels[0][1][0].items()]}
+
+    def resume(self, p):
+        return ", ".join(f"{n['colonne']} → {n['nouveau']}" for n in p["noms"])
+
+
+class Convertir(Operation):
+    id, titre, icone = "convertir", "Changer le type", "preferences-other-symbolic"
+    champs = [
+        Champ("types", "Colonnes à convertir", "lignes", sous=[
+            Champ("colonne", "Colonne", "colonne"),
+            Champ("type", "Nouveau type", "choix", "String", CONVERSIONS),
+        ]),
+        Champ("tolerer", "Vider les valeurs impossibles à convertir", "bool", False),
+    ]
+
+    def appel(self, table, p):
+        exiger(p["types"], "Choisis au moins une colonne")
+        strict = ", strict=False" if p.get("tolerer") else ""
+        morceaux = []
+        for t in p["types"]:
+            col = f"pl.col({chaine(t['colonne'])})"
+            if t["type"] == "texte>decimal":
+                col += r'.str.replace_all(r"\s", "").str.replace(",", ".", literal=True)' + f".cast(pl.Float64{strict})"
+            elif t["type"] == "texte>date":
+                col += f'.str.to_date("%d/%m/%Y"{strict})'
+            elif t["type"] == "texte>dateiso":
+                col += f'.str.to_date("%Y-%m-%d"{strict})'
+            else:
+                col += f".cast(pl.{t['type']}{strict})"
+            morceaux.append(col)
+        return f"{table}.with_columns({', '.join(morceaux)})"
+
+    def lire(self, ins, commentaire):
+        if [a[0] for a in ins.appels] != ["with_columns"] or commentaire:
+            return None
+        types, tolerer = [], False
+        for arg in ins.appels[0][1]:
+            nom, _, appels = _expr(arg)
+            methode, args, kw = appels[-1]
+            tolerer = kw.get("strict") is False
+            if methode == "to_date":
+                t = {"%d/%m/%Y": "texte>date", "%Y-%m-%d": "texte>dateiso"}[args[0]]
+            else:
+                t = "texte>decimal" if len(appels) > 1 else args[0].attr
+            types.append({"colonne": nom, "type": t})
+        return {"types": types, "tolerer": tolerer}
+
+    def resume(self, p):
+        noms = dict(CONVERSIONS)
+        return ", ".join(f"{t['colonne']} : {noms[t['type']].split(',')[0].lower()}" for t in p["types"])
+
+
+class Dedoublonner(Operation):
+    id, titre, icone = "dedoublonner", "Supprimer les doublons", "edit-copy-symbolic"
+    champs = [Champ("colonnes", "Comparer ces colonnes (aucune : toutes)", "colonnes", [], optionnel=True)]
+
+    def appel(self, table, p):
+        sous = f"subset={liste(p['colonnes'])}, " if p["colonnes"] else ""
+        return f'{table}.unique({sous}keep="first", maintain_order=True)'
+
+    def lire(self, ins, commentaire):
+        if [a[0] for a in ins.appels] == ["unique"]:
+            return {"colonnes": ins.appels[0][2].get("subset", [])}
+
+    def resume(self, p):
+        return ", ".join(p["colonnes"]) or "toutes les colonnes"
+
+
+class RetirerVides(Operation):
+    id, titre, icone = "retirer_vides", "Supprimer les lignes vides", "edit-clear-all-symbolic"
+    champs = [Champ("colonnes", "Vides dans l'une de ces colonnes (aucune : toutes)", "colonnes", [], optionnel=True)]
+
+    def appel(self, table, p):
+        return f"{table}.drop_nulls({liste(p['colonnes']) if p['colonnes'] else ''})"
+
+    def lire(self, ins, commentaire):
+        if [a[0] for a in ins.appels] == ["drop_nulls"]:
+            args = ins.appels[0][1]
+            return {"colonnes": args[0] if args else []}
+
+    resume = Dedoublonner.resume
+
+
+class Limiter(Operation):
+    id, titre, icone = "limiter", "Garder les premières lignes", "go-top-symbolic"
+    champs = [Champ("n", "Nombre de lignes", "nombre", 1000)]
+
+    def appel(self, table, p):
+        return f"{table}.head({int(p['n'])})"
+
+    def lire(self, ins, commentaire):
+        if [a[0] for a in ins.appels] == ["head"]:
+            return {"n": ins.appels[0][1][0]}
+
+    def resume(self, p):
+        return f"{p['n']} lignes"
+
+
+class Regrouper(Operation):
+    id, titre, icone = "regrouper", "Regrouper", "view-grid-symbolic"
+    nouvelle_table = True
+    champs = [
+        Champ("cles", "Regrouper par", "colonnes", [], optionnel=True),
+        Champ("calculs", "Calculer", "lignes", sous=[
+            Champ("fonction", "Calcul", "choix", "sum", FONCTIONS_GROUPE),
+            Champ("colonne", "Colonne", "colonne"),
+            Champ("nom", "Nom du résultat", "texte", "", optionnel=True),
+        ]),
+    ]
+
+    @staticmethod
+    def _nom(c):
+        if c.get("nom", "").strip():
+            return c["nom"].strip()
+        return "nb_lignes" if c["fonction"] == "len" else f"{c['colonne']}_{c['fonction']}"
+
+    def appel(self, table, p):
+        exiger(p["calculs"], "Ajoute au moins un calcul")
+        aggs = []
+        for c in p["calculs"]:
+            base = "pl.len()" if c["fonction"] == "len" else f"pl.col({chaine(c['colonne'])}).{c['fonction']}()"
+            aggs.append(f"{base}.alias({chaine(self._nom(c))})")
+        if not p["cles"]:
+            return f"{table}.select({', '.join(aggs)})"
+        cles = liste(p["cles"])
+        return f"{table}.group_by({cles}).agg({', '.join(aggs)}).sort({cles})"
+
+    def lire(self, ins, commentaire):
+        noms = [a[0] for a in ins.appels]
+        if noms == ["group_by", "agg", "sort"]:
+            cles, args = ins.appels[0][1][0], ins.appels[1][1]
+        elif noms == ["select"] and ins.appels[0][1] and isinstance(ins.appels[0][1][0], ast.Call):
+            cles, args = [], ins.appels[0][1]
+        else:
+            return None
+        calculs = []
+        for arg in args:
+            colonne, racine, appels = _expr(arg)
+            f = "len" if racine == "len" else appels[0][0]
+            calculs.append({"fonction": f, "colonne": colonne or "", "nom": appels[-1][1][0]})
+        return {"cles": cles, "calculs": calculs}
+
+    def resume(self, p):
+        return f"par {', '.join(p['cles'])}" if p["cles"] else "toute la table"
+
+    def nom_propose(self, table, p):
+        return identifiant("par_" + "_".join(p["cles"][:2])) if p.get("cles") else f"{table}_total"
+
+
+class Joindre(Operation):
+    id, titre, icone = "joindre", "Joindre", "insert-link-symbolic"
+    MODES = [
+        ("left", "Garder toutes mes lignes"),
+        ("inner", "Garder les lignes présentes des deux côtés"),
+        ("full", "Garder toutes les lignes des deux tables"),
+        ("semi", "Seulement filtrer : lignes ayant une correspondance"),
+        ("anti", "Seulement filtrer : lignes sans correspondance"),
+    ]
+    champs = [
+        Champ("autre", "Avec la table", "table"),
+        Champ("mode", "Résultat", "choix", "left", MODES),
+        Champ("cles", "Colonnes qui correspondent", "lignes", sous=[
+            Champ("gauche", "Ma table", "colonne"),
+            Champ("droite", "Autre table", "colonne", source="autre"),
+        ]),
+        Champ("premiere", "Une seule correspondance par ligne, comme RECHERCHEV", "bool", True),
+    ]
+
+    def appel(self, table, p):
+        exiger(p["autre"], "Choisis la table à joindre")
+        exiger(p["cles"], "Indique les colonnes qui correspondent")
+        gauche, droite = (liste(c[k] for c in p["cles"]) for k in ("gauche", "droite"))
+        autre, mode = p["autre"], p["mode"]
+        if p.get("premiere") and mode in ("left", "inner", "full"):
+            autre += f'.unique(subset={droite}, keep="first", maintain_order=True)'
+        fin = ""
+        if mode in ("left", "inner", "full"):
+            fin = f', suffix="_{p["autre"]}"'
+        if mode == "full":
+            fin += ', coalesce=True, maintain_order="left_right"'
+        elif mode in ("left", "inner"):
+            fin += ', maintain_order="left"'
+        return f'{table}.join({autre}, left_on={gauche}, right_on={droite}, how="{mode}"{fin})'
+
+    def lire(self, ins, commentaire):
+        if [a[0] for a in ins.appels] != ["join"]:
+            return None
+        _, args, kw = ins.appels[0]
+        n, mode = args[0], kw["how"]
+        premiere = isinstance(n, ast.Call)
+        if premiere:
+            n = n.func.value
+        cles = [{"gauche": a, "droite": b} for a, b in zip(kw["left_on"], kw["right_on"], strict=True)]
+        return {"autre": n.id, "mode": mode, "cles": cles, "premiere": premiere}
+
+    def resume(self, p):
+        return f"avec {p['autre']} sur {', '.join(c['gauche'] for c in p['cles'])}"
+
+
+class Empiler(Operation):
+    id, titre, icone = "empiler", "Empiler des tables", "view-continuous-symbolic"
+    nouvelle_table = True
+    champs = [Champ("tables", "Ajouter à la suite les lignes de", "tables", [])]
+
+    def appel(self, table, p):
+        exiger(p["tables"], "Choisis au moins une table")
+        return f'pl.concat([{", ".join([table, *p["tables"]])}], how="diagonal_relaxed")'
+
+    def lire(self, ins, commentaire):
+        if ins.base == "pl" and [a[0] for a in ins.appels] == ["concat"]:
+            noms = [e.id for e in ins.appels[0][1][0].elts]
+            return {"_table": noms[0], "tables": noms[1:]}
+
+    def resume(self, p):
+        return "avec " + ", ".join(p["tables"])
+
+    def nom_propose(self, table, p):
+        return f"{table}_ensemble"
+
+
+class VersLong(Operation):
+    id, titre, icone = "vers_long", "Colonnes en lignes", "object-rotate-right-symbolic"
+    nouvelle_table = True
+    champs = [
+        Champ("colonnes", "Colonnes à transformer en lignes", "colonnes", []),
+        Champ("fixes", "Colonnes à répéter", "colonnes", [], optionnel=True),
+        Champ("variable", "Colonne des anciens titres", "texte", "variable"),
+        Champ("valeur", "Colonne des valeurs", "texte", "valeur"),
+    ]
+
+    def appel(self, table, p):
+        exiger(p["colonnes"], "Choisis les colonnes à transformer")
+        return (
+            f"{table}.unpivot(on={liste(p['colonnes'])}, index={liste(p['fixes'])}, "
+            f"variable_name={chaine(p['variable'])}, value_name={chaine(p['valeur'])})"
+        )
+
+    def lire(self, ins, commentaire):
+        if [a[0] for a in ins.appels] == ["unpivot"]:
+            kw = ins.appels[0][2]
+            return {"colonnes": kw["on"], "fixes": kw["index"], "variable": kw["variable_name"], "valeur": kw["value_name"]}
+
+    def resume(self, p):
+        return ", ".join(p["colonnes"])
+
+    def nom_propose(self, table, p):
+        return f"{table}_long"
+
+
+class VersLarge(Operation):
+    id, titre, icone = "vers_large", "Tableau croisé", "object-rotate-left-symbolic"
+    nouvelle_table = True
+    FONCTIONS = [("sum", "Somme"), ("mean", "Moyenne"), ("min", "Minimum"), ("max", "Maximum"), ("len", "Nombre de lignes"), ("first", "Première valeur")]
+    champs = [
+        Champ("index", "En lignes", "colonnes", []),
+        Champ("colonne", "En colonnes", "colonne"),
+        Champ("titres", "Valeurs à mettre en colonnes", "valeurs", [], source="colonne"),
+        Champ("valeur", "Valeurs à calculer", "colonne"),
+        Champ("fonction", "Calcul", "choix", "sum", FONCTIONS),
+    ]
+
+    def appel(self, table, p):
+        exiger(p["index"], "Choisis au moins une colonne en lignes")
+        exiger(p["titres"], "Choisis les valeurs à mettre en colonnes")
+        titres = "[" + ", ".join(chaine(t) if isinstance(t, str) else repr(t) for t in p["titres"]) + "]"
+        index = liste(p["index"])
+        return (
+            f"{table}.pivot(on={chaine(p['colonne'])}, on_columns={titres}, index={index}, "
+            f"values={chaine(p['valeur'])}, aggregate_function=\"{p['fonction']}\").sort({index})"
+        )
+
+    def lire(self, ins, commentaire):
+        if [a[0] for a in ins.appels] == ["pivot", "sort"]:
+            kw = ins.appels[0][2]
+            return {"index": kw["index"], "colonne": kw["on"], "titres": kw["on_columns"], "valeur": kw["values"], "fonction": kw["aggregate_function"]}
+
+    def resume(self, p):
+        return f"{', '.join(p['index'])} × {p['colonne']}"
+
+    def nom_propose(self, table, p):
+        return f"{table}_croise"
+
+
+OPERATIONS: dict[str, Operation] = {
+    o.id: o
+    for o in (
+        Filtrer(), Colonne(), Trier(), Garder(), Supprimer(), Renommer(), Convertir(), Dedoublonner(),
+        RetirerVides(), Limiter(), Regrouper(), Joindre(), Empiler(), VersLong(), VersLarge(),
+    )
+}
+
+
+def reconnaitre(noeud: ast.stmt, commentaire: str = ""):
+    """(opération, table lue, table écrite, paramètres), ou None."""
+    ins = decomposer(noeud)
+    if ins is None or not ins.appels:
+        return None
+    attendu = ast.dump(noeud)
+    for op in OPERATIONS.values():
+        # `lire` suppose la forme du code ; tout écart signifie « pas celle-ci ».
+        try:
+            p = op.lire(ins, commentaire)
+            if p is None:
+                continue
+            table = p.pop("_table", ins.base)
+            if table == "pl":
+                continue
+            code = op.ecrire(table, p, ins.cible)
+            if ast.dump(ast.parse(code).body[0]) == attendu:
+                return op, table, ins.cible, p
+        except (AttributeError, KeyError, IndexError, TypeError, ValueError, SyntaxError):
+            continue
+    return None
+
+
+def formule_remplir(colonne: str, methode: str, valeur: str) -> str:
+    """Remplir les vides revient à recalculer la colonne avec SI.VIDE."""
+    c = crochets(colonne)
+    return {
+        "valeur": f"SI.VIDE({c}; {valeur or '0'})",
+        "moyenne": f"SI.VIDE({c}; MOYENNE({c}))",
+        "mediane": f"SI.VIDE({c}; MEDIANE({c}))",
+    }[methode]

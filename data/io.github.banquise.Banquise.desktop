@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Banquise
+GenericName=Éditeur de tables de données
+Comment=Filtrer, calculer et joindre de très grosses tables CSV ou Excel
+Exec=banquise %F
+Icon=io.github.banquise.Banquise
+Categories=Office;Spreadsheet;GNOME;GTK;
+Keywords=csv;excel;parquet;polars;données;tableur;
+MimeType=text/csv;text/tab-separated-values;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.apache.parquet;
+StartupNotify=true
