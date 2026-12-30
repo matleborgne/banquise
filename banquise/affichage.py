@@ -46,3 +46,17 @@ def taille(octets: float) -> str:
 
 def duree(s: float) -> str:
     return f"{s * 1000:.0f} ms" if s < 1 else f"{s:.1f} s".replace(".", ",")
+
+
+def tsv(colonnes: list, lignes: list) -> str:
+    """Texte à coller dans un tableur français."""
+
+    def ecrire(v, dtype):
+        texte = "" if v is None else str(v) if isinstance(v, str) and not dtype.startswith("Date") else cellule(v, dtype)
+        if dtype.startswith("Decimal"):
+            texte = texte.replace(".", ",")
+        return '"' + texte.replace('"', '""') + '"' if any(x in texte for x in '\t\n\r"') else texte
+
+    sortie = ["\t".join(ecrire(c, "String") for c, _ in colonnes)]
+    sortie += ["\t".join(ecrire(v, t) for v, (_, t) in zip(x, colonnes, strict=True)) for x in lignes]
+    return "\n".join(sortie) + "\n"

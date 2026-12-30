@@ -430,11 +430,40 @@ def op_statistiques(q):
         calculs |= {"Longueur maximale": c.str.len_chars().max()}
     if genre.is_nested():
         del calculs["Valeurs différentes (environ)"]
-    ligne = _calculer(lf.select(**calculs)).row(0)
+    ligne = list(_calculer(lf.select(**calculs)).row(0))
+    if not genre.is_nested():
+        ligne[2] = min(ligne[2], ligne[0])  # une estimation peut dépasser le nombre de lignes
     freq = {"valeurs": [], "nombres": []}
     if not genre.is_nested() and not genre.is_float():
         freq = op_valeurs(q | {"maximum": 10})
     return {"mesures": [[n, _valeur(v)] for n, v in zip(calculs, ligne, strict=True)], "frequentes": list(zip(freq["valeurs"], freq["nombres"], strict=True))}
+
+
+def op_statistiques_vue(q):
+    """Mesures de toutes les colonnes, par paquets pour ménager la mémoire."""
+    lf = _table(q)
+    schema = lf.collect_schema()
+    noms, lignes, sortie = list(schema), 0, []
+    for debut in range(0, max(len(noms), 1), 25):
+        calculs, paquet = [pl.len().alias("n")], noms[debut : debut + 25]
+        for i, nom in enumerate(paquet):
+            c, genre = pl.col(nom), schema[nom]
+            m = {"vides": c.null_count()}
+            if not genre.is_nested():
+                m["differentes"] = c.drop_nulls().approx_n_unique()
+            if genre.is_numeric():
+                m |= {"somme": c.sum(), "moyenne": c.mean(), "ecart": c.std()}
+            if genre.is_numeric() or genre.is_temporal() or genre == pl.String:
+                m |= {"minimum": c.min(), "maximum": c.max()}
+            calculs += [e.alias(f"{i}:{k}") for k, e in m.items()]
+        ligne = _calculer(lf.select(calculs)).row(0, named=True)
+        lignes = ligne["n"]
+        for i, nom in enumerate(paquet):
+            mesures = {k.partition(":")[2]: _valeur(v) for k, v in ligne.items() if k.startswith(f"{i}:")}
+            if "differentes" in mesures:
+                mesures["differentes"] = min(mesures["differentes"], lignes - mesures["vides"])
+            sortie.append({"nom": nom, "type": str(schema[nom]), "mesures": mesures})
+    return {"lignes": lignes, "colonnes": sortie}
 
 
 def op_feuilles(q):
@@ -550,6 +579,7 @@ def op_cache(q):
 OPS = {
     "cache": op_cache,
     "executer": op_executer, "compter": op_compter, "valeurs": op_valeurs, "statistiques": op_statistiques,
+    "statistiques_vue": op_statistiques_vue,
     "feuilles": op_feuilles, "convertir": op_convertir, "exporter": op_exporter,
 }
 

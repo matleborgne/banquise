@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 
-DEFAUTS = {"cache": "", "cache_max_go": 100, "csv_francais": True}
+DEFAUTS = {"cache": "", "cache_max_go": 100, "csv_francais": True, "tailles": {}}
 
 
 def _chemin() -> str:

@@ -1,0 +1,51 @@
+"""Fenêtres secondaires : de vraies fenêtres, que l'on déplace et agrandit."""
+
+from __future__ import annotations
+
+from gi.repository import Adw, Gdk, Gtk
+
+from . import config
+
+
+class FenetreOutil(Adw.Window):
+    """Garde sa taille d'une fois à l'autre, selon `cle`. Échap la ferme.
+
+    Une fenêtre `exclusive` met en pause les autres commandes de la fenêtre
+    principale, mais la table y reste visible et défile.
+    """
+
+    def __init__(self, titre, largeur, hauteur, cle, exclusive=True):
+        taille = config.lire("tailles").get(cle) or [largeur, hauteur]
+        super().__init__(title=titre, default_width=taille[0], default_height=taille[1], width_request=360, height_request=300)
+        self.cle, self.exclusive, self.parente = cle, exclusive, None
+        touches = Gtk.EventControllerKey()
+        touches.connect("key-pressed", lambda _c, t, _code, _e: t == Gdk.KEY_Escape and (self.close() or True))
+        self.add_controller(touches)
+        self.connect("close-request", self._fermeture)
+
+    def ouvrir_sur(self, parente):
+        self.parente = parente
+        self.set_transient_for(parente)
+        self.set_destroy_with_parent(True)
+        if self.exclusive:
+            parente.verrouiller(self)
+        self.present()
+
+    def _fermeture(self, *_):
+        # La taille par défaut suit celle que l'utilisateur donne, bords et ombre compris.
+        taille = list(self.get_default_size())
+        if not self.is_maximized() and min(taille) > 0:
+            config.ecrire("tailles", config.lire("tailles") | {self.cle: taille})
+        if self.exclusive and self.parente:
+            self.parente.deverrouiller(self)
+        return False
+
+
+def barre_choix(fenetre, bouton):
+    """Barre de titre avec Annuler à gauche et l'action principale à droite."""
+    annuler = Gtk.Button(label="Annuler")
+    annuler.connect("clicked", lambda *_: fenetre.close())
+    barre = Adw.HeaderBar()
+    barre.pack_start(annuler)
+    barre.pack_end(bouton)
+    return barre

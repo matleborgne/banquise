@@ -9,6 +9,7 @@ from gi.repository import Adw, GLib, Gtk
 from .affichage import cellule, nombre, numerique
 from .formule import FONCTIONS, FormuleErreur, crochets
 from .operations import OPERATIONS, Champ, Operation, SaisieErreur, libelle_type
+from .outils import FenetreOutil, barre_choix
 
 COMPARATEURS = [
     ("=", "est égal à"), ("<>", "est différent de"), (">", "est supérieur à"), (">=", "est au moins"),
@@ -70,7 +71,7 @@ class ListeCoches(Gtk.Box):
     """Cases à cocher, dont l'ordre de sélection est conservé."""
 
     def __init__(self, titre, elements, choisis, rappel, optionnel=False):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6, vexpand=True)
         self.rappel, self.choisis, self.lignes = rappel, [], {}
         tete = Gtk.Box(spacing=6)
         tete.append(Gtk.Label(label=titre, xalign=0, hexpand=True, wrap=True, css_classes=["heading"]))
@@ -79,19 +80,20 @@ class ListeCoches(Gtk.Box):
             tout.connect("clicked", lambda *_: self._tout())
             tete.append(tout)
         self.append(tete)
-        self.liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
+        self.liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list", "dense"], valign=Gtk.Align.START)
         if len(elements) > 10:
             recherche = Gtk.SearchEntry(placeholder_text="Rechercher")
             recherche.connect("search-changed", lambda e: self._filtrer(e.get_text().lower()))
             self.append(recherche)
         defilement = Gtk.ScrolledWindow(
-            hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=min(len(elements) * 56, 224), child=self.liste
+            hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=min(len(elements) * 42 + 2, 336), child=self.liste, vexpand=True, overlay_scrolling=False
         )
         self.append(defilement)
         for cle, libelle, detail in elements:
             coche = Gtk.CheckButton(valign=Gtk.Align.CENTER)
-            ligne = Adw.ActionRow(title=GLib.markup_escape_text(libelle), subtitle=GLib.markup_escape_text(detail), activatable_widget=coche)
+            ligne = Adw.ActionRow(title=GLib.markup_escape_text(libelle), activatable_widget=coche)
             ligne.add_prefix(coche)
+            ligne.add_suffix(Gtk.Label(label=detail, css_classes=["dim-label", "caption"]))
             rang = Gtk.Label(css_classes=["dim-label", "numeric"])
             ligne.add_suffix(rang)
             self.lignes[cle] = (ligne, coche, rang)
@@ -136,7 +138,7 @@ def menu_recherche(titre, elements, action):
     recherche = Gtk.SearchEntry(placeholder_text="Rechercher")
     boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     boite.append(recherche)
-    boite.append(Gtk.ScrolledWindow(child=liste, min_content_height=260, min_content_width=340, hscrollbar_policy=Gtk.PolicyType.NEVER))
+    boite.append(Gtk.ScrolledWindow(child=liste, min_content_height=440, min_content_width=460, hscrollbar_policy=Gtk.PolicyType.NEVER))
     popover = Gtk.Popover(child=boite)
     bouton.set_popover(popover)
     for element in elements:
@@ -181,7 +183,7 @@ class SaisieFormule(Gtk.Box):
             b = Gtk.Button(child=Gtk.Label(label=c, ellipsize=3, max_width_chars=24), css_classes=["titre-colonne"], tooltip_text=f"Insérer {crochets(c)} ({libelle_type(t)})", focus_on_click=False)
             b.connect("clicked", lambda _b, c=c: self._inserer_colonne((c,)))
             titres.append(b)
-        self.append(Gtk.ScrolledWindow(child=titres, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=104, overlay_scrolling=False))
+        self.append(Gtk.ScrolledWindow(child=titres, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=190, overlay_scrolling=False))
         boutons = Gtk.Box(spacing=6)
         boutons.append(menu_recherche("Colonnes", [(c, libelle_type(t), None) for c, t in colonnes], self._inserer_colonne))
         boutons.append(menu_recherche("Fonctions", fiches_fonctions(), self._inserer_fonction))
@@ -297,7 +299,7 @@ class ValeursDistinctes(Gtk.Box):
     """Valeurs d'une colonne, lues dans les données à la demande."""
 
     def __init__(self, champ, demander, choisis, rappel):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6, vexpand=True)
         self.champ, self.demander, self.rappel, self.initial = champ, demander, rappel, choisis or []
         self.liste = None
         self.message = Gtk.Label(xalign=0, wrap=True, css_classes=["dim-label"])
@@ -330,7 +332,7 @@ class ValeursDistinctes(Gtk.Box):
         return self.liste.valeur() if self.liste else self.initial
 
 
-class Formulaire(Adw.Dialog):
+class Formulaire(FenetreOutil):
     """Formulaire d'une opération, vérifié pendant la saisie.
 
     `verifier(code, rappel)` exécute l'étape proposée ; `valeurs(colonne, rappel)`
@@ -338,7 +340,7 @@ class Formulaire(Adw.Dialog):
     """
 
     def __init__(self, op: Operation, table: str, tables: dict, params: dict | None, cible: str | None, verifier, valeurs, valider):
-        super().__init__(title=op.titre, content_width=560, content_height=620 if len(op.champs) > 1 else 460)
+        super().__init__(op.titre, 760, 780 if len(op.champs) > 1 else 600, f"formulaire_{op.id}")
         self.op, self.table, self.tables = op, table, tables
         self.verifier, self.valeurs, self.valider = verifier, valeurs, valider
         self.edition = cible is not None
@@ -368,17 +370,13 @@ class Formulaire(Adw.Dialog):
         corps.append(liste)
 
         self.etat = Gtk.Label(xalign=0, wrap=True, selectable=True, margin_top=10, margin_bottom=10, margin_start=18, margin_end=18)
-        annuler = Gtk.Button(label="Annuler")
-        annuler.connect("clicked", lambda *_: self.close())
         self.bouton = Gtk.Button(label="Modifier" if self.edition else "Appliquer", css_classes=["suggested-action"], sensitive=False)
         self.bouton.connect("clicked", self._appliquer)
-        barre = Adw.HeaderBar(show_start_title_buttons=False, show_end_title_buttons=False)
-        barre.pack_start(annuler)
-        barre.pack_end(self.bouton)
+        barre = barre_choix(self, self.bouton)
         vue = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=corps, hscrollbar_policy=Gtk.PolicyType.NEVER), bottom_bar_style=Adw.ToolbarStyle.RAISED)
         vue.add_top_bar(barre)
         vue.add_bottom_bar(self.etat)
-        self.set_child(vue)
+        self.set_content(vue)
         self.set_default_widget(self.bouton)
         for champ in op.champs:
             if champ.genre == "valeurs":
@@ -387,6 +385,10 @@ class Formulaire(Adw.Dialog):
                 self.widgets[champ.nom].connect("notify::selected", lambda *_: self._autre_table())
         self.connect("map", lambda *_: self._focus())
         self.changer()
+
+    @property
+    def formule(self) -> SaisieFormule | None:
+        return next((w for w in self.widgets.values() if isinstance(w, SaisieFormule)), None)
 
     def _focus(self):
         for w in self.widgets.values():

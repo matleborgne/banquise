@@ -19,19 +19,11 @@ CSS = """
 .etapes > row.depot-avant { box-shadow: 0 -3px 0 0 var(--accent-bg-color); }
 .etapes > row.depot-apres { box-shadow: 0 3px 0 0 var(--accent-bg-color); }
 
-.tableau > header, .tableau > header > button {
-  background: color-mix(in srgb, var(--view-bg-color), var(--view-fg-color) 11%);
-  color: var(--view-fg-color);
-}
-columnview.tableau > header > button label { color: var(--view-fg-color); opacity: 0.85; }
-.tableau > header > button { padding-top: 4px; padding-bottom: 4px; font-weight: 600; }
-.tableau > header > button:hover { background: color-mix(in srgb, var(--view-bg-color), var(--view-fg-color) 17%); }
-.tableau.choix-colonne > header > button { background: color-mix(in srgb, var(--view-bg-color), var(--accent-bg-color) 22%); }
-.tableau.choix-colonne > header > button:hover { background: color-mix(in srgb, var(--view-bg-color), var(--accent-bg-color) 42%); }
-.tableau row.paire { background: color-mix(in srgb, var(--view-bg-color), var(--view-fg-color) 5%); }
-.tableau .numero { background: color-mix(in srgb, var(--view-bg-color), var(--view-fg-color) 7%); }
-.tableau .cellule-vide { opacity: 0.45; font-style: italic; }
-.tableau .negatif { color: var(--error-color); }
+.dense > row { min-height: 0; }
+.dense > row > box.header { min-height: 36px; }
+.pied-stats { padding: 0 12px 8px 12px; }
+.pied spinbutton { min-height: 28px; }
+.pied button { min-height: 26px; padding-top: 2px; padding-bottom: 2px; }
 .bouton-plus { border-radius: 0; min-width: 40px; }
 .titre-colonne { padding: 2px 8px; min-height: 22px; font-weight: normal; }
 

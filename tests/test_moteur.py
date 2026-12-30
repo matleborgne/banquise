@@ -229,3 +229,13 @@ def test_export_formats_lignes_et_classeur(tmp_path):
     c = openpyxl.load_workbook(f)
     assert c.sheetnames == ["t", "u"] and c["t"].max_row == 3 and c["t"]["A2"].number_format == "0.0"
     assert moteur._noms_feuilles(["a" * 40, "a" * 41])["a" * 41] == "a" * 29 + "_2"
+
+
+def test_statistiques_vue():
+    code = 'import polars as pl\nt = pl.LazyFrame({"n": [1, 2, None], "s": ["a", "a", "b"], "l": [[1], [2], [3]], "o": [True, None, None]} | {f"c{i}": [i] * 3 for i in range(60)})\n'
+    r = moteur.traiter({"op": "statistiques_vue", "code": code, "table": "t"})
+    assert r["lignes"] == 3 and len(r["colonnes"]) == 64
+    n, s, liste, o = (c["mesures"] for c in r["colonnes"][:4])
+    assert n == {"vides": 1, "differentes": 2, "somme": 3, "moyenne": 1.5, "ecart": pytest.approx(0.7071, abs=1e-3), "minimum": 1, "maximum": 2}
+    assert s["minimum"] == "a" and s["differentes"] == 2 and liste == {"vides": 0} and o["vides"] == 2
+    assert r["colonnes"][63]["mesures"]["somme"] == 177

@@ -29,6 +29,10 @@ programs.banquise.enable = true;
 - **Ouvrir** un fichier : l'encodage, le séparateur et les types sont proposés, puis modifiables.
 - **+** place le curseur dans la barre « nom = formule », au-dessus de la table. Pendant la saisie, **un clic sur un titre de colonne l'ajoute à la formule** : clique sur `ht`, tape `+`, clique sur `tva`, puis Entrée. Échap abandonne.
 - **Double clic** sur une cellule : ne garde que les lignes qui ont cette valeur.
+- **Clic droit** sur une cellule : garder ou retirer cette valeur, plus grand, plus petit, même mois ou même année, totaliser d'autres colonnes, remplacer la valeur, et tout ce que propose le titre de la colonne.
+- **Statistiques** et **Exporter en Excel**, sous la table, portent sur toute la vue actuelle, pas seulement sur les lignes affichées. « Lignes affichées » règle combien de lignes sont montrées (200 au départ).
+- Les fenêtres se déplacent, s'agrandissent et gardent leur taille. Pendant qu'une formule y est écrite, les titres de la table restent cliquables derrière.
+- Au clavier dans la table : flèches, Page, Début, Fin (avec Ctrl pour aller au bout), Ctrl+C pour copier la cellule, touche Menu pour les actions.
 - **Clic sur un titre de colonne** : trier, filtrer, renommer, changer le type, **format d'affichage**, statistiques.
 - **Étapes**, à droite : glisser pour changer l'ordre (ou Alt+↑ et Alt+↓), désactiver, modifier, supprimer, ou cliquer pour revoir la table à ce moment-là.
 - **Script**, en bas : tout code Python Polars est accepté. Toute table créée y obtient un onglet.
@@ -84,7 +88,7 @@ Chaque CSV ou Excel est copié une fois en Parquet dans `~/.cache/banquise` (dos
 | `importer.py` | analyse des CSV par extraits |
 | `moteur.py` | processus de calcul : exécution, cache Parquet, export |
 | `client.py` | lien entre la fenêtre et ce processus |
-| `fenetre.py`, `formulaires.py`, `dialogue_import.py`, `dialogue_format.py`, `barre_formule.py`, `tableau.py` | interface |
+| `fenetre.py`, `outils.py`, `formulaires.py`, `dialogue_import.py`, `dialogue_format.py`, `barre_formule.py`, `menu_valeur.py`, `statistiques.py`, `tableau.py` | interface |
 | `nix/` | paquet, module NixOS, Polars 2 depuis les fichiers officiels de PyPI |
 
 Pour ajouter une opération : une classe dans `operations.py`, une entrée dans `BARRE` de `fenetre.py`, un cas dans `tests/test_script.py`.

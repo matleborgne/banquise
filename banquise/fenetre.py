@@ -7,8 +7,8 @@ import shutil
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, GtkSource
 
-from . import config, formats, importer, script
-from .affichage import cellule, duree, nombre, taille
+from . import config, formats, importer, menu_valeur, script
+from .affichage import cellule, duree, nombre, taille, tsv
 from .barre_formule import BarreFormule
 from .client import Client, Tache
 from .dialogue_format import DialogueFormat
@@ -16,6 +16,8 @@ from .dialogue_import import DialogueImport
 from .formulaires import Formulaire, ListeCoches, RemplirVides
 from .formule import FormuleErreur, chaine, crochets, valeur
 from .operations import OPERATIONS
+from .outils import FenetreOutil, barre_choix
+from .statistiques import StatistiquesColonne, StatistiquesVue
 from .tableau import Tableau
 
 BARRE = [
@@ -27,7 +29,7 @@ BARRE = [
     ("Nettoyer", "edit-clear-all-symbolic", ["dedoublonner", "retirer_vides", "remplir", "limiter"]),
     ("Restructurer", "object-rotate-right-symbolic", ["vers_large", "vers_long", "empiler"]),
 ]
-LIGNES = 1000  # lignes affichées au départ
+LIGNES = 200  # lignes affichées au départ
 RACCOURCIS_OPS = {**OPERATIONS, "remplir": RemplirVides()}
 
 
@@ -38,6 +40,8 @@ class Fenetre(Adw.ApplicationWindow):
         self.tables: dict[str, list] = {}
         self.table: str | None = None
         self.etapes: list[script.Etape] = []
+        self.outils: list[FenetreOutil] = []  # fenêtres secondaires qui mettent les commandes en pause
+        self.valeur = ("", "", None)  # colonne, type et valeur du dernier clic droit
         self.table_montree: str | None = None
         self.etape_vue: int | None = None  # indice de l'étape dont on regarde le résultat
         self.limite = LIGNES
@@ -52,7 +56,7 @@ class Fenetre(Adw.ApplicationWindow):
         self._construire()
         self.connect("close-request", self._fermer)
         depot = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
-        depot.connect("drop", lambda _d, v, _x, _y: [self.ouvrir(f.get_path()) for f in v.get_files()] and True)
+        depot.connect("drop", lambda _d, v, _x, _y: not self.outils and [self.ouvrir(f.get_path()) for f in v.get_files()] and True)
         self.add_controller(depot)
         GLib.timeout_add(500, self._progression)
 
@@ -78,7 +82,8 @@ class Fenetre(Adw.ApplicationWindow):
         action("operation", self.operation, "s")
         action("entete", self._entete, "(ss)")
         action("preferences", self.preferences)
-        action("compter", self.compter)
+        action("statistiques", self.statistiques_vue)
+        action("valeur", self._action_valeur, "(ss)")
         action("nouveau", self.nouveau)
 
     def _construire(self):
@@ -141,7 +146,7 @@ class Fenetre(Adw.ApplicationWindow):
         self.onglets = Adw.ToggleGroup(css_classes=["flat"], halign=Gtk.Align.START)
         self.onglets.connect("notify::active-name", self._onglet)
         defil = Gtk.ScrolledWindow(child=self.onglets, vscrollbar_policy=Gtk.PolicyType.NEVER, css_classes=["zone-onglets"])
-        self.tableau = Tableau(self._double_clic, self._menu_colonne)
+        self.tableau = Tableau(self._double_clic, self._menu_colonne, self._menu_valeur)
         self.formule = BarreFormule(
             lambda: (self.table, self.tables.get(self.table, [])), self._verifier_formule, self._formule_validee, self.tableau.capturer
         )
@@ -158,12 +163,21 @@ class Fenetre(Adw.ApplicationWindow):
         self.stop = Gtk.Button(label="Arrêter", css_classes=["flat"], visible=False)
         self.stop.connect("clicked", lambda *_: self.client.annuler())
         self.roue = Adw.Spinner(visible=False)
-        self.plus_de_lignes = Gtk.Button(label="Plus de lignes", css_classes=["flat"], tooltip_text="Afficher dix fois plus de lignes")
-        self.plus_de_lignes.connect("clicked", self._plus_de_lignes)
+        self.combien = Gtk.SpinButton.new_with_range(10, 100_000, 100)
+        self.combien.set_value(self.limite)
+        self.combien.set_width_chars(6)
+        self.combien.set_tooltip_text("Nombre de lignes à afficher. Les calculs et les exports portent toujours sur toute la table.")
+        self.combien.connect("value-changed", self._changer_limite)
         bas = Gtk.Box(spacing=6, css_classes=["pied"])
-        for w in (self.roue, self.pied, self.stop, self.retour, self.plus_de_lignes,
-                  Gtk.Button(label="Compter les lignes", action_name="win.compter", css_classes=["flat"])):
+        self.titre_combien = Gtk.Label(label="Lignes affichées", css_classes=["caption"])
+        stats = Gtk.Button(label="Statistiques", action_name="win.statistiques", tooltip_text="Mesures de chaque colonne de la vue actuelle")
+        excel = Gtk.Button(
+            label="Exporter en Excel", action_name="win.exporter-vers", action_target=GLib.Variant("(ss)", ("table", "xlsx")),
+            tooltip_text="Enregistrer la vue actuelle, avec toutes ses lignes, dans un fichier Excel",
+        )
+        for w in (self.roue, self.pied, self.stop, self.retour, self.titre_combien, self.combien, stats, excel):
             bas.append(w)
+        self.commandes_vue = (self.retour, self.combien, stats, excel)
         zone = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         for w in (defil, self.formule, Gtk.Separator(), grille, Gtk.Separator(), bas):
             zone.append(w)
@@ -236,6 +250,7 @@ class Fenetre(Adw.ApplicationWindow):
         self.set_content(vue)
         etroit = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 1050px"))
         etroit.add_setter(self.formule.types, "visible", False)
+        etroit.add_setter(self.titre_combien, "visible", False)
         self.add_breakpoint(etroit)
         style = Adw.StyleManager.get_default()
         style.connect("notify::dark", self._theme)
@@ -251,6 +266,29 @@ class Fenetre(Adw.ApplicationWindow):
         reserve.set_text(" ".join(mots))
         self.mots.register(reserve)
         self._reserve = reserve
+
+    # -- fenêtres secondaires -------------------------------------------------
+
+    def verrouiller(self, outil):
+        """Une fenêtre de réglage est ouverte : la table reste visible, le reste attend."""
+        self.outils.append(outil)
+        self._appliquer_verrou()
+
+    def deverrouiller(self, outil):
+        if outil in self.outils:
+            self.outils.remove(outil)
+        self.tableau.capturer(None)
+        self._appliquer_verrou()
+
+    def _appliquer_verrou(self):
+        libre = not self.outils
+        for nom in self.list_actions():
+            self.lookup_action(nom).set_enabled(libre)
+        for w in (self.onglets, self.formule, self.vue, *self.commandes_vue):
+            w.set_sensitive(libre)
+        self.panneau.set_sensitive(libre and not self.suspendu)
+        self.barre.set_sensitive(libre and bool(self.tables))
+        self.menu_export.set_sensitive(libre and bool(self.tables))
 
     def dire(self, texte):
         self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(texte)))
@@ -329,8 +367,7 @@ class Fenetre(Adw.ApplicationWindow):
         if self.table not in self.tables:
             self.table = r["apercu"]["table"] if r["apercu"] else next(reversed(self.tables), None)
         self._remplir_onglets()
-        self.barre.set_sensitive(bool(self.tables))
-        self.menu_export.set_sensitive(bool(self.tables))
+        self._appliquer_verrou()
         if r["apercu"]:
             self._montrer_apercu(r)
         elif not self.tables:
@@ -357,7 +394,6 @@ class Fenetre(Adw.ApplicationWindow):
         if self.etape_vue is not None:
             texte = f"Après l'étape {self._numero(self.etape_vue)}  ·  {texte}"
         self.pied.set_label(texte)
-        self.plus_de_lignes.set_visible(not toutes and self.limite < 10_000)
 
     def _formats(self, table, colonnes) -> dict[str, str]:
         connus = script.formats(self.code)
@@ -443,6 +479,8 @@ class Fenetre(Adw.ApplicationWindow):
             self.liste.append(ligne)
             if i == self.etape_vue:
                 self.liste.select_row(ligne)
+        if self.etape_vue is None:
+            self.liste.unselect_all()
 
     def _glisser(self, ligne):
         """Une étape se déplace à la souris, avant ou après une autre."""
@@ -524,6 +562,7 @@ class Fenetre(Adw.ApplicationWindow):
                 if self._texte_etape(self.etapes[ligne.indice]) == texte:
                     ligne.grab_focus()
                     break
+            self.liste.unselect_all()
 
         self.client.demander({"op": "executer", "code": nouveau, "table": None, "limite": 0}, pret, "ordre")
 
@@ -556,7 +595,7 @@ class Fenetre(Adw.ApplicationWindow):
             if not os.path.exists(lecture.chemin):
                 self.dire(f"Fichier introuvable : {lecture.chemin}")
                 return
-            DialogueImport(lecture.chemin, [], lambda ligne, _n: self._ecrire_script(script.remplacer(self.code, e, ligne)), lecture, nom).present(self)
+            DialogueImport(lecture.chemin, [], lambda ligne, _n: self._ecrire_script(script.remplacer(self.code, e, ligne)), lecture, nom).ouvrir_sur(self)
             return
 
         def pret(r):
@@ -608,10 +647,22 @@ class Fenetre(Adw.ApplicationWindow):
             else:
                 self._ajouter(code, cible)
 
-        Formulaire(op, table, tables, params, etape.cible if etape else None, verifier, valeurs, valider).present(self)
+        f = Formulaire(op, table, tables, params, etape.cible if etape else None, verifier, valeurs, valider)
+        f.ouvrir_sur(self)
+        if f.formule and table == self.table_montree:
+            connues = {c for c, _ in tables[table]}
+
+            def inserer(colonne):
+                if colonne in connues:
+                    f.formule._inserer_colonne((colonne,))
+                    f.present()
+
+            self.tableau.capturer(inserer)
 
     def _double_clic(self, colonne, dtype, v):
         """Garder seulement les lignes qui ont cette valeur."""
+        if self.outils:
+            return
         try:
             if v is None:
                 f = f"ESTVIDE({crochets(colonne)})"
@@ -620,11 +671,14 @@ class Fenetre(Adw.ApplicationWindow):
                 return
             else:
                 f = f"{crochets(colonne)} = {valeur(v, dtype)}"
-            table = self.table
-            code = OPERATIONS["filtrer"].ecrire(table, {"formule": f})
         except FormuleErreur as e:
             self.dire(str(e))
             return
+        self._filtrer(f)
+
+    def _filtrer(self, f):
+        table = self.table
+        code = OPERATIONS["filtrer"].ecrire(table, {"formule": f})
         self._ajouter(code, table)
         t = Adw.Toast(title=GLib.markup_escape_text(f"Filtre : {f}"), button_label="Annuler", action_name="win.annuler")
         self.toasts.add_toast(t)
@@ -655,15 +709,18 @@ class Fenetre(Adw.ApplicationWindow):
                 nouveau = script.changer_formats(nouveau, table, [c for c in choisies if script.format_de(connus, table, c)], script.STANDARD)
             self._ecrire_script(nouveau)
 
-        DialogueFormat(colonne, dtype, script.format_de(script.formats(self.code), table, colonne), exemples, valider).present(self)
+        DialogueFormat(colonne, dtype, script.format_de(script.formats(self.code), table, colonne), exemples, valider).ouvrir_sur(self)
 
     def _menu_colonne(self, nom, dtype):
         menu = Gio.Menu()
+        if self.outils:
+            return menu
         affichage = [("format", "Format d'affichage…")] if formats.genre(dtype) else []
         for section in (
             [("asc", "Trier par ordre croissant"), ("desc", "Trier par ordre décroissant")],
-            [("filtrer", "Filtrer…"), ("renommer", "Renommer…"), ("convertir", "Changer le type…"), ("remplir", "Remplir les vides…")],
-            [*affichage, ("stats", "Statistiques")],
+            [("filtrer", "Filtrer…"), ("pleines", "Retirer les lignes où elle est vide"), ("doublons", "Supprimer les doublons sur cette colonne")],
+            [("formule", "Nouvelle colonne à partir d'elle"), ("renommer", "Renommer…"), ("convertir", "Changer le type…"), ("remplir", "Remplir les vides…")],
+            [("regrouper", "Totaliser par cette colonne…"), ("stats", "Statistiques"), *affichage],
             [("supprimer", "Supprimer la colonne")],
         ):
             s = Gio.Menu()
@@ -677,22 +734,60 @@ class Fenetre(Adw.ApplicationWindow):
     def _entete(self, p):
         action, c = p
         t = self.table
-        if action in ("asc", "desc"):
-            self._ajouter(OPERATIONS["trier"].ecrire(t, {"cles": [{"colonne": c, "sens": action}]}), t)
-        elif action == "supprimer":
-            self._ajouter(OPERATIONS["supprimer"].ecrire(t, {"colonnes": [c]}), t)
-        elif action == "filtrer":
-            self.operation("filtrer", {"formule": f"[{c}] "})
-        elif action == "renommer":
-            self.operation("renommer", {"noms": [{"colonne": c, "nouveau": c}]})
-        elif action == "convertir":
-            self.operation("convertir", {"types": [{"colonne": c}]})
-        elif action == "remplir":
-            self.operation("remplir", {"colonne": c})
+        directes = {
+            "asc": ("trier", {"cles": [{"colonne": c, "sens": "asc"}]}), "desc": ("trier", {"cles": [{"colonne": c, "sens": "desc"}]}),
+            "supprimer": ("supprimer", {"colonnes": [c]}), "pleines": ("retirer_vides", {"colonnes": [c]}), "doublons": ("dedoublonner", {"colonnes": [c]}),
+        }
+        fenetres = {
+            "filtrer": ("filtrer", {"formule": f"{crochets(c)} "}), "renommer": ("renommer", {"noms": [{"colonne": c, "nouveau": c}]}),
+            "convertir": ("convertir", {"types": [{"colonne": c}]}), "remplir": ("remplir", {"colonne": c}), "regrouper": ("regrouper", {"cles": [c]}),
+        }
+        if action in directes:
+            op, params = directes[action]
+            self._ajouter(OPERATIONS[op].ecrire(t, params), t)
+        elif action in fenetres:
+            self.operation(*fenetres[action])
+        elif action == "formule":
+            self.formule.vider()
+            self.formule.inserer_colonne(c)
         elif action == "format":
             self.formater(c, dict(self.tableau.colonnes)[c])
         elif action == "stats":
             self.statistiques(c)
+
+    # -- clic droit sur une valeur --------------------------------------------
+
+    def _menu_valeur(self, nom, dtype, v):
+        if self.outils or self.suspendu:
+            return None
+        self.valeur = (nom, dtype, v)
+        return menu_valeur.construire(nom, dtype, v, self.tableau.colonnes, self._menu_colonne(nom, dtype))
+
+    def _action_valeur(self, p):
+        action, argument = p
+        c, dtype, v = self.valeur
+        if action == "filtre":
+            self._filtrer(argument)
+        elif action == "ouvrir":
+            self.operation("filtrer", {"formule": argument})
+        elif action == "copier":
+            self.get_clipboard().set("" if v is None else cellule(v, dtype))
+        elif action == "stats":
+            self.statistiques_vue(menu_valeur.filtres(c, dtype, v)[0][0][2])
+        elif action == "remplacer" and v is None:
+            self.operation("remplir", {"colonne": c})
+        elif action == "remplacer":
+            f = valeur(float(v) if dtype.startswith("Decimal") else v, dtype)
+            self.operation("colonne", {"nom": c, "formule": f"SI({crochets(c)} = {f}; {f}; {crochets(c)})"})
+        elif action == "regrouper":
+            self.operation("regrouper", {"cles": [c]})
+        else:
+            nombres = [n for n, t in self.tableau.colonnes if formats.genre(t) == "nombre" and n != c]
+            choisies = [argument] if action == "somme" else nombres
+            calculs = [{"fonction": "len", "colonne": ""}] if action == "nombre" else [{"fonction": "sum", "colonne": n, "nom": n} for n in choisies]
+            op, params = OPERATIONS["regrouper"], {"cles": [c], "calculs": calculs}
+            nom = script.nom_libre(op.nom_propose(self.table, params), self.tables)
+            self._ajouter(op.ecrire(self.table, params, nom), nom)
 
     def _requete_table(self, **q):
         q |= {"code": self.code, "table": self.table}
@@ -700,39 +795,46 @@ class Fenetre(Adw.ApplicationWindow):
             q["jusqua"] = self.etapes[self.etape_vue].fin
         return q
 
-    def statistiques(self, colonne):
+    def _code_formats(self) -> dict[str, str]:
+        return self._formats(self.table_montree or self.table, self.tableau.colonnes)
+
+    def statistiques(self, colonne, requete=None):
+        requete = requete or self._requete_table()
+        dtype, code = dict(self.tableau.colonnes).get(colonne, ""), self._code_formats().get(colonne, "")
+
         def pret(r):
             if "echec" in r:
                 self.dire(r["echec"]["message"])
                 return
-            page = Adw.PreferencesPage()
-            for titre, lignes in (("Mesures", r["mesures"]), ("Valeurs les plus fréquentes", r["frequentes"])):
-                if not lignes:
-                    continue
-                g = Adw.PreferencesGroup(title=titre)
-                for a, b in lignes:
-                    genre = "Date" if isinstance(b, str) and len(b) == 10 else ""
-                    ligne = Adw.ActionRow(title=GLib.markup_escape_text(cellule(a, "")))
-                    ligne.add_suffix(Gtk.Label(label=nombre(b) if isinstance(b, int) else cellule(b, genre), selectable=True, css_classes=["numeric"]))
-                    g.add(ligne)
-                page.add(g)
-            vue = Adw.ToolbarView(content=page)
-            vue.add_top_bar(Adw.HeaderBar())
-            Adw.Dialog(title=colonne, content_width=460, content_height=620, child=vue).present(self)
+            StatistiquesColonne(colonne, r, dtype, code).ouvrir_sur(self)
 
-        self.client.demander(self._requete_table(op="statistiques", colonne=colonne), pret, "mesure")
+        self.client.demander(requete | {"op": "statistiques", "colonne": colonne}, pret, "mesure")
 
-    def compter(self):
-        if not self.table:
+    def statistiques_vue(self, formule=None):
+        """Mesures de toutes les colonnes de la vue, ou des seules lignes qui vérifient une formule."""
+        if not self.table or self.suspendu:
             return
+        requete, titre = self._requete_table(), self.table
+        if formule:
+            fin = requete.pop("jusqua", None)
+            code = "\n".join(requete["code"].splitlines()[:fin])
+            requete["code"] = script.ajouter(code, OPERATIONS["filtrer"].ecrire(self.table, {"formule": formule}))
+            titre += f", {formule}"
+        codes = self._code_formats()
+
+        def copier(texte):
+            self.get_clipboard().set(texte)
 
         def pret(r):
-            self.dire(r["echec"]["message"] if "echec" in r else f"{self.table} : {nombre(r['lignes'])} lignes")
+            if "echec" in r:
+                self.dire(r["echec"]["message"])
+                return
+            StatistiquesVue(f"Statistiques : {titre}", r, codes, lambda c: self.statistiques(c, requete), copier).ouvrir_sur(self)
 
-        self.client.demander(self._requete_table(op="compter"), pret, "mesure")
+        self.client.demander(requete | {"op": "statistiques_vue"}, pret, "mesure")
 
-    def _plus_de_lignes(self, *_):
-        self.limite = min(self.limite * 10, 10_000)
+    def _changer_limite(self, bouton):
+        self.limite = bouton.get_value_as_int()
         self._demander_apercu()
 
     # -- onglets ------------------------------------------------------------
@@ -752,7 +854,7 @@ class Fenetre(Adw.ApplicationWindow):
         nom = self.onglets.get_active_name()
         if getattr(self, "_onglets_en_cours", False) or not nom or nom == self.table:
             return
-        self.table, self.etape_vue, self.limite = nom, None, LIGNES
+        self.table, self.etape_vue = nom, None
         self.retour.set_visible(False)
         self.liste.unselect_all()
         self._demander_apercu()
@@ -799,11 +901,11 @@ class Fenetre(Adw.ApplicationWindow):
                 if "echec" in r:
                     self.dire(r["echec"]["message"])
                 else:
-                    DialogueImport(chemin, self.tables, self._ajouter, feuilles=r["feuilles"]).present(self)
+                    DialogueImport(chemin, self.tables, self._ajouter, feuilles=r["feuilles"]).ouvrir_sur(self)
 
             self.client.demander({"op": "feuilles", "chemin": chemin}, feuilles)
         else:
-            DialogueImport(chemin, self.tables, self._ajouter).present(self)
+            DialogueImport(chemin, self.tables, self._ajouter).ouvrir_sur(self)
 
     def _ouvrir_script(self, chemin):
         try:
@@ -947,7 +1049,7 @@ class Fenetre(Adw.ApplicationWindow):
         """Plusieurs tables dans un classeur, une feuille par table."""
         if not self.tables:
             return
-        d = Adw.Dialog(title="Classeur Excel", content_width=460)
+        d = FenetreOutil("Classeur Excel", 620, 560, "classeur")
         bouton = Gtk.Button(label="Choisir le fichier", css_classes=["suggested-action"])
         choix = ListeCoches(
             "Une feuille par table", [(t, t, f"{len(c)} colonnes") for t, c in self.tables.items()], list(self.tables),
@@ -963,28 +1065,17 @@ class Fenetre(Adw.ApplicationWindow):
         bouton.connect("clicked", suite)
         for cote in ("top", "bottom", "start", "end"):
             getattr(choix, f"set_margin_{cote}")(18)
-        barre = Adw.HeaderBar()
-        barre.pack_start(bouton)
         vue = Adw.ToolbarView(content=choix)
-        vue.add_top_bar(barre)
-        d.set_child(vue)
-        d.present(self)
+        vue.add_top_bar(barre_choix(d, bouton))
+        d.set_content(vue)
+        d.ouvrir_sur(self)
 
     def copier(self):
         """Copie les lignes affichées, avec des valeurs qu'un tableur français relit."""
-
-        def ecrire(v, dtype):
-            texte = "" if v is None else str(v) if isinstance(v, str) and not dtype.startswith("Date") else cellule(v, dtype)
-            if dtype.startswith("Decimal"):
-                texte = texte.replace(".", ",")
-            return '"' + texte.replace('"', '""') + '"' if any(x in texte for x in '\t\n\r"') else texte
-
         colonnes, lignes = self.tableau.colonnes, self.tableau.lignes
         if not colonnes:
             return
-        texte = ["\t".join(ecrire(c, "String") for c, _ in colonnes)]
-        texte += ["\t".join(ecrire(v, t) for v, (_, t) in zip(x, colonnes, strict=True)) for x in lignes]
-        self.get_clipboard().set("\n".join(texte) + "\n")
+        self.get_clipboard().set(tsv(colonnes, lignes))
         self.dire(f"{nombre(len(lignes))} ligne{'s' if len(lignes) > 1 else ''} copiée{'s' if len(lignes) > 1 else ''}")
 
     def exporter_vers(self, chemin, requete):
@@ -1107,8 +1198,10 @@ class Fenetre(Adw.ApplicationWindow):
         fr.connect("notify::active", lambda w, _p: config.ecrire("csv_francais", w.get_active()))
         g2.add(fr)
         page.add(g2)
-        d = Adw.PreferencesDialog()
-        d.add(page)
+        d = FenetreOutil("Préférences", 720, 560, "preferences")
+        vue = Adw.ToolbarView(content=page)
+        vue.add_top_bar(Adw.HeaderBar())
+        d.set_content(vue)
 
         def montrer(r):
             occupe.set_subtitle(r["echec"]["message"] if "echec" in r else taille(r["taille"]))
@@ -1134,7 +1227,7 @@ class Fenetre(Adw.ApplicationWindow):
             self.actualiser()
 
         changer.connect("clicked", lambda *_: Gtk.FileDialog(title="Dossier des copies de travail").select_folder(self, None, choisi))
-        d.present(self)
+        d.ouvrir_sur(self)
 
     def _fermer(self, *_):
         def quitter():

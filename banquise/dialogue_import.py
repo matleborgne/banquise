@@ -12,6 +12,7 @@ from .affichage import taille
 from .formulaires import _combo
 from .formule import chaine
 from .operations import identifiant
+from .outils import FenetreOutil, barre_choix
 from .script import nom_libre
 from .tableau import Tableau
 
@@ -20,24 +21,20 @@ TYPES = [("String", "Texte"), ("Int64", "Entier"), ("Float64", "Décimal")] + [
 ]
 
 
-class DialogueImport(Adw.Dialog):
+class DialogueImport(FenetreOutil):
     """`valider(ligne_de_script, nom)` est appelé quand l'utilisateur confirme."""
 
     def __init__(self, chemin: str, pris, valider, lecture=None, nom=None, feuilles=None):
-        super().__init__(title=os.path.basename(chemin), content_width=860, content_height=680)
+        super().__init__(os.path.basename(chemin), 1240, 800 if feuilles is None else 360, "import" if feuilles is None else "import_excel")
         self.chemin, self.valider = chemin, valider
         self.lecture, self.feuilles = None, feuilles
         self.edition = nom is not None
         base = identifiant(os.path.splitext(os.path.basename(chemin))[0])
         self.tour = 0
 
-        annuler = Gtk.Button(label="Annuler")
-        annuler.connect("clicked", lambda *_: self.close())
         self.bouton = Gtk.Button(label="Modifier" if self.edition else "Ouvrir", css_classes=["suggested-action"], sensitive=False)
         self.bouton.connect("clicked", self._appliquer)
-        barre = Adw.HeaderBar(show_start_title_buttons=False, show_end_title_buttons=False)
-        barre.pack_start(annuler)
-        barre.pack_end(self.bouton)
+        barre = barre_choix(self, self.bouton)
         barre.set_title_widget(Adw.WindowTitle(title=os.path.basename(chemin), subtitle=taille(os.path.getsize(chemin))))
 
         self.corps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, margin_top=12, margin_bottom=18, margin_start=18, margin_end=18)
@@ -48,9 +45,12 @@ class DialogueImport(Adw.Dialog):
         self.corps.append(self.reglages)
         self.message = Gtk.Label(xalign=0, wrap=True, visible=False, css_classes=["error"])
         self.corps.append(self.message)
-        vue = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=self.corps, hscrollbar_policy=Gtk.PolicyType.NEVER))
+        defil = Gtk.ScrolledWindow(child=self.corps, hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False, hexpand=True)
+        # Réglages à gauche, aperçu à droite : les deux profitent d'une grande fenêtre.
+        self.cotes = Gtk.Paned(start_child=defil, shrink_start_child=False, shrink_end_child=False, position=540)
+        vue = Adw.ToolbarView(content=self.cotes)
         vue.add_top_bar(barre)
-        self.set_child(vue)
+        self.set_content(vue)
         self.set_default_widget(self.bouton)
 
         if feuilles is not None:
@@ -63,10 +63,9 @@ class DialogueImport(Adw.Dialog):
         self.virgule = _combo("Décimales", [(True, "Virgule : 1,5"), (False, "Point : 1.5")], None, self._relire)
         for w in (self.encodage, self.separateur, self.virgule):
             self.reglages.append(w)
-        self.corps.append(Gtk.Label(label="Aperçu", xalign=0, css_classes=["heading"]))
-        self.apercu = Tableau()
-        self.apercu.set_size_request(-1, 220)
-        self.corps.append(self.apercu)
+        self.apercu = Tableau(types=False)
+        self.apercu.set_size_request(300, 200)
+        self.cotes.set_end_child(self.apercu)
         self.corps.append(Gtk.Label(label="Type des colonnes", xalign=0, css_classes=["heading"]))
         self.types = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
         self.corps.append(self.types)
@@ -121,7 +120,7 @@ class DialogueImport(Adw.Dialog):
             combo.set_selected([c[0] for c in choix].index(v))
         self._charge = False
         n = len(r.colonnes)
-        self.apercu.montrer([[c.nom, "String"] for c in r.colonnes], [(x + [None] * n)[:n] for x in r.apercu[:20]])
+        self.apercu.montrer([[c.nom, "String"] for c in r.colonnes], [(x + [None] * n)[:n] for x in r.apercu[:200]])
         self.types.remove_all()
         self.combos = []
         for c in r.colonnes:

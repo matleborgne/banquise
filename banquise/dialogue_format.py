@@ -8,13 +8,14 @@ from gi.repository import Adw, GLib, Gtk
 
 from . import formats
 from .formulaires import _combo
+from .outils import FenetreOutil, barre_choix
 
 
-class DialogueFormat(Adw.Dialog):
+class DialogueFormat(FenetreOutil):
     """`valider(code, toutes)` reçoit le format, vide pour revenir à l'automatique."""
 
     def __init__(self, colonne, dtype, code, exemples, valider):
-        super().__init__(title=f"Format de « {colonne} »", content_width=480)
+        super().__init__(f"Format de « {colonne} »", 620, 720, "format")
         self.dtype, self.valider = dtype, valider
         self.date = formats.genre(dtype) == "date"
         self._auto = False
@@ -59,20 +60,16 @@ class DialogueFormat(Adw.Dialog):
         g.add(self.toutes)
         page.add(g)
 
-        annuler = Gtk.Button(label="Annuler")
-        annuler.connect("clicked", lambda *_: self.close())
         self.bouton = Gtk.Button(label="Appliquer", css_classes=["suggested-action"])
         self.bouton.connect("clicked", lambda *_: self._finir(self.code.get_text().strip()))
-        barre = Adw.HeaderBar(show_start_title_buttons=False, show_end_title_buttons=False)
-        barre.pack_start(annuler)
-        barre.pack_end(self.bouton)
+        barre = barre_choix(self, self.bouton)
         vue = Adw.ToolbarView(content=page)
         vue.add_top_bar(barre)
         if code:
             retirer = Gtk.Button(label="Revenir à l'affichage automatique", css_classes=["flat"], margin_top=6, margin_bottom=6, halign=Gtk.Align.CENTER)
             retirer.connect("clicked", lambda *_: self._finir(""))
             vue.add_bottom_bar(retirer)
-        self.set_child(vue)
+        self.set_content(vue)
         self.set_default_widget(self.bouton)
         self._montrer()
 
