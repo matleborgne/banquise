@@ -41,7 +41,8 @@ programs.banquise.enable = true;
 - **Masquer** ne change que la vue : la colonne reste dans la table et dans les calculs. « 2 masquées », sous la table, les fait revenir.
 - **Double clic** sur une cellule : ne garde que les lignes qui ont cette valeur.
 - **Clic droit** sur une cellule : garder ou retirer cette valeur, plus grand, plus petit, même mois ou même année, totaliser d'autres colonnes, remplacer la valeur, et tout ce que propose le titre de la colonne.
-- **Statistiques** et **Exporter en Excel**, sous la table, portent sur toute la vue actuelle, pas seulement sur les lignes affichées, et sans les colonnes masquées. Les statistiques s'ouvrent dans un onglet. « Lignes affichées » règle combien de lignes sont montrées (200 au départ).
+- **Statistiques** et **Exporter en Excel**, sous la table, portent sur toute la vue actuelle, pas seulement sur les lignes affichées, et sans les colonnes masquées. Les statistiques s'ouvrent dans un onglet.
+- **Sous la table** : le nombre total de lignes, ou de lignes filtrées, et de colonnes. Clique sur un titre pour ajouter les cases vides de la colonne, avec la somme et la moyenne d'un nombre, ou la première et la dernière date. « Lignes affichées » règle combien de lignes sont montrées (200 au départ).
 - Les fenêtres se déplacent, s'agrandissent et gardent leur taille. Pendant qu'une formule y est écrite, les titres de la table restent cliquables derrière.
 - Au clavier dans la table : flèches, Page, Début, Fin (avec Ctrl pour aller au bout), Ctrl+C pour copier la cellule, touche Menu pour les actions.
 - **Étapes**, à droite : glisser pour changer l'ordre (ou Alt+↑ et Alt+↓), désactiver, modifier, supprimer, ou cliquer pour revoir la table à ce moment-là.

@@ -18,6 +18,7 @@ from .formule import FormuleErreur, chaine, crochets, valeur
 from .onglets import Onglets
 from .operations import OPERATIONS
 from .outils import FenetreOutil, barre_choix
+from .pied import dire_colonnes, dire_lignes, pluriel
 from .statistiques import COLONNES, PageStatistiques, StatistiquesColonne
 from .tableau import Tableau
 
@@ -38,6 +39,10 @@ class Fenetre(Adw.ApplicationWindow):
     def __init__(self, **kw):
         super().__init__(title="Banquise", default_width=1280, default_height=820, width_request=780, height_request=480, **kw)
         self.client = Client(self._activite, self._mots)
+        # Les totaux du pied sont comptés à part, quand rien d'autre ne calcule : ils ne ralentissent aucune action.
+        self.compteur = Client()
+        self.totaux: dict[tuple, dict] = {}  # résultats déjà comptés
+        self.montree: dict | None = None  # ce que la grille montre : table, script, lignes…
         self.tables: dict[str, list] = {}
         self.table: str | None = None
         self.etapes: list[script.Etape] = []
@@ -160,7 +165,11 @@ class Fenetre(Adw.ApplicationWindow):
         self.filtres = Adw.WrapBox(child_spacing=6, line_spacing=4, css_classes=["zone-filtres"], visible=False)
         grille = self.contenus = Gtk.Stack(vhomogeneous=False, hhomogeneous=False)
         grille.add_named(self.tableau, "table")
-        self.pied = Gtk.Label(xalign=0, hexpand=True, ellipsize=3, css_classes=["dim-label", "caption"])
+        self.pied = Gtk.Label(xalign=0, ellipsize=3, css_classes=["caption"])
+        self.mesures = Gtk.Label(xalign=0, ellipsize=3, css_classes=["caption", "mesures"], visible=False)
+        textes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True, valign=Gtk.Align.CENTER)
+        textes.append(self.pied)
+        textes.append(self.mesures)
         self.retour = Gtk.Button(label="Revenir au résultat final", css_classes=["flat"], visible=False)
         self.retour.connect("clicked", lambda *_: self.voir_etape(None))
         self.stop = Gtk.Button(label="Arrêter", css_classes=["flat"], visible=False)
@@ -179,7 +188,7 @@ class Fenetre(Adw.ApplicationWindow):
             label="Exporter en Excel", action_name="win.exporter-vers", action_target=GLib.Variant("(ss)", ("vue", "xlsx")),
             tooltip_text="Enregistrer la vue actuelle, avec toutes ses lignes et sans les colonnes masquées, dans un fichier Excel",
         )
-        for w in (self.roue, self.pied, self.stop, self.retour, self.masquees, self.titre_combien, self.combien, stats, excel):
+        for w in (self.roue, textes, self.stop, self.retour, self.masquees, self.titre_combien, self.combien, stats, excel):
             bas.append(w)
         self.commandes_vue = (self.retour, self.masquees, self.combien, stats, excel)
         self.bouton_stats = stats
@@ -356,6 +365,9 @@ class Fenetre(Adw.ApplicationWindow):
     def _demander_apercu(self, forcer=False):
         if self.suspendu:
             return
+        if forcer:
+            self.totaux.clear()
+            self.compteur.fermer()  # il relira les fichiers
         complet = self.etape_vue is None
         q = {"op": "executer", "code": self.code, "table": self.table, "limite": self.limite if complet else 0}
         self.client.demander(q | {"forcer": True} if forcer else q, self._execute, "script")
@@ -382,11 +394,15 @@ class Fenetre(Adw.ApplicationWindow):
             self.tableau.montrer([], [])
             self._montrer_filtres({})
             self.masquees.set_visible(False)
+            self.montree = None
+            self._ecrire_pied()
             self.pied.set_label("Ouvre une table avec le « + » en haut")
         self._convertir(r["sources"])
 
     def _vue_etape(self, r):
         if "echec" in r or not r["apercu"]:
+            self.montree = None
+            self._ecrire_pied()
             self.pied.set_label("Rien à montrer à cette étape")
             return
         self._montrer_apercu(r)
@@ -398,16 +414,89 @@ class Fenetre(Adw.ApplicationWindow):
         self._montrer_table(a["table"], a["colonnes"], a["lignes"], neuf)
         n = len(a["lignes"])
         toutes = n < self.limite
-        texte = f"{nombre(n)} ligne{'s' if n > 1 else ''}, table complète" if toutes else f"{nombre(n)} premières lignes"
-        if self.tableau.filtre:
-            texte += "  ·  vue filtrée"
-        texte += f"  ·  {len(a['colonnes'])} colonnes  ·  {duree(r['duree'])}"
-        if any(not s["pret"] and s["encodage"] != "utf-8" for s in r["sources"]):
-            texte = f"Début du fichier seulement, préparation en cours  ·  {len(a['colonnes'])} colonnes"
-        if self.etape_vue is not None:
+        etape = self.etapes[self.etape_vue] if self.etape_vue is not None else None
+        fin = None if etape is None else self.etape_vue + 1
+        filtres, _ = script.etat_colonnes(self.etapes[:fin], a["table"])
+        self.montree = {
+            "table": a["table"], "code": self.code, "jusqua": etape.fin if etape else None, "lignes": n if toutes else None, "affichees": n,
+            "avant": self.etapes[min(filtres)].debut - 1 if filtres else None, "duree": r["duree"], "colonnes": a["colonnes"],
+            # Compter dans un fichier pas encore préparé le relirait en entier.
+            "pret": all(s["pret"] for s in r["sources"]), "debut": any(not s["pret"] and s["encodage"] != "utf-8" for s in r["sources"]),
+        }
+        self._ecrire_pied()
+
+    # -- totaux sous la table -------------------------------------------------
+
+    def _ecrire_pied(self):
+        """Lignes de la table et mesures des colonnes choisies ; ce qui manque est compté en arrière-plan."""
+        m = self.montree
+        if self.page or not m or m["table"] != self.table_montree:
+            self.mesures.set_visible(False)
+            return
+        requete = {"code": m["code"], "table": m["table"]} | ({"jusqua": m["jusqua"]} if m["jusqua"] is not None else {})
+        # Les réglages d'affichage sont des commentaires : ils ne changent aucun total.
+        utiles = [x for x in m["code"].splitlines()[: m["jusqua"]] if not x.startswith(script.FORMAT)]
+        cle = ("\n".join(utiles), m["table"])
+        manquants = []
+        filtre, total = m["avant"] is not None, None
+        if m["lignes"] is not None and not filtre:
+            total = {"lignes": m["lignes"], "avant": None}
+        elif m["pret"]:
+            total = self.totaux.get(cle)
+            if total is None:
+                manquants.append((cle, requete | {"op": "total", "avant": m["avant"]}, "total"))
+        if m["debut"]:
+            texte = "Début du fichier seulement, préparation en cours"
+        elif total and "echec" not in total:
+            texte = dire_lignes(total["lignes"], total["avant"], filtre)
+        elif m["lignes"] is not None:
+            texte = dire_lignes(m["lignes"], None, filtre)
+        elif manquants:
+            texte = "Comptage des lignes…"
+        else:
+            texte = f"{nombre(m['affichees'])} premières lignes{' filtrées' if filtre else ''}"
+        texte += f"  ·  {pluriel(len(m['colonnes']), 'colonne')}"
+        if m["jusqua"] is not None and self.etape_vue is not None:
             texte = f"Après l'étape {self._numero(self.etape_vue)}  ·  {texte}"
-        if not self.page:
-            self.pied.set_label(texte)
+        self.pied.set_label(texte)
+        self.pied.set_tooltip_text(f"{texte}\n{pluriel(m['affichees'], 'ligne affichée')} en {duree(m['duree'])}")
+
+        types = {c: t for c, t in m["colonnes"]}
+        noms = [c for c in self.tableau.grille.selection if c in types]
+        self.mesures.set_visible(bool(noms))
+        if noms:
+            titre = noms[0] if len(noms) == 1 else f"{len(noms)} colonnes"
+            cle_colonnes = (*cle, *noms)
+            r = self.totaux.get(cle_colonnes)
+            if not m["pret"]:
+                texte = f"{titre} : mesures disponibles quand le fichier sera préparé"
+            elif r is None:
+                texte = f"{titre} : calcul…"
+                manquants.append((cle_colonnes, requete | {"op": "resumer", "resumer": noms}, "colonnes"))
+            elif "echec" in r:
+                texte = f"{titre} : mesures indisponibles"
+            else:
+                texte = dire_colonnes(noms, types, self._formats(m["table"], m["colonnes"]), r)
+            self.mesures.set_label(texte)
+            self.mesures.set_tooltip_text(texte)
+        self._compter(manquants)
+
+    def _compter(self, manquants):
+        if not manquants:
+            return
+        if self.client.en_cours or self.client.file:
+            return  # `_activite` rappelle dès que le moteur principal a fini
+
+        def recu(r, cle):
+            if len(self.totaux) > 200:
+                self.totaux.clear()
+            self.totaux[cle] = r
+            self._ecrire_pied()
+
+        demandes = [self.compteur.en_cours, *self.compteur.file]
+        for cle, requete, canal in manquants:
+            if not any(d and d["rappel"] and d["requete"] == requete for d in demandes):
+                self.compteur.demander(requete, lambda r, cle=cle: recu(r, cle), canal)
 
     def _montrer_table(self, table, colonnes, lignes, neuf=False):
         """Remplit la grille, avec ce que le script dit de cette table : formats, filtres, calculs, colonnes masquées ou figées."""
@@ -763,6 +852,7 @@ class Fenetre(Adw.ApplicationWindow):
         """Colonnes choisies dans la grille : une colonne calculée rappelle son calcul."""
         self.choisies = noms
         self._rappeler_calcul()
+        self._ecrire_pied()
 
     def _rappeler_calcul(self):
         nom = self.choisies[0] if len(self.choisies) == 1 else None
@@ -825,6 +915,7 @@ class Fenetre(Adw.ApplicationWindow):
     def _menu_colonne(self, nom, dtype):
         if self.outils or self.suspendu:
             return Gio.Menu()
+        self._ecrire_pied()  # le clic droit choisit aussi la colonne
         vue = self._reglages()
         return menu_valeur.colonne(nom, dtype, nom in self.tableau.grille.filtrees, nom in vue["figer"], bool(vue["masquer"]))
 
@@ -1076,6 +1167,7 @@ class Fenetre(Adw.ApplicationWindow):
         self.page = cle
         self.contenus.set_visible_child_name(cle)
         self.filtres.set_visible(False)
+        self._ecrire_pied()
         self.pied.set_label("Page de statistiques")
         self._remplir_onglets()
         self._appliquer_verrou()
@@ -1484,11 +1576,13 @@ class Fenetre(Adw.ApplicationWindow):
         if not hasattr(self, "roue"):
             return
         if actif:
+            self.compteur.oublier()  # toute la mémoire pour ce que l'utilisateur demande
             # Ne rien montrer pour un calcul instantané.
             GLib.timeout_add(400, self._montrer_activite)
         else:
             self.roue.set_visible(False)
             self.stop.set_visible(False)
+            GLib.idle_add(lambda: self._ecrire_pied())
 
     def _montrer_activite(self):
         actif = self.client.en_cours is not None
@@ -1552,6 +1646,7 @@ class Fenetre(Adw.ApplicationWindow):
             self.refusees.clear()
             self.banniere.set_revealed(False)
             self.client.annuler()  # le prochain processus utilisera ce dossier
+            self.compteur.fermer()
             self.actualiser()
 
         changer.connect("clicked", lambda *_: Gtk.FileDialog(title="Dossier des copies de travail").select_folder(self, None, choisi))
@@ -1560,6 +1655,7 @@ class Fenetre(Adw.ApplicationWindow):
     def _fermer(self, *_):
         def quitter():
             self.client.fermer()
+            self.compteur.fermer()
             for t in (*self.conversions.values(), *self.exports):
                 t.client.fermer()
             self.tampon.set_modified(False)

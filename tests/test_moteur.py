@@ -269,3 +269,17 @@ def test_excel_en_texte(tmp_path):
 def test_references_repetees():
     code = 'import polars as pl\nt = pl.LazyFrame({"a": [1, 1, 2, 2, None, None], "b": [1, 2, 3, 3, 1, 2]})\n'
     assert moteur.traiter({"op": "repetees", "code": code, "table": "t", "colonne": "a", "valeur": "b"})["nombre"] == 1
+
+
+def test_totaux_et_resume():
+    code = (
+        'import polars as pl\nimport datetime as dt\nt = pl.LazyFrame({"n": [1, 2, None, 5], "d": [dt.date(2025, 1, 2), None, dt.date(2024, 3, 4), None], "s": [None, "a", "", "b"]})\n'
+        't = t.filter(pl.col("n") > 1)\n'
+    )
+    q = {"code": code, "table": "t"}
+    assert moteur.traiter({"op": "total", "avant": 3, **q}) | {"id": 0} == {"id": 0, "lignes": 2, "avant": 4}
+    assert moteur.traiter({"op": "total", "avant": None, "jusqua": 3, **q})["lignes"] == 4
+    r = moteur.traiter({"op": "resumer", "resumer": ["s", "n", "d"], "jusqua": 3, **q})
+    assert r["lignes"] == 4 and r["colonnes"] == [
+        {"vides": 1}, {"vides": 1, "somme": 8, "moyenne": 8 / 3}, {"vides": 2, "premiere": "2024-03-04", "derniere": "2025-01-02"},
+    ]

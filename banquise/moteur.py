@@ -411,6 +411,30 @@ def op_compter(q):
     return {"lignes": _calculer(_table(q).select(pl.len())).item()}
 
 
+def op_total(q):
+    """Lignes de la table et, si demandé, lignes qu'elle avait avant son premier filtre."""
+    r = {"lignes": op_compter(q)["lignes"], "avant": None}
+    if q.get("avant"):
+        r["avant"] = op_compter(q | {"jusqua": q["avant"]})["lignes"]
+    return r
+
+
+def op_resumer(q):
+    """Vides de chaque colonne, avec somme et moyenne d'un nombre, première et dernière valeur d'une date."""
+    lf, calculs = _table(q).select(q["resumer"]), [pl.len().alias("n")]
+    for i, (nom, genre) in enumerate(lf.collect_schema().items()):
+        c = pl.col(nom)
+        m = {"vides": c.null_count()}
+        if genre.is_numeric():
+            m |= {"somme": c.sum(), "moyenne": c.mean()}
+        elif genre in (pl.Date, pl.Datetime):
+            m |= {"premiere": c.min(), "derniere": c.max()}
+        calculs += [e.alias(f"{i}:{k}") for k, e in m.items()]
+    ligne = _calculer(lf.select(calculs)).row(0, named=True)
+    mesures = [{k.partition(":")[2]: _valeur(v) for k, v in ligne.items() if k.startswith(f"{i}:")} for i in range(len(q["resumer"]))]
+    return {"lignes": ligne["n"], "colonnes": mesures}
+
+
 def op_valeurs(q):
     """Valeurs différentes d'une colonne, les plus fréquentes d'abord."""
     lf, maximum = _table(q), q.get("maximum", 200)
@@ -618,7 +642,7 @@ def op_cache(q):
 
 OPS = {
     "cache": op_cache,
-    "executer": op_executer, "compter": op_compter, "valeurs": op_valeurs, "repetees": op_repetees, "statistiques": op_statistiques,
+    "executer": op_executer, "compter": op_compter, "total": op_total, "resumer": op_resumer, "valeurs": op_valeurs, "repetees": op_repetees, "statistiques": op_statistiques,
     "statistiques_vue": op_statistiques_vue,
     "feuilles": op_feuilles, "convertir": op_convertir, "exporter": op_exporter,
 }

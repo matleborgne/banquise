@@ -61,6 +61,12 @@ class Client:
         for d in abandons:
             d["rappel"]({"echec": {"message": "Calcul annulé", "annule": True}})
 
+    def oublier(self):
+        """Abandonne tout sans prévenir, et n'arrête le processus que s'il calcule."""
+        self.file.clear()
+        if self.en_cours:
+            self._tuer()
+
     def _tuer(self):
         if self.processus:
             self.processus.force_exit()
