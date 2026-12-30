@@ -25,8 +25,7 @@ def dire_colonnes(noms: list[str], types: dict, codes: dict, r: dict) -> str:
     """Résumé d'une ou plusieurs colonnes, à la façon de la barre d'état d'Excel."""
     n, mesures = r["lignes"], r["colonnes"]
     vides = sum(m["vides"] for m in mesures)
-    titre = noms[0] if len(noms) == 1 else f"{len(noms)} colonnes"
-    textes = ["aucune case vide" if not vides else pluriel(vides, "case vide")]
+    textes = [f"{nombre(vides)} vide{'' if vides == 1 else 's'}"]
     genres = {genre(types[c]) for c in noms}
     remplies = n * len(noms) - vides
     # Un même format pour toutes les colonnes choisies, sinon l'écriture ordinaire.
@@ -53,4 +52,4 @@ def dire_colonnes(noms: list[str], types: dict, codes: dict, r: dict) -> str:
         if dtype == "Date":
             a, b = a[:10], b[:10]
         textes += [f"du {ecrire_mesure(a, dtype, code)} au {ecrire_mesure(b, dtype, code)}"]
-    return f"{titre} : " + "  ·  ".join(textes)
+    return " · ".join(textes)

@@ -36,13 +36,14 @@ programs.banquise.enable = true;
 - **+**, après la dernière colonne, ouvre la barre « nom = formule » (Ctrl+=). Pendant la saisie, **un clic sur un titre de colonne l'ajoute à la formule** : clique sur `ht`, tape `+`, clique sur `tva`, puis Entrée. Échap abandonne.
 - **Colonne calculée** (marquée *ƒx*) : clique sur son titre pour revoir son calcul et le modifier.
 - **Titres de colonnes** : un clic choisit la colonne. Ctrl+clic, Maj+clic ou glisser en choisissent plusieurs. Un clic droit, ou la flèche du titre, ouvre les actions : trier, filtrer, totaliser, masquer, figer, renommer, format d'affichage, etc.
+- **Changer le type** : choisis seulement le type voulu, « Date » ou « Décimal » par exemple. Pour une date, le format est deviné et reste libre : `JJ/MM/AAAA`, `AAAAMMJJ`, `AAAA-MM-JJ hh:mm`… Une date redevient un texte dans le format de ton choix.
 - **Filtres actifs** : les colonnes filtrées sont en jaune avec un entonnoir, et chaque filtre est rappelé au-dessus de la table, à modifier ou à retirer.
 - **Figer** : clic droit sur une cellule, un titre ou un numéro de ligne. Les colonnes figées passent à gauche.
 - **Masquer** ne change que la vue : la colonne reste dans la table et dans les calculs. « 2 masquées », sous la table, les fait revenir.
 - **Double clic** sur une cellule : ne garde que les lignes qui ont cette valeur.
 - **Clic droit** sur une cellule : garder ou retirer cette valeur, plus grand, plus petit, même mois ou même année, totaliser d'autres colonnes, remplacer la valeur, et tout ce que propose le titre de la colonne.
 - **Statistiques** et **Exporter en Excel**, sous la table, portent sur toute la vue actuelle, pas seulement sur les lignes affichées, et sans les colonnes masquées. Les statistiques s'ouvrent dans un onglet.
-- **Sous la table** : le nombre total de lignes, ou de lignes filtrées, et de colonnes. Clique sur un titre pour ajouter les cases vides de la colonne, avec la somme et la moyenne d'un nombre, ou la première et la dernière date. « Lignes affichées » règle combien de lignes sont montrées (200 au départ).
+- **Sous la table** : le nombre total de lignes, ou de lignes filtrées, et de colonnes. Clique sur un titre pour ajouter le nombre de vides de la colonne, avec la somme et la moyenne d'un nombre, ou la première et la dernière date. « Afficher » règle combien de lignes sont montrées (200 au départ).
 - Les fenêtres se déplacent, s'agrandissent et gardent leur taille. Pendant qu'une formule y est écrite, les titres de la table restent cliquables derrière.
 - Au clavier dans la table : flèches, Page, Début, Fin (avec Ctrl pour aller au bout), Ctrl+C pour copier la cellule, touche Menu pour les actions.
 - **Étapes**, à droite : glisser pour changer l'ordre (ou Alt+↑ et Alt+↓), désactiver, modifier, supprimer, ou cliquer pour revoir la table à ce moment-là.

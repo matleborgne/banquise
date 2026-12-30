@@ -331,7 +331,7 @@ fonction("CONCAT CONCATENER", 1, None, 'CONCAT([a]; " "; [b])', "Colle des texte
 
 
 # Conversions
-_FORMATS = [("aaaa", "%Y"), ("aa", "%y"), ("jj", "%d"), ("hh", "%H"), ("ss", "%S")]
+_FORMATS = [("aaaa", "%Y"), ("yyyy", "%Y"), ("aa", "%y"), ("yy", "%y"), ("jj", "%d"), ("hh", "%H"), ("ss", "%S")]
 
 
 def format_date(modele: str) -> str:

@@ -55,6 +55,8 @@ def _regler_polars():
 _regler_polars()
 import polars as pl  # noqa: E402
 
+from .conversion import deviner  # noqa: E402
+
 # --- Copie Parquet des fichiers sources -------------------------------------
 
 
@@ -443,6 +445,17 @@ def op_valeurs(q):
     return {"valeurs": [_valeur(v) for v in df[c].to_list()[:maximum]], "nombres": df["__n"].to_list()[:maximum], "tronque": df.height > maximum, "type": str(df[c].dtype)}
 
 
+def op_format_date(q):
+    """Format de date le plus probable d'une colonne de textes ou de nombres, d'après ses premières valeurs."""
+    c = pl.col(q["colonne"])
+    lf = _table(q).select(c).filter(c.is_not_null()).head(2000)
+    if lf.collect_schema()[q["colonne"]].is_float():
+        entiers = _calculer(lf.select((c == c.round()).all())).item()
+        lf = lf.select(c.cast(pl.Int64, strict=False)) if entiers else lf
+    valeurs = _calculer(lf.select(c.cast(pl.String))).to_series().to_list()
+    return {"format": deviner(valeurs), "exemples": valeurs[:3]}
+
+
 def op_repetees(q):
     """Nombre de références qui ont plusieurs valeurs différentes, dans une table de correspondance."""
     c, v = pl.col(q["colonne"]), pl.col(q["valeur"])
@@ -642,7 +655,7 @@ def op_cache(q):
 
 OPS = {
     "cache": op_cache,
-    "executer": op_executer, "compter": op_compter, "total": op_total, "resumer": op_resumer, "valeurs": op_valeurs, "repetees": op_repetees, "statistiques": op_statistiques,
+    "executer": op_executer, "compter": op_compter, "total": op_total, "resumer": op_resumer, "valeurs": op_valeurs, "repetees": op_repetees, "format_date": op_format_date, "statistiques": op_statistiques,
     "statistiques_vue": op_statistiques_vue,
     "feuilles": op_feuilles, "convertir": op_convertir, "exporter": op_exporter,
 }

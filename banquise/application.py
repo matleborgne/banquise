@@ -22,7 +22,7 @@ CSS = """
 .barre-formule { background: var(--sidebar-bg-color); padding: 7px 6px 7px 6px; }
 .barre-formule entry { background-color: var(--view-bg-color); }
 .panneau { background: var(--sidebar-bg-color); }
-.pied { background: var(--sidebar-bg-color); min-height: 40px; padding: 2px 6px 2px 9px; }
+.pied { background: var(--sidebar-bg-color); padding: 2px 6px 2px 9px; }
 .etapes { background: transparent; }
 .etapes > row { background: var(--view-bg-color); margin: 2px 4px; padding: 0 4px; }
 .etapes > row:hover { background: color-mix(in srgb, var(--view-bg-color), var(--view-fg-color) 6%); }
@@ -32,7 +32,6 @@ CSS = """
 
 .dense > row { min-height: 0; }
 .dense > row > box.header { min-height: 36px; }
-.pied .mesures { font-weight: bold; }
 .pied spinbutton { min-height: 28px; }
 .pied button { min-height: 26px; padding-top: 2px; padding-bottom: 2px; }
 .titre-colonne { padding: 2px 8px; min-height: 22px; font-weight: normal; }

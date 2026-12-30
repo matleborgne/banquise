@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from difflib import SequenceMatcher
 
+from . import conversion
 from .formule import FormuleErreur, chaine, crochets, traduire
 
 
@@ -38,12 +39,6 @@ TYPES = [
     ("Datetime", "Date et heure"),
 ]
 LIBELLES_TYPES = dict(TYPES)
-
-CONVERSIONS = TYPES + [
-    ("texte>decimal", "Décimal, depuis un texte « 1 234,5 »"),
-    ("texte>date", "Date, depuis un texte jj/mm/aaaa"),
-    ("texte>dateiso", "Date, depuis un texte aaaa-mm-jj"),
-]
 
 FONCTIONS_GROUPE = [
     ("sum", "Somme"),
@@ -339,46 +334,61 @@ class Convertir(Operation):
     champs = [
         Champ("types", "Colonnes à convertir", "lignes", sous=[
             Champ("colonne", "Colonne", "colonne"),
-            Champ("type", "Nouveau type", "choix", "String", CONVERSIONS),
+            Champ("type", "Nouveau type", "choix", "String", TYPES),
+            Champ("format", "Format de la date", "format_date", ""),
         ]),
         Champ("tolerer", "Vider les valeurs impossibles à convertir", "bool", False),
     ]
 
+    @staticmethod
+    def completer(p, colonnes):
+        """Ajoute le type actuel de chaque colonne : c'est lui qui décide de la façon de convertir."""
+        types = dict(colonnes)
+        return p | {"types": [t | {"origine": conversion.origine(types.get(t["colonne"], ""))} for t in p["types"]]}
+
     def appel(self, table, p):
         exiger(p["types"], "Choisis au moins une colonne")
-        strict = ", strict=False" if p.get("tolerer") else ""
-        morceaux = []
-        for t in p["types"]:
-            col = f"pl.col({chaine(t['colonne'])})"
-            if t["type"] == "texte>decimal":
-                col += r'.str.replace_all(r"\s", "").str.replace(",", ".", literal=True)' + f".cast(pl.Float64{strict})"
-            elif t["type"] == "texte>date":
-                col += f'.str.to_date("%d/%m/%Y"{strict})'
-            elif t["type"] == "texte>dateiso":
-                col += f'.str.to_date("%Y-%m-%d"{strict})'
-            else:
-                col += f".cast(pl.{t['type']}{strict})"
-            morceaux.append(col)
+        noms = [t["colonne"] for t in p["types"]]
+        exiger(len(set(noms)) == len(noms), "La même colonne est choisie deux fois")
+        try:
+            morceaux = [
+                conversion.ecrire(chaine(t["colonne"]), t["type"], t.get("origine", "autre"), t.get("format", ""), p.get("tolerer", False)) for t in p["types"]
+            ]
+        except conversion.ConversionErreur as e:
+            raise SaisieErreur(str(e)) from None
         return f"{table}.with_columns({', '.join(morceaux)})"
 
     def lire(self, ins, commentaire):
         if [a[0] for a in ins.appels] != ["with_columns"] or commentaire:
             return None
-        types, tolerer = [], False
-        for arg in ins.appels[0][1]:
-            nom, _, appels = _expr(arg)
-            methode, args, kw = appels[-1]
-            tolerer = kw.get("strict") is False
-            if methode == "to_date":
-                t = {"%d/%m/%Y": "texte>date", "%Y-%m-%d": "texte>dateiso"}[args[0]]
-            else:
-                t = "texte>decimal" if len(appels) > 1 else args[0].attr
-            types.append({"colonne": nom, "type": t})
-        return {"types": types, "tolerer": tolerer}
+        lus = [self._lire_une(arg) for arg in ins.appels[0][1]]
+        if not lus or None in lus:
+            return None
+        # Une conversion sans valeur à vider s'écrit pareil dans les deux cas.
+        tolerer = any([t.pop("tolerer") for t in lus])
+        return {"types": lus, "tolerer": tolerer}
+
+    @staticmethod
+    def _lire_une(arg):
+        """Retrouve l'origine et le type en comparant au code que chaque choix écrirait."""
+        nom, _, appels = _expr(arg)
+        attendu = ast.dump(arg)
+        format_ = next((conversion.modele(a[0]) for m, a, _ in appels if m in ("to_date", "to_datetime", "to_string") and a), "")
+        if any(m == "sub" for m, _, _ in appels):
+            format_ = conversion.NUMERO_EXCEL
+        for origine in conversion.ORIGINES:
+            for type_, _ in TYPES:
+                for tolerer in (False, True):
+                    try:
+                        code = conversion.ecrire(chaine(nom), type_, origine, format_, tolerer)
+                    except conversion.ConversionErreur:
+                        continue
+                    if ast.dump(ast.parse(code, mode="eval").body) == attendu:
+                        return {"colonne": nom, "type": type_, "format": format_, "origine": origine, "tolerer": tolerer}
+        return None
 
     def resume(self, p):
-        noms = dict(CONVERSIONS)
-        return ", ".join(f"{t['colonne']} : {noms[t['type']].split(',')[0].lower()}" for t in p["types"])
+        return ", ".join(f"{t['colonne']} : {LIBELLES_TYPES[t['type']].lower()}" for t in p["types"])
 
 
 class Dedoublonner(Operation):

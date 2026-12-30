@@ -20,7 +20,7 @@ CAS = [
     ("garder", {"colonnes": ["montant", "region"]}, 3),
     ("supprimer", {"colonnes": ["txt"]}, 3),
     ("renommer", {"noms": [{"colonne": "txt", "nouveau": "Libellé é\"x"}]}, 3),
-    ("convertir", {"types": [{"colonne": "montant", "type": "String"}, {"colonne": "txt", "type": "texte>decimal"}], "tolerer": True}, 3),
+    ("convertir", {"types": [{"colonne": "montant", "type": "String", "format": "", "origine": "autre"}, {"colonne": "txt", "type": "Float64", "format": "", "origine": "texte"}], "tolerer": True}, 3),
     ("dedoublonner", {"colonnes": ["region"]}, 2),
     ("dedoublonner", {"colonnes": []}, 3),
     ("retirer_vides", {"colonnes": ["montant"]}, 2),

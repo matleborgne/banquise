@@ -7,6 +7,7 @@ from datetime import date
 
 from gi.repository import Adw, GLib, Gtk
 
+from . import conversion
 from .affichage import cellule, nombre, numerique
 from .formule import FONCTIONS, FormuleErreur, crochets
 from .operations import OPERATIONS, Champ, Operation, SaisieErreur, libelle_type, paire_probable
@@ -256,12 +257,45 @@ def _un_seul_appel(f: str) -> bool:
     return False
 
 
+class FormatDate(Adw.EntryRow):
+    """Format de date libre, avec les plus courants dans un menu."""
+
+    def __init__(self, texte="", rappel=lambda: None):
+        super().__init__(title="Format de la date", text=texte, activates_default=True)
+        self.libre = not texte  # tant que l'utilisateur n'a rien écrit, le format proposé peut changer
+        self._auto = False
+        self.rappel = rappel
+        self.connect("changed", self._change)
+        self.liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["navigation-sidebar"])
+        self.liste.connect("row-activated", lambda _l, r: (self.set_text(r.modele), bulle.popdown()))
+        for m in [*conversion.MODELES_DATE[:12], "JJ/MM/AAAA hh:mm", "AAAA-MM-JJ hh:mm:ss", conversion.NUMERO_EXCEL]:
+            ligne = Gtk.ListBoxRow(child=Gtk.Label(label=m, xalign=0, margin_start=6, margin_end=6))
+            ligne.modele = m
+            self.liste.append(ligne)
+        bulle = Gtk.Popover(child=Gtk.ScrolledWindow(child=self.liste, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=360))
+        self.add_suffix(Gtk.MenuButton(icon_name="pan-down-symbolic", popover=bulle, css_classes=["flat"], valign=Gtk.Align.CENTER, tooltip_text="Formats courants"))
+
+    def _change(self, *_):
+        if not self._auto:
+            self.libre = False
+        self.rappel()
+
+    def proposer(self, texte):
+        self._auto = True
+        self.set_text(texte)
+        self._auto = False
+
+    def valeur(self):
+        return self.get_text().strip() if self.get_visible() else ""
+
+
 class LignesRepetees(Gtk.Box):
     """Suite de petits groupes de champs, que l'on ajoute et retire."""
 
-    def __init__(self, champ, fabrique, valeurs, rappel):
+    def __init__(self, champ, fabrique, valeurs, rappel, sur_ajout=None):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.champ, self.fabrique, self.rappel, self.groupes = champ, fabrique, rappel, []
+        self.sur_ajout = sur_ajout  # relie entre eux les champs d'une nouvelle ligne
         tete = Gtk.Box(spacing=6)
         tete.append(Gtk.Label(label=champ.titre, xalign=0, hexpand=True, css_classes=["heading"]))
         plus = Gtk.Button(icon_name="list-add-symbolic", css_classes=["flat"], tooltip_text="Ajouter une ligne")
@@ -284,6 +318,8 @@ class LignesRepetees(Gtk.Box):
         groupe = (boite, champs)
         self.groupes.append(groupe)
         self.append(boite)
+        if self.sur_ajout:
+            self.sur_ajout(champs)
 
         def enlever(*_):
             self.groupes.remove(groupe)
@@ -347,11 +383,12 @@ class Formulaire(FenetreOutil):
     donne les valeurs d'une colonne ; `valider(code)` enregistre l'étape.
     """
 
-    def __init__(self, op: Operation, table: str, tables: dict, params: dict | None, cible: str | None, verifier, valeurs, valider, repetees=None):
+    def __init__(self, op: Operation, table: str, tables: dict, params: dict | None, cible: str | None, verifier, valeurs, valider, repetees=None, format_date=None):
         super().__init__(op.titre, 760, 560 if op.id == "correspondance" else 780 if len(op.champs) > 1 else 600, f"formulaire_{op.id}")
         self.op, self.table, self.tables = op, table, tables
         self.verifier, self.valeurs, self.valider = verifier, valeurs, valider
         self.repetees = repetees  # (table, référence, valeur, rappel) : références qui ont plusieurs valeurs
+        self.format_date = format_date  # (colonne, rappel) : format deviné dans les données
         self.edition = cible is not None
         self.attente = 0
         self.tour = 0
@@ -479,10 +516,49 @@ class Formulaire(FenetreOutil):
         if g == "formule":
             return SaisieFormule(champ, self._colonnes(champ), valeur, r, conditions=self.op.id == "filtrer")
         if g == "lignes":
-            return LignesRepetees(champ, self._widget, valeur, r)
+            return LignesRepetees(champ, self._widget, valeur, r, self._suivre_format if self.op.id == "convertir" else None)
+        if g == "format_date":
+            return FormatDate(valeur or "", r)
         if g == "valeurs":
             return ValeursDistinctes(champ, self.valeurs, valeur, r)
         raise NotImplementedError(g)
+
+    def _suivre_format(self, champs):
+        """Le format n'est demandé que s'il faut lire ou écrire une date, et il est deviné dans les données."""
+        colonne, type_, w = champs["colonne"], champs["type"], champs["format"]
+
+        def maj(*_):
+            nom = colonne.valeur()
+            origine = conversion.origine(dict(self.tables.get(self.table, [])).get(nom, ""))
+            usage = conversion.usage_format(type_.valeur(), origine)
+            w.set_visible(bool(usage))
+            if usage == "ecrire":
+                w.set_title("Écrire la date sous la forme")
+                if w.libre:
+                    w.proposer(conversion.format_propose(type_.valeur(), origine))
+            elif usage == "lire":
+                w.set_title("Format de la date")
+                if w.libre:
+                    w.proposer("")
+
+                def recu(r):
+                    if colonne.valeur() != nom or "echec" in r:
+                        return
+                    if r["exemples"]:
+                        w.set_title(f"Format de la date, écrite {r['exemples'][0][:30]} dans la colonne")
+                    if w.libre and r["format"] and conversion.usage_format(type_.valeur(), origine) == "lire":
+                        w.proposer(r["format"])
+
+                if self.format_date:
+                    self.format_date(nom, recu)
+
+        def autre_colonne(*_):
+            w.libre = True
+            maj()
+
+        colonne.connect("notify::selected", autre_colonne)
+        type_.connect("notify::selected", maj)
+        maj()
 
     def _suivre_valeurs(self, champ):
         source, w = self.widgets[champ.source], self.widgets[champ.nom]
@@ -595,6 +671,8 @@ class Formulaire(FenetreOutil):
 
     def _params_complets(self):
         p = self.params()
+        if self.op.id == "convertir":
+            return self.op.completer(p, self.tables.get(self.table, []))
         return self.op.completer(p, self.tables.get(self.table, []), self._colonnes_de("autre")) if self.op.id == "correspondance" else p
 
     def code(self):
@@ -652,6 +730,14 @@ class Formulaire(FenetreOutil):
         colonnes = next((t["colonnes"] for t in r["tables"] if t["nom"] == cible), [])
         if self.op.id == "correspondance" and self.params()["nom"].strip() in [c[0] for c in colonnes]:
             self._dire_correspondance(colonnes, r)
+            return
+        if self.op.id == "convertir" and r.get("apercu"):
+            textes = []
+            for t in self.params()["types"]:
+                i = next((i for i, c in enumerate(colonnes) if c[0] == t["colonne"]), None)
+                if i is not None:
+                    textes.append(f"{t['colonne']} : " + "  ·  ".join(cellule(x[i], colonnes[i][1])[:30] for x in r["apercu"]["lignes"][:4]))
+            self._dire("\n".join(textes[:6]))
             return
         if self.op.id == "colonne":
             nom = self.params()["nom"].strip()

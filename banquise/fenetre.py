@@ -165,11 +165,7 @@ class Fenetre(Adw.ApplicationWindow):
         self.filtres = Adw.WrapBox(child_spacing=6, line_spacing=4, css_classes=["zone-filtres"], visible=False)
         grille = self.contenus = Gtk.Stack(vhomogeneous=False, hhomogeneous=False)
         grille.add_named(self.tableau, "table")
-        self.pied = Gtk.Label(xalign=0, ellipsize=3, css_classes=["caption"])
-        self.mesures = Gtk.Label(xalign=0, ellipsize=3, css_classes=["caption", "mesures"], visible=False)
-        textes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True, valign=Gtk.Align.CENTER)
-        textes.append(self.pied)
-        textes.append(self.mesures)
+        self.pied = Gtk.Label(xalign=0, hexpand=True, ellipsize=3, css_classes=["caption"])
         self.retour = Gtk.Button(label="Revenir au résultat final", css_classes=["flat"], visible=False)
         self.retour.connect("clicked", lambda *_: self.voir_etape(None))
         self.stop = Gtk.Button(label="Arrêter", css_classes=["flat"], visible=False)
@@ -182,13 +178,13 @@ class Fenetre(Adw.ApplicationWindow):
         self.combien.connect("value-changed", self._changer_limite)
         bas = Gtk.Box(spacing=6, css_classes=["pied"])
         self.masquees = Gtk.MenuButton(css_classes=["flat"], visible=False, tooltip_text="Afficher de nouveau des colonnes")
-        self.titre_combien = Gtk.Label(label="Lignes affichées", css_classes=["caption"])
+        self.titre_combien = Gtk.Label(label="Afficher", css_classes=["caption"])
         stats = Gtk.Button(label="Statistiques", action_name="win.statistiques", tooltip_text="Mesures de chaque colonne de la vue actuelle")
         excel = Gtk.Button(
             label="Exporter en Excel", action_name="win.exporter-vers", action_target=GLib.Variant("(ss)", ("vue", "xlsx")),
             tooltip_text="Enregistrer la vue actuelle, avec toutes ses lignes et sans les colonnes masquées, dans un fichier Excel",
         )
-        for w in (self.roue, textes, self.stop, self.retour, self.masquees, self.titre_combien, self.combien, stats, excel):
+        for w in (self.roue, self.pied, self.stop, self.retour, self.masquees, self.titre_combien, self.combien, stats, excel):
             bas.append(w)
         self.commandes_vue = (self.retour, self.masquees, self.combien, stats, excel)
         self.bouton_stats = stats
@@ -431,7 +427,6 @@ class Fenetre(Adw.ApplicationWindow):
         """Lignes de la table et mesures des colonnes choisies ; ce qui manque est compté en arrière-plan."""
         m = self.montree
         if self.page or not m or m["table"] != self.table_montree:
-            self.mesures.set_visible(False)
             return
         requete = {"code": m["code"], "table": m["table"]} | ({"jusqua": m["jusqua"]} if m["jusqua"] is not None else {})
         # Les réglages d'affichage sont des commentaires : ils ne changent aucun total.
@@ -455,30 +450,27 @@ class Fenetre(Adw.ApplicationWindow):
             texte = "Comptage des lignes…"
         else:
             texte = f"{nombre(m['affichees'])} premières lignes{' filtrées' if filtre else ''}"
-        texte += f"  ·  {pluriel(len(m['colonnes']), 'colonne')}"
+        texte += f" · {pluriel(len(m['colonnes']), 'colonne')}"
         if m["jusqua"] is not None and self.etape_vue is not None:
-            texte = f"Après l'étape {self._numero(self.etape_vue)}  ·  {texte}"
-        self.pied.set_label(texte)
-        self.pied.set_tooltip_text(f"{texte}\n{pluriel(m['affichees'], 'ligne affichée')} en {duree(m['duree'])}")
+            texte = f"Après l'étape {self._numero(self.etape_vue)} · {texte}"
 
         types = {c: t for c, t in m["colonnes"]}
         noms = [c for c in self.tableau.grille.selection if c in types]
-        self.mesures.set_visible(bool(noms))
         if noms:
-            titre = noms[0] if len(noms) == 1 else f"{len(noms)} colonnes"
             cle_colonnes = (*cle, *noms)
             r = self.totaux.get(cle_colonnes)
             if not m["pret"]:
-                texte = f"{titre} : mesures disponibles quand le fichier sera préparé"
+                mesures = "mesures après la préparation du fichier"
             elif r is None:
-                texte = f"{titre} : calcul…"
+                mesures = "calcul…"
                 manquants.append((cle_colonnes, requete | {"op": "resumer", "resumer": noms}, "colonnes"))
             elif "echec" in r:
-                texte = f"{titre} : mesures indisponibles"
+                mesures = "mesures indisponibles"
             else:
-                texte = dire_colonnes(noms, types, self._formats(m["table"], m["colonnes"]), r)
-            self.mesures.set_label(texte)
-            self.mesures.set_tooltip_text(texte)
+                mesures = dire_colonnes(noms, types, self._formats(m["table"], m["colonnes"]), r)
+            texte += f" · {mesures}"
+        self.pied.set_label(texte)
+        self.pied.set_tooltip_text(f"{texte}\n{pluriel(m['affichees'], 'ligne affichée')} en {duree(m['duree'])}")
         self._compter(manquants)
 
     def _compter(self, manquants):
@@ -801,13 +793,19 @@ class Fenetre(Adw.ApplicationWindow):
                 q["jusqua"] = etape.debut - 1
             self.client.demander(q, rappel, "valeurs")
 
+        def format_date(colonne, rappel):
+            q = {"op": "format_date", "code": self.code, "table": table, "colonne": colonne}
+            if etape:
+                q["jusqua"] = etape.debut - 1
+            self.client.demander(q, rappel, f"format:{colonne}")
+
         def valider(code, cible):
             if etape:
                 self._ecrire_script(script.remplacer(self.code, etape, code))
             else:
                 self._ajouter(code, cible)
 
-        f = Formulaire(op, table, tables, params, etape.cible if etape else None, verifier, valeurs, valider, repetees)
+        f = Formulaire(op, table, tables, params, etape.cible if etape else None, verifier, valeurs, valider, repetees, format_date)
         f.ouvrir_sur(self)
         if f.formule and table == self.table_montree:
             connues = {c for c, _ in tables[table]}

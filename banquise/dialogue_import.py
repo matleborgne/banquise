@@ -7,9 +7,9 @@ import threading
 
 from gi.repository import Adw, GLib, Gtk
 
-from . import importer
+from . import conversion, importer
 from .affichage import taille
-from .formulaires import _combo
+from .formulaires import FormatDate, _combo
 from .formule import chaine
 from .operations import identifiant
 from .outils import FenetreOutil, barre_choix
@@ -19,6 +19,7 @@ from .tableau import Tableau
 TYPES = [("String", "Texte"), ("Int64", "Entier"), ("Float64", "Décimal")] + [
     (f"Date|{f}", "Date " + f.replace("%d", "jj").replace("%m", "mm").replace("%Y", "aaaa")) for f, _, _ in importer.FORMATS_DATE
 ]
+AUTRE = "Date|autre"
 
 
 class DialogueImport(FenetreOutil):
@@ -138,16 +139,31 @@ class DialogueImport(FenetreOutil):
             cle = self._cle_type(c)
             if c.type == "Datetime":
                 choix.append((cle, "Date et heure"))
+            elif cle not in dict(choix):
+                choix.append((cle, "Date " + conversion.modele(c.format)))
+            choix.append((AUTRE, "Date, autre format…"))
             combo = _combo(GLib.markup_escape_text(c.nom or "(sans nom)"), choix, cle)
             combo.set_subtitle(c.note)
             combo.cles = [x[0] for x in choix]
             self.combos.append(combo)
             self.types.append(combo)
+            combo.format = None
+            combo.connect("notify::selected", self._format_libre, len(self.combos) - 1)
         self._nom_change()
 
     @staticmethod
     def _cle_type(c) -> str:
         return f"{c.type}|{c.format}" if c.format else c.type
+
+    def _format_libre(self, combo, _p, i):
+        """Une ligne pour écrire le format, sous la colonne, seulement si on la demande."""
+        if combo.valeur() == AUTRE and not combo.format:
+            exemples = [x[i] for x in self.lecture.apercu[:500] if i < len(x) and x[i]]
+            combo.format = FormatDate(conversion.deviner(exemples))
+            combo.format.set_title(f"Format de la date, écrite {exemples[0][:30]}" if exemples else "Format de la date")
+            self.types.insert(combo.format, combo.get_index() + 1)
+        if combo.format:
+            combo.format.set_visible(combo.valeur() == AUTRE)
 
     def _types(self, choisir):
         """Change le type de toutes les colonnes d'un coup."""
@@ -163,6 +179,15 @@ class DialogueImport(FenetreOutil):
         else:
             for c, combo in zip(self.lecture.colonnes, self.combos, strict=True):
                 c.type, _, c.format = combo.valeur().partition("|")
+                if c.format == "autre":
+                    try:
+                        c.format = conversion.strf(combo.format.valeur())
+                    except conversion.ConversionErreur as e:
+                        self.message.set_label(f"{c.nom} : {e}")
+                        self.message.set_visible(True)
+                        combo.format.grab_focus()
+                        return
+                    c.type = "Datetime" if "%H" in c.format else "Date"
             ligne = importer.ecrire(nom, self.lecture)
         self.valider(ligne, nom)
         self.close()
