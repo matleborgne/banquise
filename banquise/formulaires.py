@@ -9,7 +9,7 @@ from gi.repository import Adw, GLib, Gtk
 
 from .affichage import cellule, nombre, numerique
 from .formule import FONCTIONS, FormuleErreur, crochets
-from .operations import OPERATIONS, Champ, Operation, SaisieErreur, libelle_type
+from .operations import OPERATIONS, Champ, Operation, SaisieErreur, libelle_type, paire_probable
 from .outils import FenetreOutil, barre_choix
 
 COMPARATEURS = [
@@ -347,15 +347,24 @@ class Formulaire(FenetreOutil):
     donne les valeurs d'une colonne ; `valider(code)` enregistre l'étape.
     """
 
-    def __init__(self, op: Operation, table: str, tables: dict, params: dict | None, cible: str | None, verifier, valeurs, valider):
-        super().__init__(op.titre, 760, 780 if len(op.champs) > 1 else 600, f"formulaire_{op.id}")
+    def __init__(self, op: Operation, table: str, tables: dict, params: dict | None, cible: str | None, verifier, valeurs, valider, repetees=None):
+        super().__init__(op.titre, 760, 560 if op.id == "correspondance" else 780 if len(op.champs) > 1 else 600, f"formulaire_{op.id}")
         self.op, self.table, self.tables = op, table, tables
         self.verifier, self.valeurs, self.valider = verifier, valeurs, valider
+        self.repetees = repetees  # (table, référence, valeur, rappel) : références qui ont plusieurs valeurs
         self.edition = cible is not None
         self.attente = 0
         self.tour = 0
         self._auto = False
         params = params or {}
+        if op.id == "correspondance" and not params.get("autre"):
+            # La table dont une référence ressemble le plus à celles de la nôtre.
+            def commune(t):
+                a, b = paire_probable(tables[table], tables[t], params.get("cle") or "")
+                return a == b, -len(tables[t])
+
+            params = params | {"autre": max((t for t in tables if t != table), key=commune, default="")}
+        self.cle_connue = params.get("cle") or ""
         self.widgets = {}
         corps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, margin_top=12, margin_bottom=18, margin_start=18, margin_end=18)
         groupe = None
@@ -376,6 +385,15 @@ class Formulaire(FenetreOutil):
         liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
         liste.append(self.cible)
         corps.append(liste)
+        if op.id == "correspondance":
+            liste.set_visible(False)  # toujours dans la table elle-même
+            self.widgets["cle"].set_title(f"La même référence dans « {table} »")
+            self.nom_libre = not self.edition  # le nom proposé suit la valeur choisie
+            self.cle_libre = not params.get("cle")
+            self.notes = {}
+            self._relier()
+            if not self.edition:
+                self._proposer_nom()
 
         self.etat = Gtk.Label(xalign=0, wrap=True, selectable=True, margin_top=10, margin_bottom=10, margin_start=18, margin_end=18)
         self.bouton = Gtk.Button(label="Modifier" if self.edition else "Appliquer", css_classes=["suggested-action"], sensitive=False)
@@ -390,7 +408,7 @@ class Formulaire(FenetreOutil):
             if champ.genre == "valeurs":
                 self._suivre_valeurs(champ)
             if champ.genre == "table":
-                self.widgets[champ.nom].connect("notify::selected", lambda *_: self._autre_table())
+                self.widgets[champ.nom].connect("notify::selected", lambda *_: self._autre_table() if op.id == "joindre" else self._autre_correspondance())
         self.connect("map", lambda *_: self._focus())
         self.changer()
 
@@ -408,7 +426,7 @@ class Formulaire(FenetreOutil):
 
     def _colonnes(self, champ):
         table = self.table
-        if champ.source and champ.source in self.widgets and self.op.id == "joindre":
+        if champ.source and champ.source in self.widgets and self.op.id in ("joindre", "correspondance"):
             table = self.widgets[champ.source].valeur()
         return self.tables.get(table, [])
 
@@ -419,6 +437,11 @@ class Formulaire(FenetreOutil):
             gauche, droite = ({c for c, _ in self.tables.get(t, [])} for t in (self.table, self.widgets["autre"].valeur()))
             communs = gauche & droite
             return next((c for c, _ in colonnes if c in communs), None)
+        if self.op.id == "correspondance":
+            cle, reference = paire_probable(self.tables.get(self.table, []), self._colonnes_de("autre"), self.cle_connue)
+            if champ.nom == "valeur":
+                return next((c for c, _ in colonnes if c != reference), None)
+            return cle if champ.nom == "cle" else reference
         if self.op.id in ("regrouper", "vers_large") and champ.nom in ("colonne", "valeur") and champ.titre != "En colonnes":
             return next((c for c, t in colonnes if numerique(t)), None)
         return None
@@ -477,6 +500,88 @@ class Formulaire(FenetreOutil):
         self.widgets["cles"] = nouveau
         self.changer()
 
+    # -- ramener une valeur --
+
+    def _colonnes_de(self, champ):
+        return self.tables.get(self.widgets[champ].valeur(), [])
+
+    def _relier(self):
+        """Le nom proposé suit la valeur, et une clé choisie à la main reste choisie."""
+        self.widgets["valeur"].connect("notify::selected", lambda *_: self._proposer_nom())
+        if not hasattr(self, "_reliees"):
+            self._reliees = True
+            self.widgets["nom"].connect("changed", lambda *_: None if self._auto else setattr(self, "nom_libre", False))
+            self.widgets["cle"].connect("notify::selected", lambda *_: None if self._auto else setattr(self, "cle_libre", False))
+
+    def _proposer_nom(self):
+        if not self.nom_libre:
+            return
+        pris, nom = dict(self.tables[self.table]), self.widgets["valeur"].valeur()
+        if nom in pris:
+            nom = f"{nom}_{self.widgets['autre'].valeur()}"
+        i = 2
+        base = nom
+        while nom in pris:
+            nom, i = f"{base}_{i}", i + 1
+        self._auto = True
+        self.widgets["nom"].set_text(nom)
+        self._auto = False
+
+    def _autre_correspondance(self):
+        """La table de correspondance a changé : proposer ses colonnes."""
+        self.cle_connue = "" if self.cle_libre else self.widgets["cle"].valeur()
+        for nom in ("reference", "valeur"):
+            ancien = self.widgets[nom]
+            champ = next(c for c in self.op.champs if c.nom == nom)
+            groupe, place = ancien.get_parent(), ancien.get_index()
+            groupe.remove(ancien)
+            self.widgets[nom] = self._widget(champ, None)
+            groupe.insert(self.widgets[nom], place)
+        if self.cle_libre:
+            cle = paire_probable(self.tables[self.table], self._colonnes_de("autre"))[0]
+            noms = [c for c, _ in self.tables[self.table]]
+            self._auto = True
+            self.widgets["cle"].set_selected(noms.index(cle) if cle in noms else 0)
+            self._auto = False
+        self._relier()
+        self._proposer_nom()
+        self.changer()
+
+    def _dire_correspondance(self, colonnes, r):
+        """Montre le résultat, les lignes sans correspondance et les références ambiguës."""
+        p = self.params()
+        noms = [c[0] for c in colonnes]
+        i, cle = noms.index(p["nom"].strip()), noms.index(p["cle"])
+        lignes = r["apercu"]["lignes"] if r.get("apercu") else []
+        trouvees = list(dict.fromkeys(cellule(x[i], colonnes[i][1])[:30] for x in lignes if x[i] is not None))[:5]
+        perdues = [x for x in lignes if x[i] is None]
+        textes = []
+        if trouvees:
+            textes.append(f"Résultat : {libelle_type(colonnes[i][1])}   " + "  ·  ".join(trouvees))
+        if lignes and not trouvees:
+            textes.append(f"Aucune correspondance dans les {len(lignes)} premières lignes : vérifie les deux références.")
+        elif perdues:
+            exemples = list(dict.fromkeys(cellule(x[cle], colonnes[cle][1])[:30] or "(vide)" for x in perdues))[:3]
+            s = "s" if len(perdues) > 1 else ""
+            textes.append(f"{len(perdues)} ligne{s} sans valeur sur les {len(lignes)} premières, par exemple {', '.join(exemples)}. Ces cases resteront vides.")
+        autre = (p["autre"], p["reference"], p["valeur"])
+
+        def dire():
+            n = self.notes.get(autre)
+            note = f"Dans {p['autre']}, {n} référence{'s ont' if n > 1 else ' a'} plusieurs valeurs : la première est gardée." if n else ""
+            self._dire("\n".join([*textes, *([note] if note else [])]))
+
+        dire()
+        if autre not in self.notes and self.repetees:
+            tour = self.tour
+
+            def recu(rep):
+                self.notes[autre] = rep.get("nombre", 0)
+                if tour == self.tour:
+                    dire()
+
+            self.repetees(*autre, recu)
+
     # -- vérification --
 
     def _cible_modifiee(self, *_):
@@ -488,8 +593,12 @@ class Formulaire(FenetreOutil):
     def params(self):
         return {nom: w.valeur() for nom, w in self.widgets.items()}
 
-    def code(self):
+    def _params_complets(self):
         p = self.params()
+        return self.op.completer(p, self.tables.get(self.table, []), self._colonnes_de("autre")) if self.op.id == "correspondance" else p
+
+    def code(self):
+        p = self._params_complets()
         cible = self.cible.get_text().strip()
         if not cible.isidentifier() or cible in ("pl", "en_utf8"):
             raise SaisieErreur("Le nom de table ne doit contenir que des lettres, des chiffres et _")
@@ -527,7 +636,8 @@ class Formulaire(FenetreOutil):
         self._dire("Vérification…")
         # Montrer des valeurs n'est gratuit que si la formule se calcule ligne à ligne.
         leger = self.op.id in ("colonne", "convertir") and not AGREGATS.search(code)
-        self.verifier(code, self.cible.get_text().strip(), 5 if leger else 0, lambda r: self._verifie(r, tour))
+        limite = 200 if self.op.id == "correspondance" else 5 if leger else 0
+        self.verifier(code, self.cible.get_text().strip(), limite, lambda r: self._verifie(r, tour))
         return GLib.SOURCE_REMOVE
 
     def _verifie(self, r, tour):
@@ -540,6 +650,9 @@ class Formulaire(FenetreOutil):
             return
         cible = self.cible.get_text().strip()
         colonnes = next((t["colonnes"] for t in r["tables"] if t["nom"] == cible), [])
+        if self.op.id == "correspondance" and self.params()["nom"].strip() in [c[0] for c in colonnes]:
+            self._dire_correspondance(colonnes, r)
+            return
         if self.op.id == "colonne":
             nom = self.params()["nom"].strip()
             i = next((i for i, c in enumerate(colonnes) if c[0] == nom), None)

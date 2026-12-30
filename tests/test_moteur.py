@@ -264,3 +264,8 @@ def test_excel_en_texte(tmp_path):
     assert r["apercu"]["colonnes"] == [["a", "String"], ["d", "String"]] and r["apercu"]["lignes"] == [["1", "1.5"], ["2", None]]
     convertir(r)
     assert executer(code)["apercu"]["lignes"] == [["1", "1.5"], ["2", None]]
+
+
+def test_references_repetees():
+    code = 'import polars as pl\nt = pl.LazyFrame({"a": [1, 1, 2, 2, None, None], "b": [1, 2, 3, 3, 1, 2]})\n'
+    assert moteur.traiter({"op": "repetees", "code": code, "table": "t", "colonne": "a", "valeur": "b"})["nombre"] == 1

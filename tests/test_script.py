@@ -4,7 +4,7 @@ import polars as pl
 import pytest
 
 from banquise import script
-from banquise.operations import OPERATIONS, SaisieErreur, identifiant
+from banquise.operations import OPERATIONS, SaisieErreur, identifiant, paire_probable
 
 VENTES = pl.LazyFrame({"region": ["a", "b", "a"], "montant": [1.0, 2.0, None], "txt": ["1,5", "2", "x"]})
 CLIENTS = pl.LazyFrame({"region": ["a", "a", "c"], "nom": ["A1", "A2", "C"]})
@@ -168,3 +168,46 @@ def test_tableau_croise_sur_des_dates():
     assert ns["u"].collect().rows() == [("a", 2)]
     e = script.etapes("import polars as pl\nt = pl.scan_csv('a')\n" + code)[-1]
     assert e.operation == "vers_large" and e.params == p
+
+
+def test_correspondance():
+    op = OPERATIONS["correspondance"]
+    p = {"autre": "tva", "reference": "code", "valeur": "taux", "cle": "code_tva", "nom": "taux de tva"}
+    ventes, tva = [["code_tva", "Int64"], ["ht", "Float64"]], [["code", "String"], ["taux", "Float64"]]
+    p = op.completer(p, ventes, tva)
+    assert p["type"] == "Int64"
+    code = op.ecrire("v", p)
+    ns = {"pl": pl, "v": pl.LazyFrame({"code_tva": [2, 1, 9, None, 2], "ht": [1.0, 2, 3, 4, 5]}),
+          "tva": pl.LazyFrame({"code": ["01", "2", "2", None, "x"], "taux": [0.2, 0.055, 0.1, 9, 8]})}
+    exec(code, ns)
+    assert ns["v"].collect()["taux de tva"].to_list() == [0.055, 0.2, None, None, 0.055]
+    assert ns["v"].collect().columns == ["code_tva", "ht", "taux de tva"]
+    for q in (p, p | {"type": ""}, p | {"valeur": "code", "cle": "code"}):
+        e = script.etapes("import polars as pl\ntva = pl.scan_csv('a')\n" + op.ecrire("v", q))[-1]
+        assert e.operation == "correspondance" and e.params == q
+    for gauche, droite in (("Int64", "Float64"), ("String", "Float64"), ("Datetime('us')", "String")):
+        with pytest.raises(SaisieErreur):
+            op.completer(p, [["code_tva", gauche]], [["code", droite]])
+    with pytest.raises(SaisieErreur):
+        op.completer(p | {"nom": "ht"}, ventes, tva)
+    # Une jointure ordinaire reste une jointure.
+    j = OPERATIONS["joindre"].ecrire("v", {"autre": "tva", "mode": "left", "cles": [{"gauche": "code_tva", "droite": "code"}], "premiere": True})
+    assert script.etapes("import polars as pl\n" + j)[-1].operation == "joindre"
+
+
+def test_paire_probable():
+    v = [["client", ""], ["code_tva", ""], ["montant", ""]]
+    assert paire_probable(v, [["libelle", ""], ["Code TVA", ""], ["taux", ""]]) == ("code_tva", "Code TVA")
+    assert paire_probable(v, [["code", ""], ["taux", ""]]) == ("code_tva", "code")
+    assert paire_probable(v, [["x", ""], ["client", ""]], "montant")[0] == "montant"
+    assert paire_probable(v, []) == ("", "")
+
+
+def test_fermer():
+    code = "import polars as pl\n#: a[x] = 0\n#: b[x] = 0\na = pl.scan_csv('a')\nb = pl.scan_csv('b')\na = a.head(3)\n#~ a = a.head(1)\n"
+    nouveau, dep = script.fermer(code, "a")
+    assert dep == [] and nouveau == "import polars as pl\n#: b[x] = 0\nb = pl.scan_csv('b')\n"
+    for suite, qui in (("c = a.head(1)\n", ["c"]), ("b = b.join(a, on='x')\n", ["b"]), ("#~ c = a.head(1)\n", ["c"]), ("for i in [1]:\n    a = a.head(i)\n", ["du code libre"])):
+        assert script.fermer(code + suite, "a") == (code + suite, qui)
+    s = script.changer_vue(code, "a", ferme=True)
+    assert script.vues(s)["a"]["ferme"] is True and script.changer_vue(s, "a", ferme=False) == code

@@ -424,7 +424,7 @@ def _fin_mois(a):
 
 
 _REFUS = {
-    "RECHERCHEV": "RECHERCHEV se fait avec le bouton « Joindre »",
+    "RECHERCHEV": "RECHERCHEV se fait avec « Joindre », puis « Ramener une valeur »",
     "RECHERCHEX": "RECHERCHEX se fait avec le bouton « Joindre »",
     "VLOOKUP": "VLOOKUP se fait avec le bouton « Joindre »",
     "SOMME.SI": "Écris SOMME(SI(condition; [a]; 0)) PAR [b]",

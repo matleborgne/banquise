@@ -174,6 +174,36 @@ def supprimer(source: str, etape: Etape) -> str:
     return remplacer(source, etape, "")
 
 
+def fermer(source: str, table: str) -> tuple[str, list[str]]:
+    """Retire une table du script, avec ses étapes et ses réglages.
+
+    Si d'autres étapes s'en servent, le script reste tel quel et leurs tables sont rendues.
+    """
+    propres, dependants = [], []
+    lignes = _avec_fin(source).splitlines(keepends=True)
+    for e in etapes(source):
+        if e.genre == "preparation":
+            continue
+        texte = "".join(lignes[e.debut - 1 : e.fin])
+        if not e.active:
+            texte = re.sub(rf"(?m)^{re.escape(DESACTIVE)}", "", texte)
+        try:
+            noms = [n for n in ast.walk(ast.parse(texte)) if isinstance(n, ast.Name)]
+        except SyntaxError:
+            noms = []
+        ecrits = {n.id for n in noms if isinstance(n.ctx, ast.Store)}
+        if ecrits == {table} and e.cible == table:
+            propres.append(e)
+        elif table in ecrits | {n.id for n in noms}:
+            dependants.append(e.cible or "du code libre")
+    if dependants or not propres:
+        return source, list(dict.fromkeys(dependants)) or ["du code libre"]
+    retirees = {n for e in propres for n in range(e.debut - 1, e.fin)}
+    garder = [x for i, x in enumerate(lignes) if i not in retirees]
+    garder = [x for x in garder if not any((m := r.match(x)) and m[1] == table for r in (_LIGNE_FORMAT, _LIGNE_VUE))]
+    return "".join(garder), []
+
+
 def _desactiver(code: str) -> str:
     return "".join(DESACTIVE + ligne for ligne in _avec_fin(code).splitlines(keepends=True))
 
@@ -262,6 +292,8 @@ def vues(source: str) -> dict[str, dict]:
         try:
             v = json.loads(m[2])
             sortie[m[1]] = {"masquer": list(map(str, v.get("masquer", []))), "figer": list(map(str, v.get("figer", []))), "lignes": int(v.get("lignes", 0))}
+            if v.get("ferme") is True:
+                sortie[m[1]]["ferme"] = True  # onglet fermé, table toujours calculée
         except (ValueError, TypeError, AttributeError):
             continue  # ligne abîmée à la main : la table s'affiche normalement
     return sortie

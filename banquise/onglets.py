@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from gi.repository import Gtk
+from gi.repository import Gio, GLib, Gtk
 
 
 class Onglets(Gtk.Box):
@@ -22,9 +22,20 @@ class Onglets(Gtk.Box):
             icon_name="list-add-symbolic", action_name="win.ouvrir", css_classes=["flat", "circular"], valign=Gtk.Align.CENTER, margin_start=4,
             tooltip_text="Ouvrir une autre table dans un nouvel onglet (Ctrl+O)",
         ))
+        self.fermes = Gtk.MenuButton(css_classes=["flat"], valign=Gtk.Align.CENTER, visible=False, tooltip_text="Tables encore utilisées par d'autres, dont l'onglet est fermé")
+        self.append(self.fermes)
 
-    def montrer(self, contenu: list[tuple[str, str, str, bool]], actif: str | None):
-        """Onglets (clé, titre, icône, fermable), dans l'ordre."""
+    def montrer(self, contenu: list[tuple[str, str, str, bool]], actif: str | None, fermes: list[str] = ()):
+        """Onglets (clé, titre, icône, fermable), dans l'ordre. `fermes` : tables à rouvrir par un menu."""
+        self.fermes.set_visible(bool(fermes))
+        if fermes:
+            self.fermes.set_label(f"{len(fermes)} fermée{'s' if len(fermes) > 1 else ''}")
+            menu = Gio.Menu()
+            for nom in fermes:
+                item = Gio.MenuItem.new(f"Rouvrir {nom.replace('_', '__')}", None)
+                item.set_action_and_target_value("win.vue", GLib.Variant("(ss)", ("rouvrir", nom)))
+                menu.append_item(item)
+            self.fermes.set_menu_model(menu)
         self._muet = True
         if contenu != self.contenu:
             self.contenu = contenu
@@ -42,11 +53,15 @@ class Onglets(Gtk.Box):
                 b.connect("toggled", self._bascule, cle)
                 boite.append(b)
                 if fermable:
-                    x = Gtk.Button(icon_name="window-close-symbolic", css_classes=["flat", "circular", "fermer"], valign=Gtk.Align.CENTER, tooltip_text="Fermer cet onglet")
+                    milieu = Gtk.GestureClick(button=2)  # clic du milieu, comme dans un navigateur
+                    milieu.connect("released", lambda *_a, cle=cle: self.sur_fermeture(cle))
+                    boite.add_controller(milieu)
+                    x = Gtk.Button(icon_name="window-close-symbolic", css_classes=["flat", "circular", "fermer"], valign=Gtk.Align.CENTER, tooltip_text="Fermer")
                     x.connect("clicked", lambda _b, cle=cle: self.sur_fermeture(cle))
                     boite.append(x)
                 self.boutons[cle] = b
                 self.rangee.append(boite)
+        self.defil.set_visible(bool(contenu))
         self.actif = actif
         for cle, b in self.boutons.items():
             b.set_active(cle == actif)

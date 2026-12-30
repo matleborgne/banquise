@@ -2,6 +2,10 @@
 
 Application GNOME (GTK4, libadwaita) pour traiter de très grosses tables CSV, Excel ou Parquet comme dans un tableur, sans écrire de code. Tout ce qui est fait à la souris s'écrit en Python Polars dans un script visible, modifiable et rejouable sans l'application.
 
+![Une table de ventes filtrée, avec une colonne calculée](images/apercu.png)
+
+Toutes les images montrent des données inventées.
+
 ## Essayer
 
 ```
@@ -28,6 +32,7 @@ programs.banquise.enable = true;
 
 - **Ouvrir** un fichier : l'encodage, le séparateur et les types sont proposés, puis modifiables.
 - **+**, dans la rangée d'onglets, ouvre une autre table. À l'import, « Tout en texte » laisse choisir les types plus tard.
+- **×**, sur un onglet, ferme la table et retire ses étapes du script. Si une autre table s'en sert, seul l'onglet se ferme, et le bouton « 1 fermée » permet de le rouvrir. Le fichier n'est jamais touché.
 - **+**, après la dernière colonne, ouvre la barre « nom = formule » (Ctrl+=). Pendant la saisie, **un clic sur un titre de colonne l'ajoute à la formule** : clique sur `ht`, tape `+`, clique sur `tva`, puis Entrée. Échap abandonne.
 - **Colonne calculée** (marquée *ƒx*) : clique sur son titre pour revoir son calcul et le modifier.
 - **Titres de colonnes** : un clic choisit la colonne. Ctrl+clic, Maj+clic ou glisser en choisissent plusieurs. Un clic droit, ou la flèche du titre, ouvre les actions : trier, filtrer, totaliser, masquer, figer, renommer, format d'affichage, etc.
@@ -43,6 +48,30 @@ programs.banquise.enable = true;
 - **Script**, en bas : tout code Python Polars est accepté. Toute table créée y obtient un onglet.
 - **Exporter** (Ctrl+E) : la table affichée en Excel, CSV ou Parquet, seulement les lignes affichées, ou plusieurs tables dans un classeur Excel. « Copier » permet de coller dans un tableur (Ctrl+Maj+C).
 - Ctrl+Z annule n'importe quelle action, car tout est dans le script.
+
+### Ouvrir un fichier
+
+![Choix de l'encodage et des types, avec un aperçu](images/import.png)
+
+### Ramener une valeur, comme RECHERCHEV
+
+Exemple : la table `ventes` n'a que le code TVA, et `codes_tva` donne le taux de chaque code.
+
+1. Ouvre les deux tables et va sur `ventes`.
+2. « Joindre », puis « Ramener une valeur », ou clic droit sur le titre `code_tva`.
+3. Choisis la référence et la valeur dans la table de correspondance, puis la même référence dans ta table.
+
+![Ramener le taux de TVA depuis son code](images/correspondance.png)
+
+Seule la colonne choisie est ajoutée, et le nombre de lignes ne change pas. La fenêtre signale les lignes sans correspondance et les références qui ont plusieurs valeurs (la première est alors gardée).
+
+### Agir sur plusieurs colonnes
+
+![Deux colonnes choisies et leur menu](images/selection.png)
+
+### Statistiques
+
+![Statistiques de toutes les colonnes dans un onglet](images/statistiques.png)
 
 ## Formules
 

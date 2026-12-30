@@ -419,6 +419,13 @@ def op_valeurs(q):
     return {"valeurs": [_valeur(v) for v in df[c].to_list()[:maximum]], "nombres": df["__n"].to_list()[:maximum], "tronque": df.height > maximum, "type": str(df[c].dtype)}
 
 
+def op_repetees(q):
+    """Nombre de références qui ont plusieurs valeurs différentes, dans une table de correspondance."""
+    c, v = pl.col(q["colonne"]), pl.col(q["valeur"])
+    lf = _table(q).filter(c.is_not_null()).select(c.alias("c"), v.alias("v"))
+    return {"nombre": _calculer(lf.unique().group_by("c").len().filter(pl.col("len") > 1).select(pl.len())).item()}
+
+
 def op_statistiques(q):
     lf, c = _table(q), pl.col(q["colonne"])
     genre = lf.collect_schema()[q["colonne"]]
@@ -611,7 +618,7 @@ def op_cache(q):
 
 OPS = {
     "cache": op_cache,
-    "executer": op_executer, "compter": op_compter, "valeurs": op_valeurs, "statistiques": op_statistiques,
+    "executer": op_executer, "compter": op_compter, "valeurs": op_valeurs, "repetees": op_repetees, "statistiques": op_statistiques,
     "statistiques_vue": op_statistiques_vue,
     "feuilles": op_feuilles, "convertir": op_convertir, "exporter": op_exporter,
 }

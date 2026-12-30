@@ -11,6 +11,7 @@ import ast
 import re
 from dataclasses import dataclass, field
 from datetime import date
+from difflib import SequenceMatcher
 
 from .formule import FormuleErreur, chaine, crochets, traduire
 
@@ -477,6 +478,70 @@ class Regrouper(Operation):
         return identifiant("par_" + "_".join(p["cles"][:2])) if p.get("cles") else f"{table}_total"
 
 
+def paire_probable(gauche: list, droite: list, cle: str = "") -> tuple[str, str]:
+    """Les deux colonnes dont les noms se ressemblent le plus, entre deux tables ; `cle` impose celle de gauche."""
+    def mots(nom):
+        return " ".join(re.split(r"[\W_]+", identifiant(nom)))
+
+    paires = [(SequenceMatcher(None, mots(a), mots(b)).ratio(), a, b) for a, _ in gauche for b, _ in droite if not cle or a == cle]
+    if not paires:
+        return cle, ""
+    note, a, b = max(paires, key=lambda x: x[0])
+    return (a, b) if note >= 0.5 else (cle or paires[0][1], paires[0][2])
+
+
+class Correspondance(Operation):
+    """RECHERCHEV réduit à l'essentiel : une référence de chaque côté et une valeur à ramener."""
+
+    id, titre, icone = "correspondance", "Ramener une valeur", "edit-find-symbolic"
+    champs = [
+        Champ("autre", "Table de correspondance", "table"),
+        Champ("reference", "Sa référence", "colonne", source="autre", aide="La colonne qui identifie chaque ligne de cette table"),
+        Champ("valeur", "La valeur à ramener", "colonne", source="autre"),
+        Champ("cle", "La même référence dans ma table", "colonne"),
+        Champ("nom", "Nom de la nouvelle colonne", "texte"),
+    ]
+
+    @staticmethod
+    def completer(p, gauche, droite):
+        """Ajoute ce que les types des deux tables imposent, et refuse ce qui donnerait un résultat faux."""
+        exiger(p["autre"], "Choisis la table de correspondance")
+        exiger(p["cle"] and p["reference"], "Choisis la référence dans les deux tables")
+        exiger(p["nom"].strip() not in dict(gauche), f"Ta table a déjà une colonne « {p['nom'].strip()} » : choisis un autre nom")
+        a, b = dict(gauche)[p["cle"]], dict(droite)[p["reference"]]
+        if a == b:
+            return p | {"type": ""}
+        # Un décimal lu comme un texte ou un entier perdrait ou inventerait des correspondances : 5.0 n'est pas « 5 ».
+        possible = a.isalnum() and a not in ("Null", "Categorical") and not (b.startswith(("Float", "Decimal")) and not a.startswith("Float"))
+        exiger(possible, f"Les deux références n'ont pas le même type ({libelle_type(a)} et {libelle_type(b)}) : change d'abord le type de l'une des deux")
+        return p | {"type": a}
+
+    def appel(self, table, p):
+        nom, cle = p["nom"].strip(), p["cle"]
+        exiger(nom, "Donne un nom à la nouvelle colonne")
+        ref = f"pl.col({chaine(p['reference'])})"
+        if p.get("type"):
+            ref += f".cast(pl.{p['type']}, strict=False)"
+        # Une référence répétée garde sa première valeur : le nombre de lignes de la table ne change jamais.
+        choix = f"{p['autre']}.select({ref}.alias({chaine(cle)}), pl.col({chaine(p['valeur'])}).alias({chaine(nom)}))"
+        return f'{table}.join({choix}.unique(subset=[{chaine(cle)}], keep="first", maintain_order=True), on={chaine(cle)}, how="left", maintain_order="left")'
+
+    def commentaire(self, p):
+        return f"{p['nom'].strip()} = {p['autre']}[{p['valeur']}] pour {crochets(p['cle'])}"
+
+    def lire(self, ins, commentaire):
+        if [a[0] for a in ins.appels] != ["join"]:
+            return None
+        _, args, kw = ins.appels[0]
+        choix = args[0].func.value  # table.select(référence, valeur)
+        (reference, _, ref), (valeur, _, val) = map(_expr, choix.args)
+        dtype = ref[0][1][0].attr if ref[0][0] == "cast" else ""
+        return {"autre": choix.func.value.id, "reference": reference, "valeur": valeur, "cle": kw["on"], "nom": val[-1][1][0], "type": dtype}
+
+    def resume(self, p):
+        return f"{p['nom']} depuis {p['autre']}, selon {p['cle']}"
+
+
 class Joindre(Operation):
     id, titre, icone = "joindre", "Joindre", "insert-link-symbolic"
     MODES = [
@@ -620,7 +685,7 @@ OPERATIONS: dict[str, Operation] = {
     o.id: o
     for o in (
         Filtrer(), Colonne(), Trier(), Garder(), Supprimer(), Renommer(), Convertir(), Dedoublonner(),
-        RetirerVides(), Limiter(), Regrouper(), Joindre(), Empiler(), VersLong(), VersLarge(),
+        RetirerVides(), Limiter(), Regrouper(), Correspondance(), Joindre(), Empiler(), VersLong(), VersLarge(),
     )
 }
 

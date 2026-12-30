@@ -25,7 +25,7 @@ BARRE = [
     ("Filtrer", "funnel-symbolic", ["filtrer"]),
     ("Trier", "view-sort-ascending-symbolic", ["trier"]),
     ("Regrouper", "view-grid-symbolic", ["regrouper"]),
-    ("Joindre", "insert-link-symbolic", ["joindre"]),
+    ("Joindre", "insert-link-symbolic", ["correspondance", "joindre"]),
     ("Colonnes", "view-column-symbolic", ["colonne", "garder", "supprimer", "renommer", "convertir"]),
     ("Nettoyer", "edit-clear-all-symbolic", ["dedoublonner", "retirer_vides", "remplir", "limiter"]),
     ("Restructurer", "object-rotate-right-symbolic", ["vers_large", "vers_long", "empiler"]),
@@ -150,7 +150,7 @@ class Fenetre(Adw.ApplicationWindow):
         self._action_banniere = lambda: None
 
         # Table
-        self.onglets = Onglets(self._onglet, self._fermer_page)
+        self.onglets = Onglets(self._onglet, self._fermer_onglet)
         self.tableau = Tableau(
             self._double_clic, self._menu_colonne, self._menu_valeur, self._menu_selection, self._menu_ligne, self.nouvelle_formule, self._selection
         )
@@ -382,7 +382,7 @@ class Fenetre(Adw.ApplicationWindow):
             self.tableau.montrer([], [])
             self._montrer_filtres({})
             self.masquees.set_visible(False)
-            self.pied.set_label("")
+            self.pied.set_label("Ouvre une table avec le « + » en haut")
         self._convertir(r["sources"])
 
     def _vue_etape(self, r):
@@ -681,8 +681,8 @@ class Fenetre(Adw.ApplicationWindow):
             return
         self._quitter_page()
         op = RACCOURCIS_OPS[ident]
-        if ident in ("joindre", "empiler") and len(self.tables) < 2:
-            self.dire("Ouvre d'abord une deuxième table")
+        if ident in ("correspondance", "joindre", "empiler") and len(self.tables) < 2:
+            self.dire("Ouvre d'abord la table de correspondance" if ident == "correspondance" else "Ouvre d'abord une deuxième table")
             return
         if self.etape_vue is not None:
             self.voir_etape(None)
@@ -706,13 +706,19 @@ class Fenetre(Adw.ApplicationWindow):
                 q["jusqua"] = etape.debut - 1
             self.client.demander(q, rappel, "valeurs")
 
+        def repetees(autre, reference, valeur, rappel):
+            q = {"op": "repetees", "code": self.code, "table": autre, "colonne": reference, "valeur": valeur}
+            if etape:
+                q["jusqua"] = etape.debut - 1
+            self.client.demander(q, rappel, "valeurs")
+
         def valider(code, cible):
             if etape:
                 self._ecrire_script(script.remplacer(self.code, etape, code))
             else:
                 self._ajouter(code, cible)
 
-        f = Formulaire(op, table, tables, params, etape.cible if etape else None, verifier, valeurs, valider)
+        f = Formulaire(op, table, tables, params, etape.cible if etape else None, verifier, valeurs, valider, repetees)
         f.ouvrir_sur(self)
         if f.formule and table == self.table_montree:
             connues = {c for c, _ in tables[table]}
@@ -843,6 +849,9 @@ class Fenetre(Adw.ApplicationWindow):
         action, c = p
         if action == "afficher":
             self._changer_vue(masquer=[x for x in self._reglages()["masquer"] if c and x != c])
+        elif action == "rouvrir" and c in self.tables and not self.suspendu:
+            self._ecrire_script(script.changer_vue(self.code, c, ferme=False))
+            self._onglet(c)
 
     def _masquer(self, noms):
         cachees = self._reglages()["masquer"]
@@ -913,7 +922,8 @@ class Fenetre(Adw.ApplicationWindow):
         }
         fenetres = {
             "filtrer": ("filtrer", {"formule": f"{crochets(c)} "}), "renommer": ("renommer", {"noms": [{"colonne": c, "nouveau": c}]}),
-            "convertir": ("convertir", {"types": [{"colonne": c}]}), "remplir": ("remplir", {"colonne": c}), "regrouper": ("regrouper", {"cles": [c]}),
+            "convertir": ("convertir", {"types": [{"colonne": c}]}), "remplir": ("remplir", {"colonne": c}), "correspondance": ("correspondance", {"cle": c}),
+            "regrouper": ("regrouper", {"cles": [c]}),
         }
         if action in directes:
             op, params = directes[action]
@@ -1047,6 +1057,7 @@ class Fenetre(Adw.ApplicationWindow):
             etat["types"] = {c["nom"]: c["type"] for c in r["colonnes"]}
             if cle not in self.pages:
                 page = self.pages[cle] = PageStatistiques(titre, detail, calculer, lambda: self.get_clipboard().set(page.texte()))
+                page.table = table
                 self.contenus.add_named(page, cle)
             self.pages[cle].montrer(r, codes)
             self._ouvrir_page(cle)
@@ -1100,9 +1111,53 @@ class Fenetre(Adw.ApplicationWindow):
     # -- onglets ------------------------------------------------------------
 
     def _remplir_onglets(self):
-        contenu = [(nom, nom, "x-office-spreadsheet-symbolic", False) for nom in self.tables]
+        visibles = self._tables_visibles()
+        contenu = [(nom, nom, "x-office-spreadsheet-symbolic", True) for nom in visibles]
         contenu += [(cle, f"Statistiques : {page.titre}", "view-list-symbolic", True) for cle, page in self.pages.items()]
-        self.onglets.montrer(contenu, self.page or self.table)
+        self.onglets.montrer(contenu, self.page or self.table, [t for t in self.tables if t not in visibles])
+
+    def _tables_visibles(self) -> list[str]:
+        """Tables qui ont un onglet : une table fermée n'en a plus, sauf pendant qu'on la regarde."""
+        vues = script.vues(self.code)
+        return [t for t in self.tables if t == self.table or not vues.get(t, {}).get("ferme")]
+
+    def _fermer_onglet(self, cle):
+        if cle in self.pages:
+            self._fermer_page(cle)
+        else:
+            self._fermer_table(cle)
+
+    def _fermer_table(self, table):
+        """Retire la table et ses étapes, ou ferme seulement son onglet si d'autres tables s'en servent."""
+        if self.outils or self.suspendu or self.attente or table not in self.tables:
+            self.dire("Le script vient de changer, réessaie dans un instant" if self.attente else "Impossible de fermer une table pour le moment")
+            return
+        try:
+            nouveau, dependants = script.fermer(self.code, table)
+        except script.ScriptErreur as e:
+            self.dire(str(e))
+            return
+        visibles = self._tables_visibles()
+        i = visibles.index(table) if table in visibles else 0
+        reste = [t for t in visibles if t != table]
+        if dependants:
+            if not reste:
+                self.dire(f"{table} sert encore à calculer {', '.join(dependants)} : rouvre d'abord un autre onglet")
+                return
+            nouveau = script.changer_vue(self.code, table, ferme=True)
+            texte = f"Onglet fermé. {table} reste dans le script, car elle sert à {', '.join(dependants[:3])}"
+        else:
+            texte = f"Table {table} fermée, avec ses étapes. Le fichier n'est pas touché"
+            for cle in [k for k, p in self.pages.items() if p.table == table]:
+                self._fermer_page(cle)
+        self.formule.abandonner()
+        self._fin_vue()
+        if self.table == table:
+            cachees = [t for t in self.tables if t != table]
+            self.table, self.choisies = (reste[max(i - 1, 0)] if reste else cachees[-1] if cachees else None), []
+        self._ecrire_script(nouveau)
+        self.toasts.dismiss_all()  # « Annuler » ne vaut que pour la dernière fermeture
+        self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(texte), button_label="Annuler", action_name="win.annuler", timeout=8))
 
     def _onglet(self, cle):
         if cle in self.pages:
