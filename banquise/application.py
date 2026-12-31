@@ -22,6 +22,9 @@ CSS = """
 .barre-formule { background: var(--sidebar-bg-color); padding: 7px 6px 7px 6px; }
 .barre-formule entry { background-color: var(--view-bg-color); }
 .panneau { background: var(--sidebar-bg-color); }
+.tete-script { padding: 3px 6px 3px 12px; }
+.tete-script button { min-height: 26px; padding-top: 2px; padding-bottom: 2px; }
+.etape-liee { opacity: 0.75; font-style: italic; }
 .pied { background: var(--sidebar-bg-color); padding: 2px 6px 2px 9px; }
 .etapes { background: transparent; }
 .etapes > row { background: var(--view-bg-color); margin: 2px 4px; padding: 0 4px; }

@@ -48,10 +48,13 @@ programs.banquise.enable = true;
 - **Sous la table** : le nombre total de lignes, ou de lignes filtrées, et de colonnes. Clique sur un titre pour ajouter le nombre de vides de la colonne, avec la somme et la moyenne d'un nombre, ou la première et la dernière date. « Afficher » règle combien de lignes sont montrées (200 au départ).
 - Les fenêtres se déplacent, s'agrandissent et gardent leur taille. Pendant qu'une formule y est écrite, les titres de la table restent cliquables derrière.
 - Au clavier dans la table : flèches, Page, Début, Fin (avec Ctrl pour aller au bout), Ctrl+C pour copier la cellule, touche Menu pour les actions.
-- **Étapes**, à droite : glisser pour changer l'ordre (ou Alt+↑ et Alt+↓), désactiver, modifier, supprimer, ou cliquer pour revoir la table à ce moment-là.
-- **Script**, en bas : tout code Python Polars est accepté. Toute table créée y obtient un onglet.
+- **Étapes**, à droite : celles de l'onglet affiché. Une jointure se voit dans les deux onglets : en italique dans celui de la table qui sert de référence. Glisser pour changer l'ordre (ou Alt+↑ et Alt+↓), désactiver, modifier, supprimer, ou cliquer pour revoir la table à ce moment-là.
+- **Script**, en bas : celui de l'onglet affiché, où la table s'appelle toujours `lf`. Tout code Python Polars est accepté. Toute table créée y obtient un onglet.
+- **Refaire le même travail sur une autre table** : copie le script d'un onglet (Ctrl+A, Ctrl+C) et colle-le dans un autre. Les étapes, les formats et les colonnes masquées ou figées sont repris, mais chaque table garde son propre fichier.
+- **Refactoriser**, au-dessus du script : réunit les étapes répétées (filtres d'une même colonne, tris, renommages, changements de type, suppressions) et retire celles qui ne servent plus. Les colonnes et les premières lignes sont comparées avant et après : si elles diffèrent, rien ne change. Le code écrit à la main n'est pas touché.
+- **Enregistrer le script** (Ctrl+S) écrit le script de toutes les tables, avec leurs vrais noms.
 - **Exporter** (Ctrl+E) : la table affichée en Excel, CSV ou Parquet, seulement les lignes affichées, ou plusieurs tables dans un classeur Excel. « Copier » permet de coller dans un tableur (Ctrl+Maj+C).
-- Ctrl+Z annule n'importe quelle action, car tout est dans le script.
+- Ctrl+Z annule n'importe quelle action, car tout est dans le script. Si elle concerne une autre table, son onglet s'affiche.
 
 ### Ouvrir un fichier
 
@@ -113,7 +116,7 @@ Un format change l'affichage, jamais la valeur ni les calculs. Les fichiers Exce
 | `jj/mm/aaaa` | 03/02/2026 |
 | `jjjj j mmmm aaaa` | mardi 3 février 2026 |
 
-Ils sont gardés en tête du script, dans des commentaires : `#: ventes[montant] = # ##0,00 €`. Une table tirée d'une autre reprend le format des colonnes de même nom. Les colonnes masquées et figées y sont aussi notées.
+Ils sont gardés en tête du script, dans des commentaires : `#: ventes[montant] = # ##0,00 €` (`#: lf[montant] = …` dans l'onglet). Une table tirée d'une autre reprend le format des colonnes de même nom. Les colonnes masquées et figées y sont aussi notées.
 
 ## Très gros fichiers
 
@@ -128,6 +131,8 @@ Chaque CSV ou Excel est copié une fois en Parquet dans `~/.cache/banquise` (dos
 | `formule.py` | formule Excel vers expression Polars |
 | `operations.py` | catalogue des opérations : écrire et relire leur ligne de Python |
 | `script.py` | découpage du script en étapes, modifications |
+| `extraits.py` | script vu depuis un onglet, sous le nom `lf`, et retour dans le script entier |
+| `refactoriser.py` | règles qui simplifient les étapes sans changer le résultat |
 | `formats.py` | formats d'affichage à la manière d'Excel |
 | `importer.py` | analyse des CSV par extraits |
 | `moteur.py` | processus de calcul : exécution, cache Parquet, export |

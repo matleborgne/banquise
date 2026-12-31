@@ -190,7 +190,7 @@ def expliquer(e: BaseException) -> dict:
     elif m := re.search(r"conversion from `(\w+)` to `(\w+).*?` failed in column '(.*?)' for (\d+) out of (\d+) values?: \[(.*?)\]", brut):
         r |= {"message": f"La colonne « {m[3]} » contient des valeurs impossibles à convertir : {m[6]}", "colonne": m[3], "lecture": True}
     elif isinstance(e, pl.exceptions.ColumnNotFoundError):
-        m = re.search(r'unable to find column "(.*?)"', brut)
+        m = re.search(r'unable to find column "(.*?)"', brut) or re.match(r'"(.*?)" not found', brut)
         nom = m[1] if m else premiere.strip('"')
         r["message"] = f"La colonne « {nom} » n'existe pas à cette étape."
     elif isinstance(e, NameError) and e.name:
@@ -683,6 +683,33 @@ def op_exporter(q):
     return {"chemin": chemin, "taille": os.path.getsize(chemin)}
 
 
+def op_refactoriser(q):
+    """Script simplifié, rendu seulement si les tables et leurs premières lignes restent les mêmes."""
+    from . import refactoriser
+
+    code, table = q["code"], q["table"]
+    nouveau = refactoriser.simplifier(code, table)
+    r = {"code": nouveau, "avant": refactoriser.compter(code, table), "apres": refactoriser.compter(nouveau, table)}
+    if nouveau == code:
+        return r
+    avant, apres = (op_executer({"code": c, "table": table, "limite": q["limite"], "strict": True}) for c in (code, nouveau))
+    if avant["erreur"]:
+        raise ValueError("Corrige d'abord l'erreur du script")
+
+    def pareil(quoi):
+        return json.dumps(avant[quoi], default=str) == json.dumps(apres[quoi], default=str)
+
+    def somme(c):
+        """Contenu de toute la table, sans tenir compte de l'ordre des lignes."""
+        lf = _table({"code": c, "table": table})
+        return _calculer(lf.select(pl.len().alias("n"), pl.struct(pl.all()).hash().sum().alias("h"))).row(0)
+
+    # Un tri écrit à la main peut ranger autrement les lignes à égalité d'un calcul à l'autre.
+    if apres["erreur"] or not pareil("tables") or (not pareil("apercu") and somme(code) != somme(nouveau)):
+        raise ValueError("Le script simplifié ne donnait pas exactement le même résultat : rien n'a été changé")
+    return r
+
+
 def op_cache(q):
     """Taille du cache, après nettoyage si demandé."""
     if "maximum" in q:
@@ -696,7 +723,7 @@ OPS = {
     "cache": op_cache,
     "executer": op_executer, "compter": op_compter, "total": op_total, "resumer": op_resumer, "valeurs": op_valeurs, "repetees": op_repetees, "choix": op_choix, "format_date": op_format_date, "statistiques": op_statistiques,
     "statistiques_vue": op_statistiques_vue,
-    "feuilles": op_feuilles, "convertir": op_convertir, "exporter": op_exporter,
+    "feuilles": op_feuilles, "convertir": op_convertir, "exporter": op_exporter, "refactoriser": op_refactoriser,
 }
 
 

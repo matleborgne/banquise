@@ -7,7 +7,7 @@ import shutil
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, GtkSource
 
-from . import config, formats, importer, menu_valeur, script
+from . import config, extraits, formats, importer, menu_valeur, script
 from .affichage import cellule, duree, nombre, taille, tsv
 from .barre_formule import BarreFormule
 from .client import Client, Tache
@@ -59,6 +59,13 @@ class Fenetre(Adw.ApplicationWindow):
         self.conversions: dict[str, Tache] = {}
         self.refusees: dict[str, str] = {}
         self.attente = 0
+        # `tampon` est le script entier, caché ; `extrait` en montre les lignes de l'onglet, où la table s'appelle « lf ».
+        self.montre, self.montre_table = extraits.Extrait(), None
+        self.saisi = False  # texte changé dans l'extrait, pas encore reporté dans le script
+        self.brouillon: script.ScriptErreur | None = None  # pourquoi il ne peut pas l'être
+        self.projection = False
+        self.etapes_montrees: list[tuple[int, bool]] = []
+        self.cle_etapes = None
         self.suspendu = False  # script reçu d'ailleurs, pas encore accepté
         self.fichier: str | None = None
         self.erreur: dict | None = None
@@ -87,8 +94,9 @@ class Fenetre(Adw.ApplicationWindow):
         action("copier", lambda: self.copier())
         action("formule", lambda: self.nouvelle_formule())
         action("etape", lambda p: self._action_etape(*p), "(si)")
-        action("annuler", lambda: self.tampon.undo())
-        action("retablir", lambda: self.tampon.redo())
+        action("annuler", self.annuler)
+        action("retablir", lambda: self.annuler(True))
+        action("refactoriser", self.refactoriser)
         action("executer", lambda: self.actualiser(True))
         action("operation", self.operation, "s")
         action("entete", self._entete, "(ss)")
@@ -208,16 +216,19 @@ class Fenetre(Adw.ApplicationWindow):
         haut = Gtk.Paned(start_child=zone, end_child=self.panneau, resize_end_child=False, shrink_end_child=False, shrink_start_child=False)
 
         # Script
-        self.tampon = GtkSource.Buffer(language=GtkSource.LanguageManager.get_default().get_language("python3"))
+        self.tampon = Gtk.TextBuffer()
         self.tampon.connect("changed", self._script_modifie)
+        self.extrait = GtkSource.Buffer(language=GtkSource.LanguageManager.get_default().get_language("python3"))
+        self.extrait.connect("changed", self._extrait_modifie)
         self.vue = GtkSource.View(
-            buffer=self.tampon, monospace=True, show_line_numbers=True, highlight_current_line=True, auto_indent=True,
+            buffer=self.extrait, monospace=True, show_line_numbers=True, highlight_current_line=True, auto_indent=True,
             tab_width=4, insert_spaces_instead_of_tabs=True, top_margin=6, bottom_margin=6, left_margin=6,
         )
         self.mots = GtkSource.CompletionWords(title="Polars")
-        self.mots.register(self.tampon)
+        self.vue.connect("paste-clipboard", self._coller)
+        self.mots.register(self.extrait)
         self.vue.get_completion().add_provider(self.mots)
-        self.marque = self.tampon.create_tag("erreur", underline=4)  # Pango.Underline.ERROR
+        self.marque = self.extrait.create_tag("erreur", underline=4)  # Pango.Underline.ERROR
         self.message = Gtk.Label(xalign=0, wrap=True, selectable=True, hexpand=True, css_classes=["error"])
         self.corriger = Gtk.Button(visible=False)
         self.corriger.connect("clicked", lambda *_: self._correction())
@@ -229,6 +240,15 @@ class Fenetre(Adw.ApplicationWindow):
         self.zone_sortie = Gtk.ScrolledWindow(child=self.sortie, visible=False, propagate_natural_height=True, max_content_height=140)
         bloc = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         bloc.append(Gtk.Separator())
+        self.titre_script = Gtk.Label(xalign=0, hexpand=True, ellipsize=3, css_classes=["caption", "dim-label"])
+        self.bouton_refactoriser = Gtk.Button(
+            label="Refactoriser", action_name="win.refactoriser",
+            tooltip_text="Réunir les étapes répétées et retirer celles qui ne servent plus, sans changer le résultat. Ctrl+Z annule.",
+        )
+        tete = Gtk.Box(spacing=6, css_classes=["tete-script"])
+        tete.append(self.titre_script)
+        tete.append(self.bouton_refactoriser)
+        bloc.append(tete)
         bloc.append(Gtk.ScrolledWindow(child=self.vue, vexpand=True, overlay_scrolling=False, min_content_height=90))
         bloc.append(self.zone_message)
         bloc.append(self.zone_sortie)
@@ -272,7 +292,7 @@ class Fenetre(Adw.ApplicationWindow):
 
     def _theme(self, style, *_):
         nom = "Adwaita-dark" if style.get_dark() else "Adwaita"
-        self.tampon.set_style_scheme(GtkSource.StyleSchemeManager.get_default().get_scheme(nom))
+        self.extrait.set_style_scheme(GtkSource.StyleSchemeManager.get_default().get_scheme(nom))
 
     def _mots(self, mots):
         reserve = GtkSource.Buffer()
@@ -299,12 +319,13 @@ class Fenetre(Adw.ApplicationWindow):
             self.lookup_action(nom).set_enabled(libre)
         for w in (self.onglets, self.formule, self.filtres, self.vue, *self.commandes_vue):
             w.set_sensitive(libre)
-        table = libre and not self.page  # une page de statistiques n'est pas une table
+        table = libre and not self.page and self.table in self.tables  # ni une page de statistiques, ni une table en erreur
         for w in (self.combien, self.bouton_stats):
             w.set_sensitive(table)
         self.panneau.set_sensitive(libre and not self.suspendu)
-        self.barre.set_sensitive(libre and bool(self.tables))
-        self.menu_export.set_sensitive(table and bool(self.tables))
+        self.barre.set_sensitive(libre and self.table in self.tables)
+        self.menu_export.set_sensitive(libre and (bool(self.page) or self.table in self.tables))
+        self.bouton_refactoriser.set_sensitive(table and not self.suspendu)
 
     def dire(self, texte):
         self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(texte)))
@@ -313,11 +334,167 @@ class Fenetre(Adw.ApplicationWindow):
 
     @property
     def code(self) -> str:
+        """Le script entier, avec ce qui vient d'être tapé dans l'onglet."""
+        self._reporter()
+        return self._entier()
+
+    def _entier(self) -> str:
         return self.tampon.get_text(*self.tampon.get_bounds(), True)
 
+    def _connues(self) -> list[str]:
+        """Tables du script, même celles que le dernier calcul n'a pas pu créer."""
+        try:
+            ecrites = extraits.tables_ecrites(script.etapes(self._entier()))
+        except script.ScriptErreur:
+            ecrites = []
+        return ecrites + [t for t in self.tables if t not in ecrites] if set(ecrites) - set(self.tables) else list(self.tables)
+
+    def _reporter(self) -> bool:
+        """Reporte dans le script entier ce qui a été tapé dans l'onglet, si Python le comprend."""
+        if not self.saisi:
+            return True
+        entier, texte = self._entier(), self.extrait.get_text(*self.extrait.get_bounds(), True)
+        try:
+            nouveau = extraits.recoller(entier, self.montre_table, self.montre, texte)
+        except script.ScriptErreur as e:
+            self.brouillon = e
+            return False
+        self.saisi, self.brouillon = False, None
+        self._changer_texte(self.tampon, nouveau)
+        self._projeter()
+        return True
+
+    def _en_saisie(self) -> bool:
+        """Le script vient de changer, ou contient une erreur de saisie : les étapes montrées ne sont plus à jour."""
+        return bool(self.attente or self.brouillon)
+
+    def _refuser_brouillon(self) -> bool:
+        """Rien ne remplace un texte en cours de frappe que Python ne comprend pas encore."""
+        if self._reporter():
+            return False
+        self.dire("Corrige d'abord l'erreur dans le script, ou annule-la avec Ctrl+Z")
+        return True
+
+    def _projeter(self):
+        """Montre les lignes du script qui concernent l'onglet."""
+        if self.brouillon:
+            return
+        entier, connues = self._entier(), self._connues()
+        table = self.table if self.table in connues and not self.suspendu else None
+        try:
+            self.montre, self.montre_table = extraits.extraire(entier, table, connues), table
+        except script.ScriptErreur:
+            self.montre, self.montre_table = extraits.extraire(entier, None, ()), None
+        self.projection = True
+        # Les annulations passent toutes par le script entier.
+        self.extrait.begin_irreversible_action()
+        self._changer_texte(self.extrait, self.montre.texte)
+        self.extrait.end_irreversible_action()
+        self.projection = False
+        self.saisi = False
+        self.vue.set_editable(not self.suspendu)
+        self.titre_script.set_label(f"Script de {table}, qui s'y appelle « {extraits.GENERIQUE} »" if table else "Script entier" if entier.strip() else "Script")
+
+    def _extrait_modifie(self, *_):
+        if self.projection:
+            return
+        self.saisi = True
+        if self.attente:
+            GLib.source_remove(self.attente)
+        self.attente = GLib.timeout_add(600, self.actualiser)
+
+    def _coller(self, vue):
+        """Le travail d'une autre table se colle sans remplacer le fichier de celle-ci."""
+        vue.stop_emission_by_name("paste-clipboard")
+
+        def recu(presse, resultat):
+            try:
+                colle = presse.read_text_finish(resultat)
+            except GLib.Error:
+                return
+            if not colle or not vue.get_editable():
+                return
+            t = self.extrait
+            choix = t.get_selection_bounds()
+            debut, fin = choix or (t.get_iter_at_mark(t.get_insert()),) * 2
+            adapte = extraits.coller(t.get_text(*t.get_bounds(), True), debut.get_offset(), fin.get_offset(), colle.replace("\r\n", "\n")) if self.montre_table else None
+            t.begin_user_action()
+            t.delete(debut, fin)
+            t.insert_at_cursor(adapte[0] if adapte else colle)
+            t.end_user_action()
+            vue.scroll_mark_onscreen(t.get_insert())
+            if adapte:
+                self.dire(f"Étapes collées. Cette table garde son propre départ, sans reprendre celui de l'autre ({adapte[1]})")
+
+        self.get_clipboard().read_text_async(None, recu)
+
+    def annuler(self, refaire=False):
+        """Annule dans tout le script, et montre l'onglet où cela change quelque chose."""
+        def agir(tampon):
+            (tampon.redo if refaire else tampon.undo)()
+
+        if self.saisi:
+            agir(self.extrait)
+            if self.extrait.get_text(*self.extrait.get_bounds(), True) == self.montre.texte:
+                self.saisi, self.brouillon = False, None
+            self.actualiser()
+            return
+        avant, connues = self._entier(), self._connues()
+        agir(self.tampon)
+        apres = self._entier()
+        if apres == avant:
+            return
+        connues += [t for t in self._connues() if t not in connues]
+
+        def change(t):
+            return extraits.extraire(avant, t, connues).texte != extraits.extraire(apres, t, connues).texte
+
+        try:
+            if self.table and not change(self.table) and (autre := next((t for t in self._connues() if change(t)), None)):
+                self._quitter_page()
+                self.table, self.choisies = autre, []
+                self._fin_vue()
+        except script.ScriptErreur:
+            pass
+        self.actualiser()
+
+    def refactoriser(self):
+        """Simplifie le script de l'onglet ; le moteur vérifie que la table reste la même."""
+        if self.table not in self.tables or self.suspendu or self._refuser_brouillon():
+            return
+        avant, table = self.code, self.table
+
+        def pret(r):
+            if "echec" in r:
+                self.dire(r["echec"]["message"])
+            elif self.code != avant:
+                self.dire("Le script a changé entre-temps, recommence")
+            elif r["code"] == avant:
+                self.dire("Ce script est déjà aussi simple que possible")
+            else:
+                self._quitter_page()
+                self._fin_vue()
+                self._ecrire_script(r["code"])
+                self.toasts.dismiss_all()
+                texte = f"{table} : {pluriel(r['avant'], 'étape')} avant, {r['apres']} après, même résultat" if r["apres"] < r["avant"] else "Répétitions retirées, même résultat"
+                self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(texte), button_label="Annuler", action_name="win.annuler"))
+
+        self.client.demander({"op": "refactoriser", "code": avant, "table": table, "limite": self.limite}, pret, "refactoriser")
+
     def _ecrire_script(self, nouveau: str):
+        if self.brouillon:
+            self._refuser_brouillon()
+            return
+        if nouveau == self._entier():
+            return
+        self._changer_texte(self.tampon, nouveau)
+        if not self.suspendu:
+            self.actualiser()
+
+    @staticmethod
+    def _changer_texte(tampon, nouveau: str):
         """Change seulement la partie différente : le curseur et l'annulation restent utiles."""
-        ancien = self.code
+        ancien = tampon.get_text(*tampon.get_bounds(), True)
         if nouveau == ancien:
             return
         d = 0
@@ -326,12 +503,10 @@ class Fenetre(Adw.ApplicationWindow):
         f = 0
         while f < min(len(ancien), len(nouveau)) - d and ancien[-1 - f] == nouveau[-1 - f]:
             f += 1
-        self.tampon.begin_user_action()
-        self.tampon.delete(self.tampon.get_iter_at_offset(d), self.tampon.get_iter_at_offset(len(ancien) - f))
-        self.tampon.insert(self.tampon.get_iter_at_offset(d), nouveau[d : len(nouveau) - f])
-        self.tampon.end_user_action()
-        if not self.suspendu:
-            self.actualiser()
+        tampon.begin_user_action()
+        tampon.delete(tampon.get_iter_at_offset(d), tampon.get_iter_at_offset(len(ancien) - f))
+        tampon.insert(tampon.get_iter_at_offset(d), nouveau[d : len(nouveau) - f])
+        tampon.end_user_action()
 
     def _script_modifie(self, *_):
         if self.suspendu:
@@ -347,8 +522,15 @@ class Fenetre(Adw.ApplicationWindow):
         if self.suspendu:
             return GLib.SOURCE_REMOVE
         code = self.code
-        if code.strip():
+        if self.attente:  # reporter la saisie vient de le relancer
+            GLib.source_remove(self.attente)
+            self.attente = 0
+        if code.strip() or self.saisi:
             self.pile.set_visible_child_name("travail")
+        if self.brouillon:
+            self._montrer_erreur({"message": str(self.brouillon), "ligne": self.brouillon.ligne, "extrait": True})
+            return GLib.SOURCE_REMOVE
+        self._projeter()
         try:
             self.etapes = script.etapes(code)
         except script.ScriptErreur as e:
@@ -368,7 +550,7 @@ class Fenetre(Adw.ApplicationWindow):
             self.totaux.clear()
             self.compteur.fermer()  # il relira les fichiers
         complet = self.etape_vue is None
-        q = {"op": "executer", "code": self.code, "table": self.table, "limite": self.limite if complet else 0}
+        q = {"op": "executer", "code": self.code, "table": self.table, "limite": self.limite if complet else 0, "strict": self.table in self._connues()}
         self.client.demander(q | {"forcer": True} if forcer else q, self._execute, "script")
         if not complet:
             e = self.etapes[self.etape_vue]
@@ -380,22 +562,27 @@ class Fenetre(Adw.ApplicationWindow):
             self._montrer_erreur(r["echec"])
             return
         self.tables = {t["nom"]: t["colonnes"] for t in r["tables"]}
-        self._montrer_erreur(r["erreur"])
+        if self.table not in self._connues():
+            self.table = r["apercu"]["table"] if r["apercu"] else next(iter(self._connues()), None)
+            if self.table and not r["apercu"]:
+                self._demander_apercu()
+        self._projeter()
+        self._montrer_erreur({"message": str(self.brouillon), "ligne": self.brouillon.ligne, "extrait": True} if self.brouillon else r["erreur"])
         self.sortie.set_label(r["sortie"].rstrip())
         self.zone_sortie.set_visible(bool(r["sortie"].strip()))
-        if self.table not in self.tables:
-            self.table = r["apercu"]["table"] if r["apercu"] else next(reversed(self.tables), None)
         self._remplir_onglets()
+        self._remplir_etapes()
         self._appliquer_verrou()
         if r["apercu"]:
             self._montrer_apercu(r)
-        elif not self.tables:
+        elif self.etape_vue is None and self.table not in self.tables:
             self.tableau.montrer([], [])
             self._montrer_filtres({})
             self.masquees.set_visible(False)
             self.montree = None
             self._ecrire_pied()
-            self.pied.set_label("Ouvre une table avec le « + » en haut")
+            self.table_montree = None
+            self.pied.set_label("Cette table n'a pas pu être calculée" if self.table else "Ouvre une table avec le « + » en haut")
         self._convertir(r["sources"])
 
     def _vue_etape(self, r):
@@ -560,21 +747,39 @@ class Fenetre(Adw.ApplicationWindow):
 
     def _montrer_erreur(self, e):
         self.erreur = e
-        self.tampon.remove_tag(self.marque, *self.tampon.get_bounds())
+        self.extrait.remove_tag(self.marque, *self.extrait.get_bounds())
         self.zone_message.set_visible(bool(e))
         self.corriger.set_visible(False)
         if not e:
             return
-        ligne = e.get("ligne")
-        self.message.set_label((f"Ligne {ligne} : " if ligne else "") + e["message"])
+        ligne, autre = e.get("ligne"), None
+        if ligne and not e.get("extrait"):
+            ligne, autre = self._ligne_montree(ligne)
+        ou = (f"Onglet {autre}, ligne {ligne} : " if autre else f"Ligne {ligne} : ") if ligne else ""
+        self.message.set_label(ou + e["message"])
         self.message.set_tooltip_text(e.get("brut"))
-        if ligne:
-            _, debut = self.tampon.get_iter_at_line(max(ligne - 1, 0))
+        if autre:
+            self.corriger.set_label(f"Voir {autre}")
+            self._correction = lambda: self._onglet(autre)
+            self.corriger.set_visible(True)
+        elif ligne:
+            _, debut = self.extrait.get_iter_at_line(max(ligne - 1, 0))
             fin = debut.copy()
             fin.forward_to_line_end()
-            self.tampon.apply_tag(self.marque, debut, fin)
+            self.extrait.apply_tag(self.marque, debut, fin)
         if e.get("lecture"):
             self._proposer_texte(e["colonne"])
+
+    def _ligne_montree(self, ligne) -> tuple[int | None, str | None]:
+        """Une ligne du script entier : sa ligne dans cet onglet, ou celle d'un autre onglet et son nom."""
+        if ligne - 1 in self.montre.places:
+            return self.montre.places.index(ligne - 1) + 1, None
+        connues = self._connues()
+        for t in connues:
+            places = extraits.extraire(self._entier(), t, connues).places
+            if ligne - 1 in places:
+                return places.index(ligne - 1) + 1, t
+        return None, None
 
     def _proposer_texte(self, colonne):
         """Une valeur imprévue dans un CSV : proposer de lire la colonne en texte."""
@@ -594,14 +799,25 @@ class Fenetre(Adw.ApplicationWindow):
     # -- étapes -------------------------------------------------------------
 
     def _numero(self, indice):
-        return sum(e.genre != "preparation" for e in self.etapes[: indice + 1])
+        """Rang de l'étape dans la liste de l'onglet."""
+        return next((n for n, (i, _) in enumerate(self.etapes_montrees, 1) if i == indice), 0)
 
     def _remplir_etapes(self):
+        """Les étapes de l'onglet, et celles des autres tables qui se servent de la sienne."""
+        entier, connues = self._entier(), self._connues()
+        table = self.table if self.table in connues and not self.suspendu else None
+        cle = (entier, table, connues, self.etape_vue)
+        if cle == self.cle_etapes:
+            return  # la liste garde ainsi le clavier
+        self.cle_etapes = cle
         self.liste.remove_all()
-        for i, e in enumerate(self.etapes):
-            if e.genre == "preparation":
-                continue
+        self.etapes_montrees = extraits.etapes_de(entier, table, connues) if self.etapes else []
+        for i, propre in self.etapes_montrees:
+            e = self.etapes[i]
             ligne = Gtk.ListBoxRow(tooltip_text="Voir la table après cette étape. Glisser, ou Alt+↑ et Alt+↓, pour changer l'ordre.")
+            if not propre:
+                ligne.add_css_class("etape-liee")
+                ligne.set_tooltip_text(f"Cette étape de {e.cible or 'une autre table'} se sert de {table}. Cliquer pour la voir dans son onglet.")
             ligne.indice = i
             boite = Gtk.Box(spacing=6, margin_top=4, margin_bottom=4)
             boite.append(Gtk.Image(icon_name="list-drag-handle-symbolic", css_classes=["dim-label"], tooltip_text="Glisser pour changer l'ordre"))
@@ -610,10 +826,16 @@ class Fenetre(Adw.ApplicationWindow):
             coche.connect("toggled", lambda _c, e=e: self._ecrire_script(script.basculer(self.code, e)))
             boite.append(coche)
             textes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True, valign=Gtk.Align.CENTER)
-            cible = f" → {e.cible}" if e.cible and e.cible != e.table and e.genre == "operation" else ""
+            if not propre or not table:
+                cible = f" → {e.cible}" if e.cible and (not table or e.cible != table) else ""
+            else:
+                cible = f" depuis {e.table}" if e.genre == "operation" and e.table != e.cible else ""
             textes.append(Gtk.Label(label=f"{self._numero(i)}. {e.titre}{cible}", xalign=0, ellipsize=3))
-            if e.detail:
-                textes.append(Gtk.Label(label=e.detail, xalign=0, ellipsize=3, css_classes=["dim-label", "caption"]))
+            detail = e.detail
+            if e.genre == "libre" and table:
+                detail = script.renommer_table(self._texte_etape(e), table, extraits.GENERIQUE).splitlines()[0]
+            if detail:
+                textes.append(Gtk.Label(label=detail, xalign=0, ellipsize=3, css_classes=["dim-label", "caption"]))
             boite.append(textes)
             if e.genre == "operation" or (e.genre == "source" and importer.lire(self._texte_etape(e))):
                 modifier = Gtk.Button(icon_name="document-edit-symbolic", css_classes=["flat"], valign=Gtk.Align.CENTER, tooltip_text="Modifier", sensitive=e.active)
@@ -664,13 +886,13 @@ class Fenetre(Adw.ApplicationWindow):
         return False
 
     def _action_etape(self, action, i):
-        if self.suspendu or self.attente or i >= len(self.etapes):
+        if self.suspendu or self._en_saisie() or i >= len(self.etapes):
             return  # le script vient de changer, la liste n'est plus à jour
         if action == "supprimer":
             self._fin_vue()
             self._ecrire_script(script.supprimer(self.code, self.etapes[i]))
             return
-        visibles = [k for k, e in enumerate(self.etapes) if e.genre != "preparation"]
+        visibles = [k for k, _ in self.etapes_montrees]
         rang = visibles.index(i) + (-1 if action == "monter" else 1)
         if 0 <= rang < len(visibles):
             self.deplacer_etape(i, visibles[rang], action == "descendre")
@@ -682,7 +904,7 @@ class Fenetre(Adw.ApplicationWindow):
     def deplacer_etape(self, i, repere, apres):
         """Change l'ordre, seulement si le script fonctionne encore ensuite."""
         avant = self.code
-        if self.suspendu or self.attente or max(i, repere) >= len(self.etapes):
+        if self.suspendu or self._en_saisie() or max(i, repere) >= len(self.etapes):
             return
         etape = self.etapes[i]
         texte = self._texte_etape(etape)
@@ -714,27 +936,35 @@ class Fenetre(Adw.ApplicationWindow):
         self.client.demander({"op": "executer", "code": nouveau, "table": None, "limite": 0}, pret, "ordre")
 
     def voir_etape(self, indice):
-        if indice is not None and (not self.etapes[indice].active or indice == len(self.etapes) - 1):
-            indice = None
+        if self._refuser_brouillon():
+            return
         self._quitter_page()
+        if indice is not None:
+            e, connues = self.etapes[indice], self._connues()
+            if e.cible in connues and e.cible != self.table:
+                self.table, self.choisies = e.cible, []
+                self._remplir_onglets()
+            siennes = [i for i, propre in extraits.etapes_de(self._entier(), self.table, connues) if propre and self.etapes[i].active]
+            if not e.active or indice == siennes[-1]:
+                indice = None  # c'est le résultat final
         self.etape_vue = indice
         self.retour.set_visible(indice is not None)
+        self._remplir_etapes()
         if indice is None:
             self.liste.unselect_all()
-        elif self.etapes[indice].cible in self.tables:
-            self.table = self.etapes[indice].cible
-            self._remplir_onglets()
         self._demander_apercu()
 
     def _ajouter(self, code, table=None):
+        if self._refuser_brouillon():
+            return
         self._quitter_page()
         self.etape_vue = None
         self.retour.set_visible(False)
         if table:
             self.table = table
         self._ecrire_script(script.ajouter(self.code, code))
-        self.tampon.place_cursor(self.tampon.get_end_iter())
-        GLib.idle_add(lambda: self.vue.scroll_to_mark(self.tampon.get_insert(), 0, True, 0, 1) and False)
+        self.extrait.place_cursor(self.extrait.get_end_iter())
+        GLib.idle_add(lambda: self.vue.scroll_to_mark(self.extrait.get_insert(), 0, True, 0, 1) and False)
 
     def modifier(self, indice):
         """Rouvre le formulaire d'une étape, avec les colonnes qui existent avant elle."""
@@ -762,7 +992,7 @@ class Fenetre(Adw.ApplicationWindow):
     # -- opérations ---------------------------------------------------------
 
     def operation(self, ident, params=None):
-        if not self.table:
+        if self.table not in self.tables or self._refuser_brouillon():
             return
         self._quitter_page()
         op = RACCOURCIS_OPS[ident]
@@ -846,7 +1076,7 @@ class Fenetre(Adw.ApplicationWindow):
         self.toasts.add_toast(t)
 
     def nouvelle_formule(self, nom="", formule=""):
-        if self.table and not self.outils and not self.suspendu:
+        if self.table in self.tables and not self.outils and not self.suspendu:
             self._quitter_page()
             self.formule.commencer(nom, formule)
 
@@ -1080,7 +1310,7 @@ class Fenetre(Adw.ApplicationWindow):
 
     def _filtre_colonne(self, c, dtype):
         """La bulle ouverte par la flèche d'un titre."""
-        if self.outils or self.suspendu or self.attente or not self.table:
+        if self.outils or self.suspendu or self._en_saisie() or self.table not in self.tables:
             return None
         table, avant = self.table, self.code
         siens = self._filtres_de(c) if self.etape_vue is None else []
@@ -1163,7 +1393,7 @@ class Fenetre(Adw.ApplicationWindow):
             choisies = [argument] if action == "somme" else nombres
             calculs = [{"fonction": "len", "colonne": ""}] if action == "nombre" else [{"fonction": "sum", "colonne": n, "nom": n} for n in choisies]
             op, params = OPERATIONS["regrouper"], {"cles": self.choisies, "calculs": calculs}
-            nom = script.nom_libre(op.nom_propose(self.table, params), self.tables)
+            nom = script.nom_libre(op.nom_propose(self.table, params), self._connues())
             self._ajouter(op.ecrire(self.table, params, nom), nom)
 
     def _requete_table(self, **q):
@@ -1187,7 +1417,7 @@ class Fenetre(Adw.ApplicationWindow):
 
     def statistiques_vue(self, formule=None, colonnes=None):
         """Ouvre un onglet avec les mesures de chaque colonne de la vue, ou des seules lignes qui vérifient une formule."""
-        if not self.table or self.suspendu or self.page:
+        if self.table not in self.tables or self.suspendu or self.page:
             return
         table, etat = self.table, {"table": self.table}
         titre = f"{table} : {formule}" if formule else f"{table} : {', '.join(colonnes)}" if colonnes else table
@@ -1273,40 +1503,42 @@ class Fenetre(Adw.ApplicationWindow):
 
     def _remplir_onglets(self):
         visibles = self._tables_visibles()
+        self._projeter()
+        self._remplir_etapes()
         contenu = [(nom, nom, "x-office-spreadsheet-symbolic", True) for nom in visibles]
         contenu += [(cle, f"Statistiques : {page.titre}", "view-list-symbolic", True) for cle, page in self.pages.items()]
-        self.onglets.montrer(contenu, self.page or self.table, [t for t in self.tables if t not in visibles])
+        self.onglets.montrer(contenu, self.page or self.table, [t for t in self._connues() if t not in visibles])
 
     def _tables_visibles(self) -> list[str]:
         """Tables qui ont un onglet : une table fermée n'en a plus, sauf pendant qu'on la regarde."""
         code = self.code
         vues, rangs = script.vues(code), script.ordre(code)
-        tables = sorted(self.tables, key=lambda t: rangs.index(t) if t in rangs else len(rangs))
+        tables = sorted(self._connues(), key=lambda t: rangs.index(t) if t in rangs else len(rangs))
         return [t for t in tables if t == self.table or not vues.get(t, {}).get("ferme")]
 
     def _deplacer_onglet(self, table, repere, apres):
-        if self.outils or self.suspendu or self.attente:
+        if self.outils or self.suspendu or self._en_saisie():
             return
         rangs = script.ordre(self.code)
-        tables = sorted(self.tables, key=lambda t: rangs.index(t) if t in rangs else len(rangs))
+        tables = sorted(self._connues(), key=lambda t: rangs.index(t) if t in rangs else len(rangs))
         if table not in tables or repere not in tables:
             return
         tables.remove(table)
         tables.insert(tables.index(repere) + apres, table)
         # L'ordre de création se passe de réglage.
-        self._ecrire_script(script.changer_ordre(self.code, [] if tables == list(self.tables) else tables))
+        self._ecrire_script(script.changer_ordre(self.code, [] if tables == self._connues() else tables))
         self._remplir_onglets()
 
     def _renommer_table(self, ancien, texte) -> str | None:
         """Rend un message si le nom ne convient pas."""
-        if self.outils or self.suspendu or self.attente or ancien not in self.tables:
+        if self.outils or self.suspendu or self._en_saisie() or ancien not in self._connues():
             return "Le script vient de changer, réessaie dans un instant"
         if not texte.strip():
             return "Écris un nom"
         nouveau = identifiant(texte)
         if nouveau == ancien:
             return None
-        if nouveau in script.noms_pris(self.code) | set(self.tables):
+        if nouveau in script.noms_pris(self.code) | set(self._connues()):
             return f"« {nouveau} » est déjà utilisé"
         code = script.renommer_table(self.code, ancien, nouveau)
         if self.table == ancien:
@@ -1331,8 +1563,8 @@ class Fenetre(Adw.ApplicationWindow):
 
     def _fermer_table(self, table):
         """Retire la table et ses étapes, ou ferme seulement son onglet si d'autres tables s'en servent."""
-        if self.outils or self.suspendu or self.attente or table not in self.tables:
-            self.dire("Le script vient de changer, réessaie dans un instant" if self.attente else "Impossible de fermer une table pour le moment")
+        if self.outils or self.suspendu or self._en_saisie() or table not in self._connues():
+            self.dire("Le script vient de changer ou contient une erreur, réessaie ensuite" if self._en_saisie() else "Impossible de fermer une table pour le moment")
             return
         try:
             nouveau, dependants = script.fermer(self.code, table)
@@ -1355,7 +1587,7 @@ class Fenetre(Adw.ApplicationWindow):
         self.formule.abandonner()
         self._fin_vue()
         if self.table == table:
-            cachees = [t for t in self.tables if t != table]
+            cachees = [t for t in self._connues() if t != table]
             self.table, self.choisies = (reste[max(i - 1, 0)] if reste else cachees[-1] if cachees else None), []
         self._ecrire_script(nouveau)
         self.toasts.dismiss_all()  # « Annuler » ne vaut que pour la dernière fermeture
@@ -1364,6 +1596,9 @@ class Fenetre(Adw.ApplicationWindow):
     def _onglet(self, cle):
         if cle in self.pages:
             self._ouvrir_page(cle)
+            return
+        if cle != self.table and self._refuser_brouillon():
+            self._remplir_onglets()
             return
         self._quitter_page()
         self.table, self.etape_vue, self.choisies = cle, None, []
@@ -1407,18 +1642,18 @@ class Fenetre(Adw.ApplicationWindow):
             self._ouvrir_script(chemin)
         elif genre == ".parquet":
 
-            nom = script.nom_libre(identifiant(os.path.splitext(os.path.basename(chemin))[0]), self.tables)
+            nom = script.nom_libre(identifiant(os.path.splitext(os.path.basename(chemin))[0]), self._connues())
             self._ajouter(f"{nom} = pl.scan_parquet({chaine(chemin)})", nom)
         elif genre in (".xlsx", ".xls", ".xlsb", ".ods"):
             def feuilles(r):
                 if "echec" in r:
                     self.dire(r["echec"]["message"])
                 else:
-                    DialogueImport(chemin, self.tables, self._ajouter, feuilles=r["feuilles"]).ouvrir_sur(self)
+                    DialogueImport(chemin, self._connues(), self._ajouter, feuilles=r["feuilles"]).ouvrir_sur(self)
 
             self.client.demander({"op": "feuilles", "chemin": chemin}, feuilles)
         else:
-            DialogueImport(chemin, self.tables, self._ajouter).ouvrir_sur(self)
+            DialogueImport(chemin, self._connues(), self._ajouter).ouvrir_sur(self)
 
     def _ouvrir_script(self, chemin):
         try:
@@ -1435,6 +1670,7 @@ class Fenetre(Adw.ApplicationWindow):
             self.barre.set_sensitive(False)
             self.menu_export.set_sensitive(False)
             self.formule.vider()
+            self.saisi, self.brouillon = False, None
             self._fermer_pages()
             self.tables, self.table, self.etape_vue = {}, None, None
             self._montrer_erreur(None)
@@ -1445,13 +1681,12 @@ class Fenetre(Adw.ApplicationWindow):
                 self.etapes = script.etapes(texte)  # simple lecture, sans exécuter
             except script.ScriptErreur:
                 self.etapes = []
-            self._remplir_etapes()
-            self._remplir_onglets()
             self.tableau.montrer([], [])
             self.tampon.begin_irreversible_action()
             self.tampon.set_text(texte)
             self.tampon.end_irreversible_action()
             self.tampon.set_modified(False)
+            self._remplir_onglets()
             self.fichier = chemin
             self.titre.set_subtitle(os.path.basename(chemin))
             self.pile.set_visible_child_name("travail")
@@ -1463,11 +1698,18 @@ class Fenetre(Adw.ApplicationWindow):
         self.suspendu = False
         self.panneau.set_sensitive(True)
         self.banniere.set_revealed(False)
+        try:
+            entier = self._entier()
+            if (nomme := extraits.sans_generique(entier)) != entier:
+                self._changer_texte(self.tampon, nomme)
+        except script.ScriptErreur:
+            pass  # l'erreur est montrée avec sa ligne
         self.actualiser()
 
     def nouveau(self):
         def faire():
             self.client.annuler()
+            self.saisi, self.brouillon = False, None
             self.suspendu, self.fichier, self.table, self.etape_vue = False, None, None, None
             self._fermer_pages()
             self.formule.vider()
@@ -1482,6 +1724,10 @@ class Fenetre(Adw.ApplicationWindow):
         self._proteger(faire)
 
     def enregistrer(self, ensuite=None):
+        """Le fichier contient toujours le script entier, avec le nom de chaque table."""
+        if self._refuser_brouillon():
+            return
+
         def ecrire(chemin):
             try:
                 with open(chemin + ".tmp", "w", encoding="utf-8") as f:
@@ -1509,9 +1755,13 @@ class Fenetre(Adw.ApplicationWindow):
 
         Gtk.FileDialog(title="Enregistrer le script", initial_name=f"{self.table or 'script'}.py").save(self, None, choisi)
 
+    def _reste_a_enregistrer(self) -> bool:
+        self._reporter()
+        return bool(self.brouillon) or self.tampon.get_modified() and bool(self._entier().strip())
+
     def _proteger(self, faire):
         """Propose d'enregistrer un script modifié avant de le perdre."""
-        if not self.tampon.get_modified() or not self.code.strip():
+        if not self._reste_a_enregistrer():
             faire()
             return
         d = Adw.AlertDialog(heading="Enregistrer le script ?", body="Le travail non enregistré sera perdu.")
@@ -1770,7 +2020,7 @@ class Fenetre(Adw.ApplicationWindow):
             self.tampon.set_modified(False)
             self.destroy()
 
-        if self.tampon.get_modified() and self.code.strip():
+        if self._reste_a_enregistrer():
             self._proteger(quitter)
             return True
         quitter()

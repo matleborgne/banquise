@@ -236,6 +236,42 @@ def noms_pris(source: str) -> set[str]:
     return pris | {n.name for n in ast.walk(arbre) if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
 
 
+_PORTEES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
+def _locaux(noeud: ast.AST) -> set[str]:
+    """Noms propres à une fonction ou à une boucle entre crochets : ce ne sont pas des tables du script."""
+    return {n.arg for n in ast.walk(noeud) if isinstance(n, ast.arg)} | {n.id for n in ast.walk(noeud) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+
+
+def noms(noeud: ast.AST) -> tuple[set[str], set[str]]:
+    """(noms lus, noms écrits) au niveau du script."""
+    lus, ecrits = set(), set()
+    if isinstance(noeud, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        ecrits.add(noeud.name)
+    elif isinstance(noeud, ast.alias):
+        ecrits.add((noeud.asname or noeud.name).split(".")[0])
+    elif isinstance(noeud, ast.Name):
+        (lus if isinstance(noeud.ctx, ast.Load) else ecrits).add(noeud.id)
+    elif isinstance(noeud, ast.AugAssign) and isinstance(noeud.target, ast.Name):
+        lus.add(noeud.target.id)
+    dedans = [noms(n) for n in ast.iter_child_nodes(noeud)]
+    if isinstance(noeud, _PORTEES):
+        prives = _locaux(noeud)
+        return lus | (set().union(*(a for a, _ in dedans)) - prives), ecrits
+    if isinstance(noeud, ast.ClassDef):
+        return lus | set().union(*(a for a, _ in dedans)), ecrits
+    return lus.union(*(a for a, _ in dedans)), ecrits.union(*(b for _, b in dedans))
+
+
+def _places(noeud: ast.AST, ancien: str, nouveau: str) -> set[tuple[int, int]]:
+    """Où la table `ancien` est écrite, sauf là où l'un des deux noms désigne autre chose."""
+    if isinstance(noeud, _PORTEES) and _locaux(noeud) & {ancien, nouveau}:
+        return set()
+    ici = {(noeud.lineno, noeud.col_offset)} if isinstance(noeud, ast.Name) and noeud.id == ancien else set()
+    return ici.union(*(_places(n, ancien, nouveau) for n in ast.iter_child_nodes(noeud)))
+
+
 def renommer_table(source: str, ancien: str, nouveau: str) -> str:
     """Change le nom d'une table partout : étapes, étapes désactivées, réglages et commentaires."""
     lignes = _avec_fin(source).splitlines(keepends=True)
@@ -245,7 +281,7 @@ def renommer_table(source: str, ancien: str, nouveau: str) -> str:
         prefixe = "" if e.active else DESACTIVE
         bloc = [x.removeprefix(prefixe).encode() for x in lignes[e.debut - 1 : e.fin]]
         # Les colonnes de l'arbre se comptent en octets.
-        noms = {(n.lineno, n.col_offset) for n in ast.walk(ast.parse(b"".join(bloc))) if (n.id if isinstance(n, ast.Name) else n.arg if isinstance(n, ast.arg) else None) == ancien}
+        noms = _places(ast.parse(b"".join(bloc)), ancien, nouveau)
         for ligne, col in sorted(noms, reverse=True):
             x = bloc[ligne - 1]
             bloc[ligne - 1] = x[:col] + nouveau.encode() + x[col + len(ancien.encode()):]

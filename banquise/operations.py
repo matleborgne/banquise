@@ -80,7 +80,7 @@ def identifiant(texte: str) -> str:
     texte = unicodedata.normalize("NFKD", texte)
     texte = "".join(c for c in texte if not unicodedata.combining(c))
     nom = re.sub(r"[^0-9a-zA-Z]+", "_", texte).strip("_").lower() or "table"
-    if nom[0].isdigit() or keyword.iskeyword(nom) or nom in ("pl", "en_utf8"):
+    if nom[0].isdigit() or keyword.iskeyword(nom) or nom in ("pl", "lf", "en_utf8"):
         nom = "t_" + nom
     return nom
 
