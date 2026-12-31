@@ -1,0 +1,4 @@
+code;libelle;taux_tva
+N;Taux normal;0,2
+I;Taux intermédiaire;0,1
+R;Taux réduit;0,055
