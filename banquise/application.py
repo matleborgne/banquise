@@ -34,6 +34,7 @@ CSS = """
 .panneau-croise { background: var(--sidebar-bg-color); }
 .panneau-croise list { background: transparent; }
 .panneau-croise list > row { padding: 0 6px; min-height: 28px; }
+.vide-croise { background: var(--view-bg-color); }
 .menu-croise button, .menu-plus button { font-weight: normal; padding: 4px 8px; }
 .etapes { background: transparent; }
 .etapes > row { background: var(--view-bg-color); margin: 2px 4px; padding: 0 4px; }

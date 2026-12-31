@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import os
 import shutil
 
@@ -12,7 +13,7 @@ from .affichage import cellule, correspond, duree, nombre, taille, tsv
 from .ajout_source import AjoutSource
 from .barre_formule import BarreFormule
 from .client import Client, Tache
-from .croise import PanneauCroise
+from .croise import VoletCroise
 from .dialogue_format import DialogueFormat
 from .dialogue_import import DialogueImport
 from .filtre_colonne import FiltreColonne
@@ -52,6 +53,8 @@ class Fenetre(Adw.ApplicationWindow):
         self.outils: list[FenetreOutil] = []  # fenêtres secondaires qui mettent les commandes en pause
         self.pages: dict[str, PageStatistiques] = {}  # onglets de statistiques, hors du script
         self.page: str | None = None  # celui que l'on regarde, sinon une table
+        self.croises: dict[str, VoletCroise] = {}  # menu de chaque tableau croisé déjà affiché
+        self.volet: VoletCroise | None = None  # celui que l'on voit
         self.recherches: dict[str, str] = {}  # table -> mot cherché dans le nom de ses colonnes ; ce n'est pas une étape
         self.choisies: list[str] = []  # colonnes choisies par leur titre
         self.valeur = ("", "", None)  # colonne, type et valeur du dernier clic droit
@@ -110,7 +113,7 @@ class Fenetre(Adw.ApplicationWindow):
         action("onglet", lambda p: self.onglets.agir(*p), "(ss)")
         action("vue", self._action_vue, "(ss)")
         action("nouveau", self.nouveau)
-        action("chercher-colonne", lambda: self.chercher.grab_focus())
+        action("chercher-colonne", self.chercher_colonne)
 
     def _construire(self):
         entete = Adw.HeaderBar()
@@ -128,8 +131,11 @@ class Fenetre(Adw.ApplicationWindow):
         entete.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, tooltip_text="Menu principal", primary=True))
         self.voir_script = Gtk.ToggleButton(icon_name="utilities-terminal-symbolic", active=True, tooltip_text="Afficher le script")
         self.voir_etapes = Gtk.ToggleButton(icon_name="view-list-symbolic", active=True, tooltip_text="Afficher les étapes")
+        self.voir_champs = Gtk.ToggleButton(icon_name="view-grid-symbolic", active=True, visible=False, tooltip_text="Afficher les champs du tableau croisé")
+        self.voir_champs.connect("toggled", lambda *_: self._suivre_croise())
         entete.pack_end(self.voir_script)
         entete.pack_end(self.voir_etapes)
+        entete.pack_end(self.voir_champs)
         menu = Gio.Menu()
         for titre, choix in (
             ("Table affichée, en entier", [("table", "xlsx", "Excel…"), ("table", "csv", "CSV…"), ("table", "parquet", "Parquet…")]),
@@ -164,14 +170,6 @@ class Fenetre(Adw.ApplicationWindow):
             b.add_css_class("flat")
             self.barre.append(b)
 
-        self.chercher = Gtk.SearchEntry(
-            placeholder_text="Chercher une colonne", hexpand=True, halign=Gtk.Align.END, width_chars=20, search_delay=80,
-            tooltip_text="Ne montrer que les colonnes dont le nom contient ce mot, par exemple « Date » (Ctrl+K). Une virgule sépare plusieurs recherches.",
-        )
-        self.chercher.connect("search-changed", self._chercher_colonnes)
-        self.chercher.connect("stop-search", lambda e: (e.set_text(""), self.tableau.grille.grab_focus()))
-        self.barre.append(self.chercher)
-
         self.banniere = Adw.Banner(use_markup=False)
         self.banniere.connect("button-clicked", lambda *_: self._action_banniere())
         self._action_banniere = lambda: None
@@ -188,6 +186,10 @@ class Fenetre(Adw.ApplicationWindow):
         self.filtres = Adw.WrapBox(child_spacing=6, line_spacing=4, css_classes=["zone-filtres"], visible=False)
         grille = self.contenus = Gtk.Stack(vhomogeneous=False, hhomogeneous=False)
         grille.add_named(self.tableau, "table")
+        self.tableau.sur_recherche = self.chercher_colonne
+        grille.add_named(Adw.StatusPage(
+            title="Tableau croisé vide", description="Dans le menu à droite, cochez des champs ou faites-les glisser dans Lignes, Colonnes et Valeurs.", css_classes=["compact", "vide-croise"],
+        ), "vide")
         self.pied = Gtk.Label(xalign=0, hexpand=True, ellipsize=3, css_classes=["caption"])
         self.retour = Gtk.Button(label="Revenir au résultat final", css_classes=["flat"], visible=False)
         self.retour.connect("clicked", lambda *_: self.voir_etape(None))
@@ -267,8 +269,8 @@ class Fenetre(Adw.ApplicationWindow):
         self.paned = Gtk.Paned(
             orientation=Gtk.Orientation.VERTICAL, start_child=haut, end_child=bloc, position=520, resize_end_child=False, shrink_end_child=False, shrink_start_child=False
         )
-        # Volet du tableau croisé : il prend toute la hauteur, avec les étapes à sa droite, ou au-dessus si la fenêtre est étroite.
-        self.cote = Gtk.Box(visible=False)
+        # Dans un tableau croisé, les étapes et son menu, dessous, prennent toute la hauteur de la fenêtre.
+        self.cote = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL, visible=False, position=170, resize_start_child=False, shrink_start_child=False, shrink_end_child=False)
         self.travail = Gtk.Paned(start_child=self.paned, end_child=self.cote, resize_end_child=False, shrink_end_child=False, shrink_start_child=False)
         self.voir_script.bind_property("active", bloc, "visible")
         self.voir_etapes.bind_property("active", self.panneau, "visible")
@@ -296,14 +298,9 @@ class Fenetre(Adw.ApplicationWindow):
         vue.add_top_bar(self.banniere)
         vue.add_top_bar(self.avancement)
         self.set_content(vue)
-        moyen = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 1180px"))
-        moyen.add_setter(self.cote, "orientation", Gtk.Orientation.VERTICAL)
-        self.add_breakpoint(moyen)
         etroit = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 1050px"))
         etroit.add_setter(self.formule.types, "visible", False)
         etroit.add_setter(self.titre_combien, "visible", False)
-        etroit.add_setter(self.chercher, "width-chars", 8)
-        etroit.add_setter(self.cote, "orientation", Gtk.Orientation.VERTICAL)
         self.add_breakpoint(etroit)
         style = Adw.StyleManager.get_default()
         style.connect("notify::dark", self._theme)
@@ -333,27 +330,106 @@ class Fenetre(Adw.ApplicationWindow):
         self.tableau.capturer(None)
         self._appliquer_verrou()
 
-    def montrer_volet(self, volet):
-        """Le volet va entre la table et les étapes ; son aperçu prend la place de la table."""
-        self.contenus.add_named(volet.resultat, "volet")
-        self.contenus.set_visible_child_name("volet")
-        self.bas.set_visible(False)
-        self.haut.set_end_child(None)
-        self.panneau.set_size_request(230, 150)
-        self.panneau.set_vexpand(False)  # empilés, le volet garde presque toute la hauteur
-        self.cote.append(volet)
-        self.cote.append(self.panneau)
-        self.cote.set_visible(True)
+    # -- tableau croisé ---------------------------------------------------------
 
-    def cacher_volet(self, volet):
-        self.contenus.set_visible_child_name(self.page or "table")
-        self.contenus.remove(volet.resultat)
-        self.bas.set_visible(True)
-        self.cote.set_visible(False)
-        self.cote.remove(volet)
-        self.cote.remove(self.panneau)
-        self.panneau.set_size_request(300, -1)
-        self.haut.set_end_child(self.panneau)
+    def _etape_croise(self, table) -> int | None:
+        """Étape qui fait de cette table un tableau croisé."""
+        i = None if self.suspendu or self.page else self._totalisation(table)
+        return i if i is not None and self.etapes[i].operation in ("croise", "vers_large") else None
+
+    def _suivre_croise(self):
+        """Montre le menu du tableau croisé affiché, d'accord avec son étape, ou le retire."""
+        if self.brouillon:
+            return
+        table = self.table
+        i = self._etape_croise(table)
+        self.voir_champs.set_visible(i is not None)
+        if i is None:
+            self._montrer_volet(None)
+            return
+        e, code = self.etapes[i], self._entier()
+        v = self.croises.get(table)
+        if v is None:
+            v = self.croises[table] = self._nouveau_volet()
+        v.table = table
+        v.perime = extraits.rafraichir(code, table) != code
+        avant = "".join(code.splitlines(keepends=True)[: e.debut - 1])
+        if v.connu != (e.table, e.params):
+            if v.source != e.table:
+                v.avant = None
+            v.charger(e.table, e.params)
+        elif not v.attente and not v.differer.get_active():
+            v._dire()
+        if v.avant != avant:
+            v.avant = avant
+
+            def recu(r):
+                colonnes = next((t["colonnes"] for t in r.get("tables", []) if t["nom"] == e.table), None)
+                if v.avant == avant and colonnes is not None:
+                    v.definir_champs(colonnes, self._formats(e.table, colonnes))
+
+            self.client.demander({"op": "executer", "code": avant, "table": None, "limite": 0}, recu, "champs")
+        self._montrer_volet(v if self.voir_champs.get_active() else None)
+
+    def _montrer_volet(self, volet):
+        if volet is self.volet:
+            return
+        if self.volet is None:
+            self.haut.set_end_child(None)
+            self.cote.set_start_child(self.panneau)
+        self.volet = volet
+        self.cote.set_end_child(volet)
+        self.cote.set_visible(volet is not None)
+        if volet is None:
+            self.cote.set_start_child(None)
+            self.haut.set_end_child(self.panneau)
+
+    def _nouveau_volet(self) -> VoletCroise:
+        def combinaisons(colonnes, filtre, rappel):
+            code = script.ajouter(v.avant, OPERATIONS["filtrer"].ecrire(v.source, {"formule": filtre})) if filtre else v.avant
+            self.client.demander({"op": "combinaisons", "code": code, "table": v.source, "colonnes": colonnes}, rappel, "valeurs")
+
+        def choix(colonne, gardes, recherche, rappel):
+            q = {"op": "choix", "code": v.avant, "table": v.source, "colonne": colonne, "gardes": gardes, "recherche": recherche}
+            self.client.demander(q, rappel, "choix")
+
+        def ecrire(params):
+            i = self._etape_croise(v.table)
+            if i is None or self._refuser_brouillon():
+                return
+            code = OPERATIONS["croise"].ecrire(v.source, params, v.table)
+            e = script.etapes(code)[0]
+            v.connu = (e.table, e.params)  # la table suivra sans que le menu soit refait
+            self._ecrire_script(script.remplacer(self.code, self.etapes[i], code))
+
+        def actualiser() -> bool:
+            """Vrai si le menu peut continuer : le tableau voit alors les dernières étapes de ses données."""
+            if self._refuser_brouillon():
+                return False
+            self._ecrire_script(extraits.rafraichir(self.code, v.table))
+            self.actualiser(True)
+            return True
+
+        v = VoletCroise(combinaisons, choix, ecrire, actualiser, lambda: self.voir_champs.set_active(False))
+        return v
+
+    def creer_croise(self, params=None):
+        """Un onglet vide, aussitôt : ses champs se choisissent ensuite dans son menu."""
+        cible = script.nom_libre(f"{self.table}_croise", script.noms_pris(self.code) | set(self._connues()))
+        vide = {"filtre": "", "index": [], "colonnes": [], "titres": [], "valeurs": [], "total": False}
+        self.voir_champs.set_active(True)
+        self._ajouter(OPERATIONS["croise"].ecrire(self.table, vide | (params or {}), cible), cible)
+        self.tableau.montrer([], [])
+        self.contenus.set_visible_child_name("table" if params else "vide")
+        self.choisies = []
+
+    def _voir_champs(self, table):
+        if self.table != table or self.page:
+            self._onglet(table)
+        self.voir_champs.set_active(True)
+        self._suivre_croise()
+        if self.volet:
+            self.volet.recherche.grab_focus()
 
     def _appliquer_verrou(self):
         libre = not self.outils
@@ -365,6 +441,7 @@ class Fenetre(Adw.ApplicationWindow):
         for w in (self.combien, self.bouton_stats):
             w.set_sensitive(table)
         self.panneau.set_sensitive(libre and not self.suspendu)
+        self.cote.set_sensitive(libre)
         self.barre.set_sensitive(libre and self.table in self.tables)
         self.menu_export.set_sensitive(libre and (bool(self.page) or self.table in self.tables))
         self.bouton_refactoriser.set_sensitive(table and not self.suspendu)
@@ -737,7 +814,9 @@ class Fenetre(Adw.ApplicationWindow):
                 infos[c] = "\n".join(filter(None, (infos.get(c), f"Filtre : {self._dire_filtre(i)}")))
         if self.tableau.viser and not correspond(self.tableau.viser, self.recherches.get(table, "")):
             self.recherches.pop(table)  # une colonne que l'on vient de créer doit se voir
-        self._suivre_recherche(table)
+        self.tableau.recherche = self.recherches.get(table, "").strip()
+        if not self.page:
+            self.contenus.set_visible_child_name("vide" if not colonnes and self._etape_croise(table) is not None else "table")
         horsjeu = [c for c in noms if not correspond(c, self.recherches.get(table, ""))]
         self.tableau.montrer(
             colonnes, lignes, self._formats(table, colonnes), masquer=[*vue.get("masquer", ()), *horsjeu], figer=vue.get("figer", ()), lignes_figees=vue.get("lignes", 0),
@@ -761,13 +840,23 @@ class Fenetre(Adw.ApplicationWindow):
 
     # -- recherche de colonnes --
 
-    def _suivre_recherche(self, table):
-        """Chaque onglet garde sa propre recherche."""
-        texte = self.recherches.get(table, "")
-        if self.chercher.get_text() != texte:
-            self.chercher.handler_block_by_func(self._chercher_colonnes)
-            self.chercher.set_text(texte)
-            self.chercher.handler_unblock_by_func(self._chercher_colonnes)
+    def chercher_colonne(self):
+        """Le champ de recherche, sous la loupe au-dessus des numéros de ligne. Chaque onglet garde sa recherche."""
+        t = self.table_montree
+        if not t or self.page or self.outils or not self.tableau.colonnes:
+            return
+        champ = Gtk.SearchEntry(text=self.recherches.get(t, ""), placeholder_text="Chercher une colonne", width_chars=24, search_delay=80)
+        boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        boite.append(champ)
+        boite.append(Gtk.Label(label="« Date » ne montre que les colonnes dont le nom contient ce mot.\nUne virgule sépare plusieurs recherches.", xalign=0, css_classes=["caption", "dim-label"]))
+        bulle = Gtk.Popover(child=boite)
+        champ.connect("search-changed", self._chercher_colonnes)
+        champ.connect("activate", lambda e: (self._chercher_colonnes(e), bulle.popdown()))
+        champ.connect("stop-search", lambda *_: bulle.popdown())
+        bulle.champ = champ
+        g = self.tableau.grille
+        g.montrer_bulle(bulle, g.num / 2, g.entete)
+        champ.grab_focus()
 
     def _chercher_colonnes(self, champ):
         t = self.table_montree
@@ -844,6 +933,13 @@ class Fenetre(Adw.ApplicationWindow):
             self.extrait.apply_tag(self.marque, debut, fin)
         if e.get("lecture"):
             self._proposer_texte(e["colonne"])
+        if not autre and not e.get("extrait") and (i := self._etape_croise(self.table)) is not None:
+            # Un tri ou un filtre posé sur le tableau croisé peut citer une colonne que son réglage vient d'enlever.
+            fautive = next((k for k in range(i + 1, len(self.etapes)) if self.etapes[k].debut <= (e.get("ligne") or 0) <= self.etapes[k].fin), None)
+            if fautive is not None and self.etapes[fautive].cible == self.table:
+                self.corriger.set_label(f"Retirer l'étape « {self.etapes[fautive].titre} »")
+                self._correction = lambda: self._action_etape("supprimer", fautive)
+                self.corriger.set_visible(True)
 
     def _ligne_montree(self, ligne) -> tuple[int | None, str | None]:
         """Une ligne du script entier : sa ligne dans cet onglet, ou celle d'un autre onglet et son nom."""
@@ -882,6 +978,7 @@ class Fenetre(Adw.ApplicationWindow):
         entier, connues = self._entier(), self._connues()
         table = self.table if self.table in connues and not self.suspendu else None
         cle = (entier, table, connues, self.etape_vue)
+        self._suivre_croise()
         if cle == self.cle_etapes:
             return  # la liste garde ainsi le clavier
         self.cle_etapes = cle
@@ -1057,6 +1154,13 @@ class Fenetre(Adw.ApplicationWindow):
             DialogueImport(lecture.chemin, [], changer, lecture, nom, demander=self._lire_source).ouvrir_sur(self)
             return
 
+        if e.operation in ("croise", "vers_large"):
+            if self._totalisation(e.cible) == indice:
+                self._voir_champs(e.cible)
+            else:
+                self.dire("Une étape suivante refait cette table : supprimez-la pour régler ce tableau croisé")
+            return
+
         def pret(r):
             if "echec" in r:
                 self.dire(r["echec"]["message"])
@@ -1081,6 +1185,9 @@ class Fenetre(Adw.ApplicationWindow):
             return
         if self.etape_vue is not None:
             self.voir_etape(None)
+        if ident == "croise":
+            self.creer_croise(params)
+            return
         self._formulaire(op, self.table, self.tables, params)
 
     def _formulaire(self, op, table, tables, params, etape=None):
@@ -1118,21 +1225,6 @@ class Fenetre(Adw.ApplicationWindow):
                 self._ecrire_script(script.remplacer(self.code, etape, code))
             else:
                 self._ajouter(code, cible)
-
-        if op.id in ("croise", "vers_large"):
-            avant = "".join(self.code.splitlines(keepends=True)[: etape.debut - 1]) if etape else self.code
-
-            def combinaisons(colonnes, filtre, rappel):
-                code = script.ajouter(avant, OPERATIONS["filtrer"].ecrire(table, {"formule": filtre})) if filtre else avant
-                self.client.demander({"op": "combinaisons", "code": code, "table": table, "colonnes": colonnes}, rappel, "valeurs")
-
-            def choix(colonne, gardes, recherche, rappel):
-                q = {"op": "choix", "code": avant, "table": table, "colonne": colonne, "gardes": gardes, "recherche": recherche}
-                self.client.demander(q, rappel, "choix")
-
-            formats_ = self._formats(table, tables[table])
-            PanneauCroise(table, tables[table], params, etape.cible if etape else None, verifier, combinaisons, choix, valider, formats_, list(tables)).ouvrir_sur(self)
-            return
 
         f = Formulaire(op, table, tables, params, etape.cible if etape else None, verifier, valeurs, valider, repetees, format_date)
         f.ouvrir_sur(self)
@@ -1177,31 +1269,38 @@ class Fenetre(Adw.ApplicationWindow):
 
     # -- bouton « + » après la dernière colonne ---------------------------------
 
-    def _totalisation(self) -> int | None:
-        """Étape qui a regroupé la table affichée, si rien ne l'a recréée depuis."""
+    def _totalisation(self, table=None) -> int | None:
+        """Étape qui a regroupé la table affichée, ou celle-ci, si rien ne l'a recréée depuis."""
+        table = table or self.table
         if self.etape_vue is not None or self.brouillon:
             return None
         for i in range(len(self.etapes) - 1, -1, -1):
             e = self.etapes[i]
-            if e.active and e.cible == self.table:
+            if e.active and e.cible == table:
                 if e.operation in ("regrouper", "croise", "vers_large"):
                     return i
-                if e.genre == "source" or e.genre == "libre" or e.table != e.cible:
+                if e.genre == "libre":
+                    if table in script.noms(ast.parse(self._texte_etape(e)))[0]:
+                        continue  # du code libre qui repart de la table elle-même
+                    return None
+                if e.genre == "source" or e.table != e.cible:
                     return None
         return None
 
     def _plus(self):
-        """Une colonne calculée ; dans une totalisation, aussi une colonne de plus venue des données de départ."""
-        i = self._totalisation()
-        if i is None or self.outils or self.suspendu:
-            self.nouvelle_formule()
+        """Une colonne calculée, ou venue d'une autre table ; dans une totalisation, aussi des données de départ."""
+        if self.outils or self.suspendu:
             return
+        i = self._totalisation()
+        choix = [
+            ("Créer une colonne calculée", "Une formule sur les colonnes de cette table", self.nouvelle_formule),
+            ("Ramener une valeur d'une autre table…", "Retrouvée par une référence commune, comme RECHERCHEV", lambda: self.operation("correspondance")),
+        ]
+        if i is not None:
+            choix.insert(0, ("Ajouter depuis la source…", f"Une autre colonne de {self.etapes[i].table}, totalisée de la même façon", self.ajouter_depuis_source))
         boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         bulle = Gtk.Popover(child=boite, css_classes=["menu-plus"])
-        for texte, detail, f in (
-            ("Ajouter depuis la source…", f"Une autre colonne de {self.etapes[i].table}, totalisée de la même façon", lambda: self.ajouter_depuis_source()),
-            ("Créer une colonne calculée", "Une formule sur les colonnes de cette table", lambda: self.nouvelle_formule()),
-        ):
+        for texte, detail, f in choix:
             textes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             textes.append(Gtk.Label(label=texte, xalign=0))
             textes.append(Gtk.Label(label=detail, xalign=0, css_classes=["dim-label", "caption"]))
@@ -1707,6 +1806,8 @@ class Fenetre(Adw.ApplicationWindow):
         if nouveau in script.noms_pris(self.code) | set(self._connues()):
             return f"« {nouveau} » est déjà utilisé"
         code = script.renommer_table(self.code, ancien, nouveau)
+        if ancien in self.croises:
+            self.croises[nouveau] = self.croises.pop(ancien)
         if self.table == ancien:
             self.table = nouveau
         if self.table_montree == ancien:

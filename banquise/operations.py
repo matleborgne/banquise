@@ -723,15 +723,16 @@ class TableauCroise(Operation):
         ("n_unique", "Valeurs différentes"), ("len", "Lignes"), ("first", "Première valeur"), ("std", "Écart-type"),
     ]
     TOTAL = "Total général"
+    MARQUE = "tableau croisé"  # en commentaire : sans colonnes, le code est celui d'un regroupement
 
     @classmethod
     def nom_valeur(cls, v) -> str:
         return (v.get("nom") or "").strip() or f"{dict(cls.FONCTIONS)[v['fonction']]} de {v['colonne']}"
 
     def appel(self, table, p):
-        exiger(p["valeurs"], "Mettez au moins un champ dans la zone Valeurs")
+        # Sans champ, le tableau est vide ; avec des lignes seules, il liste leurs valeurs.
         noms = [self.nom_valeur(v) for v in p["valeurs"]]
-        exiger(not p["colonnes"] or p["titres"], "Aucune valeur à mettre en colonnes")
+        exiger(not p["colonnes"] or not noms or p["titres"], "Aucune valeur à mettre en colonnes")
         cellules = []
         groupes = [(t, titre_colonne(t)) for t in p["titres"]] if p["colonnes"] else [(None, "")]
         if p["colonnes"] and p.get("total"):
@@ -763,7 +764,7 @@ class TableauCroise(Operation):
         return f"{c} == {f'pl.date({v.year}, {v.month}, {v.day})' if isinstance(v, date) else chaine(v) if isinstance(v, str) else repr(v)}"
 
     def commentaire(self, p):
-        return f"filtre : {_formule_en_ligne(p['filtre'])}" if p.get("filtre") else ""
+        return self.MARQUE + (f" ; filtre : {_formule_en_ligne(p['filtre'])}" if p.get("filtre") else "")
 
     @staticmethod
     def _lire_egal(n):
@@ -777,7 +778,7 @@ class TableauCroise(Operation):
 
     def lire(self, ins, commentaire):
         appels = list(ins.appels)
-        filtre = ""
+        filtre, commentaire = "", commentaire.removeprefix(self.MARQUE).lstrip(" ;")
         if appels[0][0] == "filter":
             if not commentaire.startswith("filtre : "):
                 return None
@@ -811,7 +812,7 @@ class TableauCroise(Operation):
 
     def resume(self, p):
         zones = " × ".join(filter(None, (", ".join(p["index"]), ", ".join(p["colonnes"]))))
-        return f"{zones} : {', '.join(map(self.nom_valeur, p['valeurs']))}" if zones else ", ".join(map(self.nom_valeur, p["valeurs"]))
+        return " : ".join(filter(None, (zones, ", ".join(map(self.nom_valeur, p["valeurs"]))))) or "vide"
 
     def nom_propose(self, table, p):
         return f"{table}_croise"
@@ -836,7 +837,8 @@ def reconnaitre(noeud: ast.stmt, commentaire: str = ""):
     if ins is None or not ins.appels:
         return None
     attendu = ast.dump(noeud)
-    for op in OPERATIONS.values():
+    croise = OPERATIONS["croise"]
+    for op in (croise, *OPERATIONS.values()) if commentaire.startswith(croise.MARQUE) else OPERATIONS.values():
         # `lire` suppose la forme du code ; tout écart signifie « pas celle-ci ».
         try:
             p = op.lire(ins, commentaire)

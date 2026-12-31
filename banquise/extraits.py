@@ -285,3 +285,26 @@ def coller(texte: str, debut: int, fin: int, colle: str) -> tuple[str, str] | No
         garde = garde.replace(script.ENTETE, script.ENTETE + reglages, 1)
         reste = "\n".join(x for x in reste.splitlines() if not x.startswith(script.FORMAT))
     return garde + reste.strip("\n") + "\n", ouvertures[0].etape.detail
+
+
+def rafraichir(source: str, table: str) -> str:
+    """Place une table calculée, et ce qui en dépend, après les dernières étapes de sa table de départ.
+
+    Rend le script inchangé si elle les voit déjà toutes, ou si sa table de départ dépend d'elle.
+    """
+    liste = blocs(source)
+    i = next((n for n in range(len(liste) - 1, -1, -1) if (e := liste[n].etape).active and e.cible == table and e.genre == "operation" and e.table != table), None)
+    if i is None:
+        return source
+    depart, noms_, rangs = liste[i].etape.table, {table}, [i]
+    for n in range(i + 1, len(liste)):
+        if (liste[n].lus | liste[n].ecrits) & noms_:
+            noms_ |= liste[n].ecrits
+            rangs.append(n)
+    if depart in noms_ or not any(depart in b.ecrits and b.etape.active for n, b in enumerate(liste) if n > i and n not in rangs):
+        return source
+    lignes = source.splitlines(keepends=True)
+    if lignes and not lignes[-1].endswith("\n"):
+        lignes[-1] += "\n"
+    places = [k for n in rangs for k in range(script._avec_commentaires(lignes, liste[n].etape.debut) - 1, liste[n].etape.fin)]
+    return "".join([x for k, x in enumerate(lignes) if k not in set(places)] + [lignes[k] for k in places])

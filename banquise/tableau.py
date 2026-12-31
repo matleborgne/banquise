@@ -20,6 +20,7 @@ BLOC = 32  # lignes dessinées et gardées en mémoire ensemble
 LARGEUR_MAX = 340  # largeur proposée d'office
 HAUT = 10  # espace au-dessus du nom d'une colonne
 FLECHE = 18  # place du bouton de menu dans un titre
+SUR_COIN = -4  # la souris est sur la loupe, au-dessus des numéros
 SUR_PLUS = -3  # valeur de `survol` quand la souris est sur le « + »
 PLUS = 34  # largeur du « + » après la dernière colonne
 
@@ -155,7 +156,7 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
     @property
     def numeros(self) -> int:
         """Largeur de la colonne des numéros de ligne."""
-        return self._largeur_texte(self.texte, "0" * max(3, len(str(len(self.lignes))))) + 2 * MARGE if self.specs else 0
+        return self._largeur_texte(self.texte, "0" * max(3, len(str(len(self.lignes))))) + 2 * MARGE if self.specs or self.tableau.recherche else 0
 
     def charger(self, specs, lignes, source=None, figer=(0, 0), filtrees=(), calculees=(), infos=None, coupures=()):
         anciennes = dict(zip(self.specs, self.largeurs, strict=True))
@@ -324,6 +325,16 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
             self.noeuds["theme"] = cle
         s.append_color(fond, _rect(0, 0, w, h))
         if not self.specs:
+            if self.tableau.recherche:  # aucune colonne trouvée : la loupe reste, pour changer de mot
+                pale = _melange(fond, encre, 0.55)
+                s.append_color(_melange(fond, encre, 0.11), _rect(0, 0, w, self.entete))
+                self._coin(s, {"fond": fond, "encre": encre, "accent": accent, "pale": pale})
+                self.gras.set_text(f"Aucune colonne ne contient « {self.tableau.recherche} »", -1)
+                self.gras.set_width(-1)
+                s.save()
+                s.translate(Graphene.Point().init(self.num + MARGE, self.entete + 12))
+                s.append_layout(self.gras, pale)
+                s.restore()
             return
         c = {
             "fond": fond, "encre": encre, "accent": accent, "rouge": rouge, "pale": _melange(fond, encre, 0.55), "trait": _melange(fond, encre, 0.13),
@@ -348,8 +359,19 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
         if self.fl:
             s.append_color(limite, _rect(0, he + fy - 1, fin_x, 2))
         self._titres(s, w, c)
+        self._coin(s, c)
         if self.fc:
             s.append_color(limite, _rect(num + fx - 1, 0, 2, fin_y))
+
+    def _coin(self, s, c):
+        """La loupe qui cherche une colonne, en couleur quand elle en écarte."""
+        t = self.tableau
+        if not t.sur_recherche or t.capture:
+            return
+        actif, survol = bool(t.recherche), self.survol == SUR_COIN
+        s.append_color(_melange(c["fond"], c["accent"] if actif else c["encre"], 0.4 if actif else 0.2 if survol else 0.11), _rect(0, 0, self.num, self.entete))
+        s.append_color(_melange(c["fond"], c["encre"], 0.24), _rect(self.num - 1, 0, 1, self.entete))
+        self._icone(s, "system-search-symbolic", (self.num - 16) / 2, (self.entete - 16) / 2, 16, c["encre"] if actif or survol else c["pale"])
 
     def _corps(self, s, lignes, colonnes, c):
         lh = self.hauteur
@@ -458,6 +480,9 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
     def _plus_en(self, x, y) -> bool:
         return bool(self.tableau.sur_plus and self.specs and not self.tableau.capture and y <= self.entete and 0 <= x - self._x_plus() < PLUS)
 
+    def _coin_en(self, x, y) -> bool:
+        return bool(self.tableau.sur_recherche and not self.tableau.capture and y <= self.entete and x < self.num)
+
     def ligne_en(self, y) -> int:
         y -= self.entete
         if y < 0:
@@ -533,10 +558,13 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
     def _souris(self, _c, x, y):
         bord = self._bord_en(x, y) >= 0
         self.set_cursor_from_name("col-resize" if bord else None)
-        self._survoler(SUR_PLUS if self._plus_en(x, y) else self.colonne_en(x) if y <= self.entete and not bord else -1)
+        self._survoler(SUR_COIN if self._coin_en(x, y) else SUR_PLUS if self._plus_en(x, y) else self.colonne_en(x) if y <= self.entete and not bord else -1)
 
     def _clic(self, geste, n, x, y):
         bouton, t = geste.get_current_button(), self.tableau
+        if bouton == 1 and self._coin_en(x, y):
+            t.sur_recherche()
+            return
         if bouton not in (1, 3) or not self.specs:
             return
         if y <= self.entete:
@@ -691,6 +719,9 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
         return False
 
     def _bulle(self, _w, x, y, clavier, bulle):
+        if not clavier and self._coin_en(x, y):
+            bulle.set_text("Chercher une colonne (Ctrl+K)")
+            return True
         if clavier or not self.specs:
             return False
         if self._plus_en(x, y):
@@ -730,6 +761,7 @@ class Tableau(Gtk.ScrolledWindow):
         super().__init__(vexpand=True, hexpand=True, overlay_scrolling=False, css_classes=["grille"])
         self.sur_double_clic, self.sur_plus, self.sur_selection = sur_double_clic, sur_plus, sur_selection
         self.sur_fleche = sur_fleche
+        self.sur_recherche, self.recherche = None, ""  # la loupe au-dessus des numéros, et le mot cherché
         self.menu, self.menu_valeur, self.menu_selection, self.menu_ligne = menu, menu_valeur, menu_selection, menu_ligne
         self.colonnes: list = []  # toutes, même masquées, dans l'ordre des lignes
         self.lignes: list = []

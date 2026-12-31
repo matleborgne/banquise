@@ -1,10 +1,10 @@
-"""Tableau croisé, présenté comme dans Excel : une liste de champs et quatre zones, à côté de la table."""
+"""Tableau croisé, présenté comme dans Excel : une liste de champs et quatre zones, sous les étapes."""
 
 from __future__ import annotations
 
 from datetime import date, datetime
 
-from gi.repository import Adw, Gdk, GLib, GObject, Gtk
+from gi.repository import Gdk, GLib, GObject, Gtk
 
 from . import formats, script
 from .affichage import cellule, numerique
@@ -13,12 +13,10 @@ from .formule import FormuleErreur, traduire
 from .menu_valeur import formule_choix
 from .operations import OPERATIONS, SaisieErreur, libelle_type
 from .refactoriser import parties
-from .tableau import Tableau
 
 ZONES = [("filtres", "Filtres", "funnel-symbolic"), ("colonnes", "Colonnes", "view-column-symbolic"), ("lignes", "Lignes", "view-list-symbolic"), ("valeurs", "Valeurs", "accessories-calculator-symbolic")]
 TITRES = {z: t for z, t, _ in ZONES}
 OP = OPERATIONS["croise"]
-EXTRAIT = 20_000  # lignes de la table lues pour l'aperçu
 
 
 class Zones:
@@ -35,6 +33,9 @@ class Zones:
         self.lignes = [c for c in p.get("index", []) if c in types]
         self.colonnes = [c for c in p.get("colonnes", []) if c in types]
         self.valeurs = [{"fonction": self.fonction(v["colonne"]), "nom": ""} | v for v in p.get("valeurs", []) if v["colonne"] in types]
+        for v in self.valeurs:
+            if v["nom"] == OP.nom_valeur(v | {"nom": ""}):
+                v["nom"] = ""  # le nom d'office suit le calcul choisi
         self.filtres = [c for c in self.conditions if c and c not in self.lignes + self.colonnes]
 
     def fonction(self, c) -> str:
@@ -43,6 +44,14 @@ class Zones:
 
     def noms(self, zone) -> list[str]:
         return [v["colonne"] for v in self.valeurs] if zone == "valeurs" else getattr(self, zone)
+
+    def changer_types(self, types):
+        """Les champs disponibles ont changé : ceux qui restent gardent leur place."""
+        self.types = types
+        for z in ("filtres", "colonnes", "lignes"):
+            setattr(self, z, [c for c in getattr(self, z) if c in types])
+        self.valeurs = [v for v in self.valeurs if v["colonne"] in types]
+        self.conditions = {c: f for c, f in self.conditions.items() if not c or c in types}
 
     def utilises(self) -> set[str]:
         return {c for z in TITRES for c in self.noms(z)}
@@ -100,87 +109,134 @@ def anciens_params(p: dict) -> dict:
     return {"index": p["index"], "colonnes": [p["colonne"]], "titres": [[t] for t in p["titres"]], "valeurs": [{"colonne": p["valeur"], "fonction": p["fonction"], "nom": ""}]}
 
 
-class PanneauCroise(Gtk.Box):
-    """Le volet des champs ; `resultat` est l'aperçu, que la fenêtre montre à la place de la table.
+class VoletCroise(Gtk.Box):
+    """Le menu d'un tableau croisé : chaque changement récrit son étape, et le tableau suit.
 
-    `verifier(code, cible, limite, rappel)` calcule l'aperçu, `combinaisons(colonnes, filtre, rappel)` donne les titres
-    des colonnes, `choix(colonne, gardes, recherche, rappel)` les valeurs d'un filtre, `valider(code, cible)` enregistre l'étape.
+    `combinaisons(colonnes, filtre, rappel)` donne les titres des colonnes, `choix(colonne, gardes, recherche, rappel)`
+    les valeurs d'un filtre. `ecrire(params)` met l'étape à jour, `actualiser()` reprend les données de départ.
     """
 
-    def __init__(self, table, colonnes, params, cible, verifier, combinaisons, choix, valider, codes=None, prises=()):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, css_classes=["panneau-croise"], width_request=330)
-        self.parente = None
-        self.table, self.types, self.codes = table, dict(colonnes), codes or {}
-        self.verifier, self.combinaisons, self.choix, self.valider = verifier, combinaisons, choix, valider
-        self.edition = cible is not None
+    def __init__(self, combinaisons, choix, ecrire, actualiser, cacher):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, css_classes=["panneau-croise"], width_request=300)
+        self.combinaisons, self.choix, self.ecrire, self.sur_actualiser = combinaisons, choix, ecrire, actualiser
+        self.source, self.types, self.codes = "", {}, {}
+        self.connu = None  # (table de départ, paramètres) de l'étape telle que le script la contient
+        self.avant = None  # script qui précède l'étape, d'où viennent les champs
+        self.zones = Zones({})
         self.attente, self.tour = 0, 0
         self.connus, self.titres = None, []  # colonnes et filtre dont on connaît les titres, et ces titres
         self.reprise = None
-        if params and "colonne" in params:
-            params = anciens_params(params)
-            self.reprise = [t[0] for t in params["titres"]]
-        self.zones = Zones(self.types, params)
+        self.perime = False
         self._muet = False
         self.bulle = None
 
-        self.bouton = Gtk.Button(label="Modifier" if self.edition else "Créer", css_classes=["suggested-action"], sensitive=False)
-        self.bouton.connect("clicked", self._appliquer)
-        self.apercu = Tableau(types=False)
-        self.apercu.set_size_request(320, 200)
-        self.note = Gtk.Label(xalign=0, wrap=True, css_classes=["caption", "dim-label"], margin_start=12, margin_end=12, margin_top=6, margin_bottom=6)
-        self.vide = Adw.StatusPage(title="Construisez le tableau", description="Cochez des champs à droite, ou faites-les glisser dans les zones Lignes, Colonnes et Valeurs.", css_classes=["compact"])
-        self.pile = Gtk.Stack(vexpand=True)
-        self.pile.add_named(self.vide, "vide")
-        self.pile.add_named(self.apercu, "apercu")
-        self.resultat = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.resultat.append(self.pile)
-        self.resultat.append(Gtk.Separator())
-        self.resultat.append(self.note)
-
-        annuler = Gtk.Button(label="Annuler", tooltip_text="Fermer sans rien changer (Échap)")
-        annuler.connect("clicked", lambda *_: self.close())
-        tete = Gtk.Box(spacing=6, margin_start=12, margin_end=12, margin_top=8, margin_bottom=2)
-        tete.append(Gtk.Label(label="Tableau croisé", xalign=0, hexpand=True, ellipsize=3, css_classes=["heading"]))
-        tete.append(annuler)
-        tete.append(self.bouton)
+        tete = Gtk.Box(spacing=6, margin_start=12, margin_end=6, margin_top=4)
+        tete.append(Gtk.Label(label="Champs du tableau croisé", xalign=0, hexpand=True, ellipsize=3, css_classes=["heading"]))
+        fermer = Gtk.Button(icon_name="window-close-symbolic", css_classes=["flat", "circular"], tooltip_text="Masquer ce menu. Le bouton à côté de « Afficher les étapes » le fait revenir.")
+        fermer.connect("clicked", lambda *_: cacher())
+        tete.append(fermer)
         self.append(tete)
-        # Une petite fenêtre fait défiler le volet, sans jamais cacher ses deux boutons.
-        self.append(Gtk.ScrolledWindow(
-            child=self._panneau(cible or script.nom_libre(f"{table}_croise", prises)), vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False,
-        ))
-        touches = Gtk.EventControllerKey()
-        touches.connect("key-pressed", lambda _c, t, _code, _e: t == Gdk.KEY_Escape and (self.close() or True))
-        self.add_controller(touches)
-        self.total.set_active(bool((params or {}).get("total")))
-        self.changer()
+        self.append(Gtk.ScrolledWindow(child=self._panneau(), vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False))
+        self.note = Gtk.Label(xalign=0, wrap=True, css_classes=["caption", "dim-label"], margin_start=12, margin_end=12)
+        self.append(self.note)
+        self.differer = Gtk.CheckButton(label="Différer", hexpand=True, tooltip_text="Attendre « Actualiser » pour recalculer : utile quand la table est très grosse")
+        self.differer.connect("toggled", lambda c: self.changer() if not c.get_active() else None)
+        self.actualise = Gtk.Button(label="Actualiser", tooltip_text="Reprendre les données de départ, avec leurs nouvelles valeurs et leurs nouvelles étapes")
+        self.actualise.connect("clicked", lambda *_: self.actualiser())
+        bas = Gtk.Box(spacing=6, margin_start=12, margin_end=12, margin_top=4, margin_bottom=8)
+        bas.append(self.differer)
+        bas.append(self.actualise)
+        self.append(bas)
 
-    def ouvrir_sur(self, parente):
-        self.parente = parente
-        parente.verrouiller(self)
-        parente.montrer_volet(self)
-        self.recherche.grab_focus()
+    # -- lien avec le script --
 
-    def close(self):
-        if not self.parente:
+    def charger(self, source, params):
+        """L'étape a été créée, ou changée ailleurs : le menu repart de ce qu'elle dit."""
+        self.annuler()
+        if source != self.source:
+            self.types = {}
+        self.connu, self.source = (source, params), source
+        self.connus, self.titres, self.reprise = None, [], None
+        if "colonne" in params:
+            params = anciens_params(params)
+            self.reprise = [t[0] for t in params["titres"]]
+        self.params = params
+        self._reprendre()
+
+    def _reprendre(self):
+        p = self.params
+        self.zones = Zones(self.types, p)
+        self.set_sensitive(bool(self.types))  # rien à choisir avant de connaître les champs
+        if self.reprise is None:
+            self.connus, self.titres = (list(self.zones.colonnes), self.zones.filtre()), p["titres"]
+        self._muet = True
+        self.total.set_active(bool(p.get("total")))
+        self._muet = False
+        self._remplir_zones()
+        self._dire()
+
+    def definir_champs(self, colonnes, codes):
+        """Colonnes de la table de départ, telles que l'étape les voit."""
+        types = dict(colonnes)
+        self.codes = codes
+        if types == self.types:
             return
-        parente, self.parente = self.parente, None
-        self.tour += 1  # une réponse en retard n'écrit plus rien
+        neuf, self.types = not self.types, types
+        self._remplir_champs()
+        if neuf:
+            self._reprendre()
+        else:
+            self.zones.changer_types(types)
+            self._remplir_zones()
+
+    def annuler(self):
+        """Une réponse en retard n'écrira plus rien."""
+        self.tour += 1
         if self.attente:
             GLib.source_remove(self.attente)
             self.attente = 0
         self._fermer_bulle()
-        parente.cacher_volet(self)
-        parente.deverrouiller(self)
 
-    # -- volet « Champs », à droite comme dans Excel ------------------------------
+    def actualiser(self):
+        self.connus = None
+        if self.sur_actualiser():
+            self.changer(True)
 
-    def _panneau(self, cible):
-        dedans = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=6, margin_bottom=10, margin_start=12, margin_end=12, vexpand=True)
+    # -- volet « Champs », comme dans Excel ------------------------------
+
+    def _panneau(self):
+        dedans = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_top=4, margin_bottom=6, margin_start=12, margin_end=12, vexpand=True)
         self.recherche = Gtk.SearchEntry(placeholder_text="Rechercher un champ")
         self.recherche.connect("search-changed", lambda *_: self.champs.invalidate_filter())
         dedans.append(self.recherche)
         self.champs = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         self.champs.set_filter_func(lambda r: self.recherche.get_text().lower() in r.nom.lower())
+        self.coches = {}
+        self.champs.connect("row-activated", lambda _l, r: self.coches[r.nom].set_active(not self.coches[r.nom].get_active()))
+        dedans.append(Gtk.ScrolledWindow(child=self.champs, vexpand=True, min_content_height=112, hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False))
+        dedans.append(Gtk.Label(label="Faites glisser les champs entre les zones :", xalign=0, css_classes=["caption", "dim-label"]))
+        grille = Gtk.Grid(column_spacing=8, row_spacing=6, column_homogeneous=True)
+        self.boites = {}
+        for n, (zone, titre, icone) in enumerate(ZONES):
+            tete = Gtk.Box(spacing=5)
+            tete.append(Gtk.Image(icon_name=icone))
+            tete.append(Gtk.Label(label=titre, xalign=0, css_classes=["heading"]))
+            liste = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            cadre = Gtk.ScrolledWindow(child=liste, min_content_height=78, hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False, css_classes=["zone-croise"])
+            self._recevoir(cadre, liste, zone)
+            tout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+            tout.append(tete)
+            tout.append(cadre)
+            self.boites[zone] = liste
+            grille.attach(tout, n % 2, n // 2, 1, 1)
+        dedans.append(grille)
+        self.total = Gtk.CheckButton(label="Total général de chaque ligne")
+        self.total.connect("toggled", lambda *_: None if self._muet else self.changer())
+        dedans.append(self.total)
+        return dedans
+
+    def _remplir_champs(self):
+        self.champs.remove_all()
         self.coches = {}
         for c, t in self.types.items():
             boite = Gtk.Box(spacing=6)
@@ -194,34 +250,6 @@ class PanneauCroise(Gtk.Box):
             self._glisser(ligne, lambda c=c: f"\t0\t{c}")
             self.coches[c] = coche
             self.champs.append(ligne)
-        self.champs.connect("row-activated", lambda _l, r: self.coches[r.nom].set_active(not self.coches[r.nom].get_active()))
-        dedans.append(Gtk.ScrolledWindow(child=self.champs, vexpand=True, min_content_height=130, hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False))
-        dedans.append(Gtk.Label(label="Faites glisser les champs entre les zones :", xalign=0, css_classes=["caption", "dim-label"]))
-        grille = Gtk.Grid(column_spacing=8, row_spacing=6, column_homogeneous=True)
-        self.boites = {}
-        for n, (zone, titre, icone) in enumerate(ZONES):
-            tete = Gtk.Box(spacing=5)
-            tete.append(Gtk.Image(icon_name=icone))
-            tete.append(Gtk.Label(label=titre, xalign=0, css_classes=["heading"]))
-            liste = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-            cadre = Gtk.ScrolledWindow(child=liste, min_content_height=104, hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False, css_classes=["zone-croise"])
-            self._recevoir(cadre, liste, zone)
-            tout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
-            tout.append(tete)
-            tout.append(cadre)
-            self.boites[zone] = liste
-            grille.attach(tout, n % 2, n // 2, 1, 1)
-        dedans.append(grille)
-        self.total = Gtk.CheckButton(label="Total général de chaque ligne")
-        self.total.connect("toggled", lambda *_: self.changer())
-        dedans.append(self.total)
-        nom = Gtk.Box(spacing=6)
-        nom.append(Gtk.Label(label="Table", css_classes=["dim-label"]))
-        self.cible = Gtk.Entry(text=cible, hexpand=True, tooltip_text="Nom de la table qui reçoit le résultat")
-        self.cible.connect("changed", lambda *_: self.changer())
-        nom.append(self.cible)
-        dedans.append(nom)
-        return dedans
 
     @staticmethod
     def _glisser(widget, contenu):
@@ -398,89 +426,67 @@ class PanneauCroise(Gtk.Box):
         f()
         self.changer()
 
-    def _dire(self, texte, erreur=False):
+    def _dire(self, texte="", erreur=False):
+        if not texte and self.zones.colonnes and not self.zones.valeurs:
+            texte = "Ajoutez un champ dans Valeurs pour remplir les colonnes"
+        elif not texte and self.perime:
+            texte = f"{self.source} a changé après ce tableau. « Actualiser » reprend ses nouvelles étapes."
+        self.note.set_visible(bool(texte))
         self.note.set_label(texte)
-        (self.note.add_css_class if erreur else self.note.remove_css_class)("error")
-        (self.note.remove_css_class if erreur else self.note.add_css_class)("dim-label")
+        self.note.set_css_classes(["caption", "error" if erreur else "dim-label"])
 
-    def changer(self):
+    def changer(self, maintenant=False):
+        """Un réglage a changé : le tableau suit aussitôt, sauf si l'on préfère attendre."""
         self._remplir_zones()
         self.tour += 1
-        self.bouton.set_sensitive(False)
         if self.attente:
             GLib.source_remove(self.attente)
-        self.attente = GLib.timeout_add(200, self._calculer)
+            self.attente = 0
+        if self.differer.get_active() and not maintenant:
+            self.actualise.add_css_class("suggested-action")
+            self._dire("Changements en attente : « Actualiser » les applique")
+            return
+        self.actualise.remove_css_class("suggested-action")
+        self.attente = GLib.timeout_add(150, self._calculer)
 
     def _calculer(self):
         self.attente = 0
         z, tour = self.zones, self.tour
-        if not z.valeurs:
-            self.pile.set_visible_child_name("vide")
-            self._dire("Mettez au moins un champ dans la zone Valeurs" if z.utilises() else "")
-            return GLib.SOURCE_REMOVE
         voulus = (list(z.colonnes), z.filtre())
-        if z.colonnes and self.connus != voulus:
-            self._dire("Lecture des valeurs à mettre en colonnes…")
-
-            def recu(r):
-                if tour != self.tour:
-                    return
-                if "echec" in r:
-                    self._dire(r["echec"]["message"], True)
-                    return
-                lire = [date.fromisoformat if t == "Date" else datetime.fromisoformat if t.startswith("Datetime") else (lambda v: v) for t in r["types"]]
-                titres = [[f(v) if v is not None else None for f, v in zip(lire, x, strict=True)] for x in r["valeurs"]]
-                self.connus, self.titres = voulus, titres
-                if self.reprise is not None:
-                    c, gardes, self.reprise = z.colonnes[0], self.reprise, None
-                    if any(t[0] not in gardes for t in titres) and c not in z.conditions:
-                        # L'ancien réglage ne gardait que certaines valeurs : c'est maintenant un filtre.
-                        ecrits = [v.isoformat() if isinstance(v, date) else v for v in gardes]
-                        self._modifier(lambda: z.conditions.update({c: formule_choix(c, self.types[c], ecrits, False, None)}))
-                        return
-                self._apercevoir(tour)
-
-            self.combinaisons(list(z.colonnes), z.filtre(), recu)
-        else:
-            self._apercevoir(tour)
-        return GLib.SOURCE_REMOVE
-
-    def code(self):
-        cible = self.cible.get_text().strip()
-        if not cible.isidentifier() or cible in ("pl", "lf", *script.AIDES):
-            raise SaisieErreur("Le nom de table ne doit contenir que des lettres, des chiffres et _")
-        return OP.ecrire(self.table, self.zones.params(self.titres if self.zones.colonnes else [], self.total.get_active()), cible)
-
-    def _apercevoir(self, tour):
-        try:
-            code = self.code()
-        except (FormuleErreur, SaisieErreur) as e:
-            self._dire(str(e), True)
-            return
-        self._dire("Calcul de l'aperçu…")
+        if not (z.colonnes and z.valeurs) or self.connus == voulus:
+            self._ecrire()
+            return GLib.SOURCE_REMOVE
+        self._dire("Lecture des valeurs à mettre en colonnes…")
 
         def recu(r):
             if tour != self.tour:
                 return
-            erreur = r.get("echec") or r.get("erreur")
-            if erreur or not r.get("apercu"):
-                self._dire(erreur["message"] if erreur else "Aucun résultat", True)
-                self.bouton.set_sensitive(bool((erreur or {}).get("annule")))
+            if "echec" in r:
+                self._dire(r["echec"]["message"], True)
                 return
-            a = r["apercu"]
-            self.apercu.montrer(a["colonnes"], a["lignes"], {c: f for c, f in self.codes.items() if c in self.zones.lignes}, figer=self.zones.lignes)
-            self.pile.set_visible_child_name("apercu")
-            self._dire(f"Aperçu de {self.cible.get_text().strip()} : {len(a['colonnes'])} colonnes, calculées sur les {EXTRAIT // 1000} 000 premières lignes au plus ; le tableau portera sur toute la table.")
-            self.bouton.set_sensitive(True)
+            lire = [date.fromisoformat if t == "Date" else datetime.fromisoformat if t.startswith("Datetime") else (lambda v: v) for t in r["types"]]
+            titres = [[f(v) if v is not None else None for f, v in zip(lire, x, strict=True)] for x in r["valeurs"]]
+            self.connus, self.titres = voulus, titres
+            if self.reprise is not None:
+                c, gardes, self.reprise = z.colonnes[0], self.reprise, None
+                if any(t[0] not in gardes for t in titres) and c not in z.conditions:
+                    # L'ancien réglage ne gardait que certaines valeurs : c'est maintenant un filtre.
+                    ecrits = [v.isoformat() if isinstance(v, date) else v for v in gardes]
+                    z.conditions[c] = formule_choix(c, self.types[c], ecrits, False, None)
+                    self.changer(True)
+                    return
+            self._ecrire()
 
-        # Lire seulement le début : l'aperçu reste immédiat, même sur une très grosse table.
-        self.verifier(f"{self.table} = {self.table}.head({EXTRAIT})\n{code}", self.cible.get_text().strip(), 200, recu)
+        self.combinaisons(list(z.colonnes), z.filtre(), recu)
+        return GLib.SOURCE_REMOVE
 
-    def _appliquer(self, *_):
+    def _ecrire(self):
+        z = self.zones
+        croise = z.colonnes and z.valeurs
+        params = z.params(self.titres if croise else [], self.total.get_active())
         try:
-            code = self.code()
+            self.ecrire(params if croise else params | {"colonnes": [], "total": False})
         except (FormuleErreur, SaisieErreur) as e:
             self._dire(str(e), True)
             return
-        self.close()
-        self.valider(code, self.cible.get_text().strip())
+        self._dire()

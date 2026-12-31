@@ -34,15 +34,15 @@ programs.banquise.enable = true;
 - **+**, dans la rangée d'onglets, ouvre une autre table. À l'import, « Tout en texte » laisse choisir les types plus tard.
 - **×**, sur un onglet, ferme la table et retire ses étapes du script. Si une autre table s'en sert, seul l'onglet se ferme, et le bouton « 1 fermée » permet de le rouvrir. Le fichier n'est jamais touché.
 - **Onglets** : glissez un onglet pour le déplacer. Double clic, ou clic droit puis « Renommer », pour changer le nom de la table : le script suit partout. Un nom n'a que des lettres sans accent, des chiffres et `_`.
-- **+**, après la dernière colonne, ouvre la barre « nom = formule » (Ctrl+=). Pendant la saisie, **un clic sur un titre de colonne l'ajoute à la formule** : cliquez sur `ht`, tapez `+`, cliquez sur `tva`, puis Entrée. Échap abandonne.
-- **+ dans une totalisation** propose aussi « Ajouter depuis la source… » : cochez d'autres colonnes de la table de départ, le TTC par exemple, et elles sont totalisées avec les autres.
+- **+**, après la dernière colonne, propose une colonne calculée, ou une valeur ramenée d'une autre table comme avec RECHERCHEV. La première ouvre la barre « nom = formule » (directement : Ctrl+=). Pendant la saisie, **un clic sur un titre de colonne l'ajoute à la formule** : cliquez sur `ht`, tapez `+`, cliquez sur `tva`, puis Entrée. Échap abandonne.
+- **+ dans une totalisation** propose en plus « Ajouter depuis la source… » : cochez d'autres colonnes de la table de départ, le TTC par exemple, et elles sont totalisées avec les autres.
 - **Colonne calculée** (marquée *ƒx*) : cliquez sur son titre pour revoir son calcul et le modifier.
 - **Titres de colonnes** : un clic choisit la colonne. Ctrl+clic, Maj+clic ou glisser en choisissent plusieurs. Un clic droit ouvre les actions : trier, filtrer, totaliser, masquer, figer, renommer, format d'affichage, etc.
 - **Flèche d'un titre** (ou Alt+↓ dans la colonne) : trier, ou filtrer en cochant les valeurs à garder, comme dans Excel. Une recherche suivie de « Appliquer » ne garde que ses résultats. Au-delà de 5 000 valeurs, la liste est partielle, mais la recherche porte sur toute la table.
 - **Changer le type** : choisissez seulement le type voulu, « Date » ou « Décimal » par exemple. Pour une date, le format est deviné et reste libre : `JJ/MM/AAAA`, `AAAAMMJJ`, `AAAA-MM-JJ hh:mm`… Une date redevient un texte dans le format de votre choix.
 - **Filtres actifs** : les colonnes filtrées sont en jaune avec un entonnoir, et chaque filtre est rappelé au-dessus de la table, à modifier ou à retirer.
 - **Figer** : clic droit sur une cellule, un titre ou un numéro de ligne. Les colonnes figées passent à gauche.
-- **Chercher une colonne**, en haut à droite (Ctrl+K) : tapez « Date » et seules `DateCompta`, `DatePiece`, etc. restent à l'écran. Les accents et les majuscules ne comptent pas, plusieurs mots doivent tous être présents, et une virgule sépare plusieurs recherches. Ctrl+A dans la table choisit ensuite toutes les colonnes visibles, pour changer leur type d'un coup. La table et ses calculs ne changent pas, mais « Statistiques » et « Exporter en Excel » suivent ce qui est à l'écran.
+- **Chercher une colonne**, avec la loupe au-dessus des numéros de ligne (Ctrl+K) : tapez « Date » et seules `DateCompta`, `DatePiece`, etc. restent à l'écran. Les accents et les majuscules ne comptent pas, plusieurs mots doivent tous être présents, et une virgule sépare plusieurs recherches. Ctrl+A dans la table choisit ensuite toutes les colonnes visibles, pour changer leur type d'un coup. La loupe reste colorée tant que des colonnes sont écartées. La table et ses calculs ne changent pas, mais « Statistiques » et « Exporter en Excel » suivent ce qui est à l'écran.
 - **Masquer** ne change que la vue : la colonne reste dans la table et dans les calculs. « 2 masquées », sous la table, les fait revenir.
 - **Double clic** sur une cellule : ne garde que les lignes qui ont cette valeur.
 - **Clic droit** sur une cellule : garder ou retirer cette valeur, plus grand, plus petit, même mois ou même année, totaliser d'autres colonnes, remplacer la valeur, et tout ce que propose le titre de la colonne.
@@ -96,13 +96,16 @@ Seule la colonne choisie est ajoutée, et le nombre de lignes ne change pas. La 
 
 ### Tableau croisé
 
-« Restructurer », puis « Tableau croisé », ou clic droit sur plusieurs colonnes choisies, qui vont alors toutes en lignes (les décimaux vont dans les valeurs).
+« Restructurer », puis « Tableau croisé », ouvre aussitôt un nouvel onglet vide, séparé des données de départ. Un clic droit sur plusieurs colonnes choisies fait de même en les plaçant en lignes (les décimaux vont dans les valeurs).
 
-![Champs du tableau croisé, à droite de son aperçu, et étapes](images/croise.png)
+![Un tableau croisé et son menu, sous les étapes](images/croise.png)
 
-Le volet s'ouvre entre la table et les étapes, ou sous les étapes dans une fenêtre étroite, et l'aperçu remplace la table pendant le réglage.
+Le menu des champs reste à droite, sous les étapes, tant que vous êtes dans l'onglet du tableau croisé. Comme dans Excel, cochez les champs ou faites-les glisser entre les zones Filtres, Colonnes, Lignes et Valeurs : le tableau se met à jour à chaque changement, et Ctrl+Z annule. Chaque zone accepte plusieurs champs. Un clic sur un champ placé permet de choisir ses valeurs, son calcul ou son nom.
 
-Comme dans Excel, cochez les champs ou faites-les glisser entre les zones Filtres, Colonnes, Lignes et Valeurs. Chaque zone accepte plusieurs champs. Un clic sur un champ placé permet de choisir ses valeurs, son calcul ou son nom. Un nombre peut aussi aller en colonnes, un taux par exemple, avec 200 valeurs différentes au plus. Les valeurs mises en colonnes sont fixées dans le script : si de nouvelles apparaissent dans les données, rouvrez l'étape et validez-la pour les ajouter.
+- **Actualiser** reprend les données de départ. Les valeurs mises en colonnes sont fixées dans le script : c'est ce bouton qui ajoute les nouvelles. Il fait aussi suivre les étapes ajoutées depuis à la table de départ, une colonne calculée par exemple ; un message le rappelle quand c'est utile.
+- **Différer** attend « Actualiser » pour recalculer, ce qui aide sur une très grosse table.
+- Un nombre peut aussi aller en colonnes, un taux par exemple, avec 200 valeurs différentes au plus.
+- La croix masque le menu, et le bouton en forme de grille, en haut à droite, le fait revenir.
 
 ### Agir sur plusieurs colonnes
 
