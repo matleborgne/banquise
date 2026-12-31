@@ -5,12 +5,12 @@
 
 python3Packages.buildPythonApplication {
   pname = "banquise";
-  version = "0.9.0";
+  version = "1.0.0b2";
   pyproject = true;
 
   src = lib.fileset.toSource {
     root = ../.;
-    fileset = lib.fileset.unions [ ../pyproject.toml ../README.md ../banquise ../data ../tests ];
+    fileset = lib.fileset.unions [ ../pyproject.toml ../README.md ../LICENSE ../banquise ../data ../tests ];
   };
 
   build-system = [ python3Packages.setuptools ];
@@ -40,6 +40,7 @@ python3Packages.buildPythonApplication {
 
   meta = {
     description = "Tables de données massives pour GNOME, avec Polars et sans écrire de code";
+    license = lib.licenses.gpl3Plus;
     mainProgram = "banquise";
     platforms = [ "x86_64-linux" "aarch64-linux" ];
   };

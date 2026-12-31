@@ -68,7 +68,7 @@ def _section(code: str) -> Section:
         raise FormatErreur("Il manque la partie chiffrée, par exemple 0 ou # ##0,00")
     avant, apres = masque[: m.start()], masque[m.end():]
     if re.search(r"[#0]", avant + apres):
-        raise FormatErreur("Écris la partie chiffrée d'un seul bloc, par exemple # ##0,00")
+        raise FormatErreur("Écrivez la partie chiffrée d'un seul bloc, par exemple # ##0,00")
 
     def montrer(s):
         return re.sub(r"[\ue000-\uf8ff]", lambda x: cache[ord(x.group()) - 0xE000], s).replace(" ", "\u00a0")

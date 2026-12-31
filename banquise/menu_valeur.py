@@ -65,7 +65,7 @@ def formule_choix(colonne: str, dtype: str, valeurs: list, exclure: bool, vides:
         f = f"{c} {'<>' if exclure else '='} {textes[0]}"
     elif dtype.startswith("Decimal"):  # Polars ne cherche pas un décimal exact dans une liste
         if len(textes) > 200:
-            raise FormuleErreur("Trop de valeurs pour cette colonne de décimaux exacts : choisis-en 200 au plus")
+            raise FormuleErreur("Trop de valeurs pour cette colonne de décimaux exacts : choisissez-en 200 au plus")
         f = f"{'ET' if exclure else 'OU'}({'; '.join(f'{c} {'<>' if exclure else '='} {t}' for t in textes)})"
     else:
         f = f"DANS({c}; {'; '.join(textes)})"

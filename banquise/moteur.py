@@ -198,9 +198,9 @@ def expliquer(e: BaseException) -> dict:
     elif isinstance(e, FileNotFoundError):
         r["message"] = f"Fichier introuvable : {e.filename or premiere}"
     elif "invalid utf-8" in brut:
-        r |= {"message": "Le fichier n'est pas entièrement en UTF-8. Rouvre-le avec l'encodage Windows (cp1252).", "encodage": True}
+        r |= {"message": "Le fichier n'est pas entièrement en UTF-8. Rouvrez-le avec l'encodage Windows (cp1252).", "encodage": True}
     elif "more fields than defined" in brut:
-        r["message"] = "Une ligne du fichier a plus de colonnes que l'en-tête. Vérifie le séparateur."
+        r["message"] = "Une ligne du fichier a plus de colonnes que l'en-tête. Vérifiez le séparateur."
     elif isinstance(e, pl.exceptions.DuplicateError):
         r["message"] = f"Deux colonnes porteraient le même nom : {premiere}"
     elif m := re.search(r"`(\w+)` operation not supported for dtype `(\w+)`", brut):
@@ -403,7 +403,7 @@ def op_executer(q: dict) -> dict:
 def _table(q):
     r = SESSION.executer(q["code"], q.get("jusqua"))
     if any(not s["pret"] and s["encodage"] != "utf-8" for s in r["sources"]):
-        raise ValueError("Ce fichier est encore en cours de préparation. Réessaie quand la barre de progression a disparu.")
+        raise ValueError("Ce fichier est encore en cours de préparation. Réessayez quand la barre de progression a disparu.")
     if q["table"] not in r["ns"]:
         raise NameError(q["table"], name=q["table"])
     lf = r["ns"][q["table"]].lazy()
@@ -591,7 +591,7 @@ def _verifier_excel(lf, nom=None):
     n = _calculer(lf.select(pl.len())).item()
     if n > LIGNES_MAX_EXCEL:
         sujet = f"La table « {nom} »" if nom else "La table"
-        raise ValueError(f"{sujet} a {n:,} lignes et Excel en accepte {LIGNES_MAX_EXCEL:,}. Exporte en CSV ou en Parquet.".replace(",", " "))
+        raise ValueError(f"{sujet} a {n:,} lignes et Excel en accepte {LIGNES_MAX_EXCEL:,}. Exportez en CSV ou en Parquet.".replace(",", " "))
 
 
 def _feuille(df: pl.DataFrame, classeur, nom: str, formats: dict):
@@ -638,7 +638,7 @@ def _ecrire_contenu(chemin, genre, titres, lignes, francais):
             for ligne in lignes:
                 sortie.writerow([str(v).replace(".", ",") if francais and isinstance(v, float) else v for v in ligne])
     else:
-        raise ValueError("Exporte cette page en Excel ou en CSV")
+        raise ValueError("Exportez cette page en Excel ou en CSV")
 
 
 def op_exporter(q):
@@ -676,7 +676,7 @@ def op_exporter(q):
                 _verifier_excel(lf)
                 _feuille(_calculer(lf), partiel, _noms_feuilles([q["table"]])[q["table"]], formats)
             else:
-                raise ValueError("Choisis un nom qui finit par .csv, .xlsx ou .parquet")
+                raise ValueError("Choisissez un nom qui finit par .csv, .xlsx ou .parquet")
         os.replace(partiel, chemin)
     finally:
         shutil.rmtree(provisoire, ignore_errors=True)
@@ -694,7 +694,7 @@ def op_refactoriser(q):
         return r
     avant, apres = (op_executer({"code": c, "table": table, "limite": q["limite"], "strict": True}) for c in (code, nouveau))
     if avant["erreur"]:
-        raise ValueError("Corrige d'abord l'erreur du script")
+        raise ValueError("Corrigez d'abord l'erreur du script")
 
     def pareil(quoi):
         return json.dumps(avant[quoi], default=str) == json.dumps(apres[quoi], default=str)

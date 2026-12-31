@@ -91,7 +91,7 @@ class PageStatistiques(Gtk.Box):
                 cellule(v, t) if t.startswith("Date") and v is not None else v for v in mesures)])
         # Les textes sont déjà mis en forme ; « Decimal » ne sert ici qu'à les aligner à droite.
         self.tableau.montrer([[c, "String" if i < 2 else "Decimal"] for i, c in enumerate(COLONNES)], self.lignes)
-        self.resume.set_label(f"{self.titre}  ·  {nombre(n)} ligne{'s' if n > 1 else ''}  ·  double-clique sur une ligne pour le détail d'une colonne")
+        self.resume.set_label(f"{self.titre}  ·  {nombre(n)} ligne{'s' if n > 1 else ''}  ·  double-cliquez sur une ligne pour le détail d'une colonne")
 
     def renommer(self, ancien, nouveau):
         self.table = nouveau

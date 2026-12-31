@@ -318,7 +318,7 @@ def _supprespace(a):
 
 # Recherches : majuscules et minuscules sont confondues, sauf si le dernier argument est VRAI.
 RECHERCHES = {"SUBSTITUE": 3, "SUBSTITUTE": 3, "CONTIENT": 2, "COMMENCE.PAR": 2, "FINIT.PAR": 2}
-_CASSE = "Ajoute VRAI à la fin pour distinguer les majuscules"
+_CASSE = "Ajoutez VRAI à la fin pour distinguer les majuscules"
 
 
 def _respecter(a, i: int) -> bool:
@@ -491,10 +491,10 @@ _REFUS = {
     "RECHERCHEV": "RECHERCHEV se fait avec « Joindre », puis « Ramener une valeur »",
     "RECHERCHEX": "RECHERCHEX se fait avec le bouton « Joindre »",
     "VLOOKUP": "VLOOKUP se fait avec le bouton « Joindre »",
-    "SOMME.SI": "Écris SOMME(SI(condition; [a]; 0)) PAR [b]",
-    "NB.SI": "Écris SOMME(SI(condition; 1; 0)) PAR [b]",
-    "AUJOURDHUI": "Écris une date fixe, par exemple DATE(2026; 12; 31), pour que le résultat reste reproductible",
-    "MAINTENANT": "Écris une date fixe avec DATEHEURE, pour que le résultat reste reproductible",
+    "SOMME.SI": "Écrivez SOMME(SI(condition; [a]; 0)) PAR [b]",
+    "NB.SI": "Écrivez SOMME(SI(condition; 1; 0)) PAR [b]",
+    "AUJOURDHUI": "Écrivez une date fixe, par exemple DATE(2026; 12; 31), pour que le résultat reste reproductible",
+    "MAINTENANT": "Écrivez une date fixe avec DATEHEURE, pour que le résultat reste reproductible",
 }
 
 
@@ -552,7 +552,7 @@ class _Analyse:
                 op = "==" if op == "=" else op
                 g = Noeud(f"{g.brut(SOMME)} {op} {d.brut(SOMME)}", COMPARAISON)
             if self.est("=", "<>", "<", ">", "<=", ">="):
-                raise FormuleErreur("Pour combiner des comparaisons, utilise ET(…; …)", self.jeton[2])
+                raise FormuleErreur("Pour combiner des comparaisons, utilisez ET(…; …)", self.jeton[2])
         return g
 
     def concatenation(self) -> Noeud:
@@ -569,7 +569,7 @@ class _Analyse:
             d = suivant()
             for x in (g, d):
                 if x.genre == "texte":
-                    raise FormuleErreur("Un texte ne se calcule pas. Pour coller des textes, utilise &", position)
+                    raise FormuleErreur("Un texte ne se calcule pas. Pour coller des textes, utilisez &", position)
             gauche = g.brut(priorite) if d.genre == "expr" else g.expr(priorite)
             g = Noeud(f"{gauche} {op} {d.brut(priorite + 1)}", priorite)
         return g
@@ -703,7 +703,7 @@ def traduire(source: str) -> str:
 
 def crochets(colonne: str) -> str:
     if "[" in colonne or "]" in colonne:
-        raise FormuleErreur(f"La colonne « {colonne} » contient un crochet : renomme-la d'abord")
+        raise FormuleErreur(f"La colonne « {colonne} » contient un crochet : renommez-la d'abord")
     return f"[{colonne}]"
 
 

@@ -138,4 +138,4 @@ def test_moteur(tmp_path):
     r = moteur.traiter({"op": "refactoriser", "code": code, "table": "t", "limite": 100})
     assert (r["avant"], r["apres"]) == (3, 2)
     faux = moteur.traiter({"op": "refactoriser", "code": code + "t = t.sort('rien')\n", "table": "t", "limite": 100})
-    assert "Corrige" in faux["echec"]["message"]
+    assert "Corrigez" in faux["echec"]["message"]

@@ -126,7 +126,7 @@ class Client:
         if tue and processus.get_term_sig() == 9:
             message = "Le calcul a manqué de mémoire."
             if ".over(" in (demande or {}).get("requete", {}).get("code", ""):
-                message += " Remplace la formule « PAR » par « Regrouper », puis « Joindre » : c'est beaucoup plus léger."
+                message += " Remplacez la formule « PAR » par « Regrouper », puis « Joindre » : c'est beaucoup plus léger."
         self._avancer()
         if demande and demande["rappel"]:
             demande["rappel"]({"echec": {"message": message, "memoire": True}})

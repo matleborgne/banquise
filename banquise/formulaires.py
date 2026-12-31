@@ -44,7 +44,7 @@ def condition(colonne: str, dtype: str, comparateur: str, saisie: str) -> str:
     elif genre in ("date", "date et heure"):
         m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", saisie)
         if not m:
-            raise SaisieErreur("Écris la date sous la forme jj/mm/aaaa")
+            raise SaisieErreur("Écrivez la date sous la forme jj/mm/aaaa")
         v = f"DATE({m[3]}; {int(m[2])}; {int(m[1])})"
     elif genre == "vrai/faux":
         v = "VRAI" if saisie.lower() in ("vrai", "oui", "true", "1") else "FAUX"
@@ -363,7 +363,7 @@ class ValeursDistinctes(Gtk.Box):
             trouves = [(date.fromisoformat(v), n) for v, n in trouves]
         elif genre.startswith(("Datetime", "Float", "Decimal")):
             trouves = []
-            self.message.set_label("Convertis d'abord cette colonne en texte, en entier ou en date.")
+            self.message.set_label("Convertissez d'abord cette colonne en texte, en entier ou en date.")
             self.message.set_visible(True)
         elements = [(v, cellule(str(v), genre) if genre == "Date" else cellule(v, "String"), f"{nombre(n)} lignes") for v, n in trouves]
         choisis = [v for v in self.initial if v in [e[0] for e in elements]] or ([e[0] for e in elements] if len(elements) <= 50 else [])
@@ -636,7 +636,7 @@ class Formulaire(FenetreOutil):
         if trouvees:
             textes.append(f"Résultat : {libelle_type(colonnes[i][1])}   " + "  ·  ".join(trouvees))
         if lignes and not trouvees:
-            textes.append(f"Aucune correspondance dans les {len(lignes)} premières lignes : vérifie les deux références.")
+            textes.append(f"Aucune correspondance dans les {len(lignes)} premières lignes : vérifiez les deux références.")
         elif perdues:
             exemples = list(dict.fromkeys(cellule(x[cle], colonnes[cle][1])[:30] or "(vide)" for x in perdues))[:3]
             s = "s" if len(perdues) > 1 else ""

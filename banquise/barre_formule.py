@@ -11,7 +11,7 @@ from .formulaires import AGREGATS, fiches_fonctions, menu_recherche
 from .formule import FormuleErreur, crochets
 from .operations import OPERATIONS, TYPES, SaisieErreur, libelle_type
 
-INVITE = "Clique sur le titre d'une colonne pour l'ajouter à la formule. Entrée pour valider, Échap pour abandonner."
+INVITE = "Cliquez sur le titre d'une colonne pour l'ajouter à la formule. Entrée pour valider, Échap pour abandonner."
 
 
 class BarreFormule(Gtk.Box):
@@ -142,7 +142,7 @@ class BarreFormule(Gtk.Box):
             self.sur_saisie(self.inserer_colonne if actif else None)
 
     def _dire(self, texte, erreur=False):
-        invite = "Calcul de cette colonne. Clique dedans pour le modifier." if self.edition and not self.actif else INVITE
+        invite = "Calcul de cette colonne. Cliquez dedans pour le modifier." if self.edition and not self.actif else INVITE
         self.message.set_label(texte or invite)
         self.message.set_tooltip_text(texte or None)
         (self.message.add_css_class if erreur else self.message.remove_css_class)("error")
@@ -238,7 +238,7 @@ class BarreFormule(Gtk.Box):
             return
         if not nom:
             self.nom.add_css_class("error")
-            self._dire("Donne un nom à la colonne", True)
+            self._dire("Donnez un nom à la colonne", True)
             self.nom.grab_focus()
             return
         # La formule est essayée avant d'entrer dans le script, sans attendre un long calcul en cours.

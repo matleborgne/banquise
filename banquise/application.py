@@ -93,6 +93,6 @@ class Application(Adw.Application):
 
     def _apropos(self):
         Adw.AboutDialog(
-            application_name="Banquise", application_icon=APP_ID, version=__version__,
+            application_name="Banquise", application_icon=APP_ID, version=__version__, license_type=Gtk.License.GPL_3_0,
             comments="Tables de données massives, avec Polars, sans écrire de code.",
         ).present(self.props.active_window)

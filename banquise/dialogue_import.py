@@ -57,7 +57,7 @@ class DialogueImport(FenetreOutil):
         if feuilles is not None:
             self.feuille = _combo("Feuille", [(f, f) for f in feuilles])
             self.reglages.append(self.feuille)
-            self.tout_texte = Adw.SwitchRow(title="Tout importer en texte", subtitle="Tu choisiras les types ensuite, avec Colonnes puis Convertir")
+            self.tout_texte = Adw.SwitchRow(title="Tout importer en texte", subtitle="Vous choisirez les types ensuite, avec Colonnes puis Convertir")
             self.reglages.append(self.tout_texte)
             self.bouton.set_sensitive(True)
             return
@@ -71,7 +71,7 @@ class DialogueImport(FenetreOutil):
         self.cotes.set_end_child(self.apercu)
         tete = Gtk.Box(spacing=6)
         tete.append(Gtk.Label(label="Type des colonnes", xalign=0, hexpand=True, css_classes=["heading"]))
-        texte = Gtk.Button(label="Tout en texte", tooltip_text="Garder chaque valeur telle qu'elle est écrite. Tu choisiras les types ensuite, avec Colonnes puis Convertir.")
+        texte = Gtk.Button(label="Tout en texte", tooltip_text="Garder chaque valeur telle qu'elle est écrite. Vous choisirez les types ensuite, avec Colonnes puis Convertir.")
         texte.connect("clicked", lambda *_: self._types(lambda _c: "String"))
         proposes = Gtk.Button(label="Types proposés", tooltip_text="Revenir aux types devinés")
         proposes.connect("clicked", lambda *_: self._types(self._cle_type))

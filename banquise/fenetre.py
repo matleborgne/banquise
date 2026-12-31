@@ -259,8 +259,8 @@ class Fenetre(Adw.ApplicationWindow):
         self.voir_etapes.bind_property("active", self.panneau, "visible")
 
         accueil = Adw.StatusPage(
-            icon_name="io.github.banquise.Banquise", title="Ouvre une table de données",
-            description="CSV, Excel ou Parquet, même plus gros que la mémoire.\nTu peux aussi déposer un fichier ici.",
+            icon_name="io.github.banquise.Banquise", title="Ouvrez une table de données",
+            description="CSV, Excel ou Parquet, même plus gros que la mémoire.\nVous pouvez aussi déposer un fichier ici.",
         )
         b = Gtk.Button(label="Ouvrir un fichier", action_name="win.ouvrir", halign=Gtk.Align.CENTER, css_classes=["pill", "suggested-action"])
         ou = Gtk.Button(label="Écrire un script", halign=Gtk.Align.CENTER, css_classes=["pill"])
@@ -372,7 +372,7 @@ class Fenetre(Adw.ApplicationWindow):
         """Rien ne remplace un texte en cours de frappe que Python ne comprend pas encore."""
         if self._reporter():
             return False
-        self.dire("Corrige d'abord l'erreur dans le script, ou annule-la avec Ctrl+Z")
+        self.dire("Corrigez d'abord l'erreur dans le script, ou annulez-la avec Ctrl+Z")
         return True
 
     def _projeter(self):
@@ -468,7 +468,7 @@ class Fenetre(Adw.ApplicationWindow):
             if "echec" in r:
                 self.dire(r["echec"]["message"])
             elif self.code != avant:
-                self.dire("Le script a changé entre-temps, recommence")
+                self.dire("Le script a changé entre-temps, recommencez")
             elif r["code"] == avant:
                 self.dire("Ce script est déjà aussi simple que possible")
             else:
@@ -582,7 +582,7 @@ class Fenetre(Adw.ApplicationWindow):
             self.montree = None
             self._ecrire_pied()
             self.table_montree = None
-            self.pied.set_label("Cette table n'a pas pu être calculée" if self.table else "Ouvre une table avec le « + » en haut")
+            self.pied.set_label("Cette table n'a pas pu être calculée" if self.table else "Ouvrez une table avec le « + » en haut")
         self._convertir(r["sources"])
 
     def _vue_etape(self, r):
@@ -997,7 +997,7 @@ class Fenetre(Adw.ApplicationWindow):
         self._quitter_page()
         op = RACCOURCIS_OPS[ident]
         if ident in ("correspondance", "joindre", "empiler") and len(self.tables) < 2:
-            self.dire("Ouvre d'abord la table de correspondance" if ident == "correspondance" else "Ouvre d'abord une deuxième table")
+            self.dire("Ouvrez d'abord la table de correspondance" if ident == "correspondance" else "Ouvrez d'abord une deuxième table")
             return
         if self.etape_vue is not None:
             self.voir_etape(None)
@@ -1108,7 +1108,7 @@ class Fenetre(Adw.ApplicationWindow):
         if edition:
             e = self._etape_formule(edition)
             if not e:
-                rappel({"erreur": {"message": "Le script a changé entre-temps. Ferme la barre et choisis de nouveau la colonne."}})
+                rappel({"erreur": {"message": "Le script a changé entre-temps. Fermez la barre et choisissez de nouveau la colonne."}})
                 return
             q |= {"code": script.remplacer(self.code, e, code), "jusqua": e.debut + code.count("\n")}
         else:
@@ -1325,7 +1325,7 @@ class Fenetre(Adw.ApplicationWindow):
 
         def appliquer(mode, valeurs, vides):
             if self.code != avant:
-                self.dire("Le script a changé entre-temps, rouvre le filtre")
+                self.dire("Le script a changé entre-temps, rouvrez le filtre")
                 return
             if mode == "tout":
                 if siens:
@@ -1532,9 +1532,9 @@ class Fenetre(Adw.ApplicationWindow):
     def _renommer_table(self, ancien, texte) -> str | None:
         """Rend un message si le nom ne convient pas."""
         if self.outils or self.suspendu or self._en_saisie() or ancien not in self._connues():
-            return "Le script vient de changer, réessaie dans un instant"
+            return "Le script vient de changer, réessayez dans un instant"
         if not texte.strip():
-            return "Écris un nom"
+            return "Écrivez un nom"
         nouveau = identifiant(texte)
         if nouveau == ancien:
             return None
@@ -1564,7 +1564,7 @@ class Fenetre(Adw.ApplicationWindow):
     def _fermer_table(self, table):
         """Retire la table et ses étapes, ou ferme seulement son onglet si d'autres tables s'en servent."""
         if self.outils or self.suspendu or self._en_saisie() or table not in self._connues():
-            self.dire("Le script vient de changer ou contient une erreur, réessaie ensuite" if self._en_saisie() else "Impossible de fermer une table pour le moment")
+            self.dire("Le script vient de changer ou contient une erreur, réessayez ensuite" if self._en_saisie() else "Impossible de fermer une table pour le moment")
             return
         try:
             nouveau, dependants = script.fermer(self.code, table)
@@ -1576,7 +1576,7 @@ class Fenetre(Adw.ApplicationWindow):
         reste = [t for t in visibles if t != table]
         if dependants:
             if not reste:
-                self.dire(f"{table} sert encore à calculer {', '.join(dependants)} : rouvre d'abord un autre onglet")
+                self.dire(f"{table} sert encore à calculer {', '.join(dependants)} : rouvrez d'abord un autre onglet")
                 return
             nouveau = script.changer_vue(self.code, table, ferme=True)
             texte = f"Onglet fermé. {table} reste dans le script, car elle sert à {', '.join(dependants[:3])}"
@@ -1636,7 +1636,7 @@ class Fenetre(Adw.ApplicationWindow):
             return
         genre = os.path.splitext(chemin)[1].lower()
         if self.suspendu and genre != ".py":
-            self.dire("Accepte ou ferme d'abord le script ouvert")
+            self.dire("Acceptez ou fermez d'abord le script ouvert")
             return
         if genre == ".py":
             self._ouvrir_script(chemin)
@@ -1690,7 +1690,7 @@ class Fenetre(Adw.ApplicationWindow):
             self.fichier = chemin
             self.titre.set_subtitle(os.path.basename(chemin))
             self.pile.set_visible_child_name("travail")
-            self._dire_banniere("Un script peut agir sur tous tes fichiers. Lis-le avant de l'exécuter.", "Exécuter", self._accepter)
+            self._dire_banniere("Un script peut agir sur tous vos fichiers. Lisez-le avant de l'exécuter.", "Exécuter", self._accepter)
 
         self._proteger(faire)
 
@@ -1812,7 +1812,7 @@ class Fenetre(Adw.ApplicationWindow):
             if not chemin.lower().endswith(f".{genre}"):
                 chemin += f".{genre}"
                 if os.path.exists(chemin):
-                    self.dire(f"{os.path.basename(chemin)} existe déjà : choisis un autre nom")
+                    self.dire(f"{os.path.basename(chemin)} existe déjà : choisissez un autre nom")
                     return
             self.exporter_vers(chemin, requete)
 
@@ -1860,7 +1860,7 @@ class Fenetre(Adw.ApplicationWindow):
     def exporter_vers(self, chemin, requete):
         lus = [s for s in (script.chemin_source(n) for n in script.analyser_python(self.code).body) if s]
         if any(os.path.exists(s) and os.path.exists(chemin) and os.path.samefile(s, chemin) for s in lus):
-            self.dire("Ce fichier est une source du script : choisis un autre nom")
+            self.dire("Ce fichier est une source du script : choisissez un autre nom")
             return
 
         def fini(r):
@@ -1959,7 +1959,7 @@ class Fenetre(Adw.ApplicationWindow):
 
     def preferences(self):
         page = Adw.PreferencesPage()
-        g = Adw.PreferencesGroup(title="Copies de travail", description="Chaque CSV ou Excel est copié une fois dans un format rapide. Prévois jusqu'à la moitié de la taille du CSV.")
+        g = Adw.PreferencesGroup(title="Copies de travail", description="Chaque CSV ou Excel est copié une fois dans un format rapide. Prévoyez jusqu'à la moitié de la taille du CSV.")
         dossier = Adw.ActionRow(title="Dossier", subtitle=GLib.markup_escape_text(config.lire("cache") or "~/.cache/banquise"))
         changer = Gtk.Button(label="Changer", valign=Gtk.Align.CENTER)
         dossier.add_suffix(changer)

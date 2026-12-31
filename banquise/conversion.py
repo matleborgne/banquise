@@ -53,17 +53,17 @@ def strf(modele: str) -> str:
     """« AAAA-MM-JJ » vers « %Y-%m-%d », en refusant ce qui n'est pas compris."""
     modele = modele.strip()
     if not modele:
-        raise ConversionErreur("Indique le format de la date, par exemple JJ/MM/AAAA ou AAAAMMJJ")
+        raise ConversionErreur("Indiquez le format de la date, par exemple JJ/MM/AAAA ou AAAAMMJJ")
     if "%" in modele:
         code = modele  # écriture de Python, pour ceux qui la connaissent
     else:
         m = re.sub(r"(?i)y", "A", re.sub(r"(?i)d", "J", modele))
         m = re.sub(r"(?i)(?<![a-z])([jmh])(?![a-z])", r"\1\1", m)  # j/m/aaaa
         if re.search(r"(?i)mmm", m):
-            raise ConversionErreur("Les mois écrits en lettres ne sont pas reconnus : utilise MM")
+            raise ConversionErreur("Les mois écrits en lettres ne sont pas reconnus : utilisez MM")
         code = format_date(m)
         if reste := re.sub(r"%.|[TZ]|[^A-Za-z]", "", code):
-            raise ConversionErreur(f"Format non reconnu : « {reste} ». Utilise AAAA, AA, MM, JJ, hh, mm et ss")
+            raise ConversionErreur(f"Format non reconnu : « {reste} ». Utilisez AAAA, AA, MM, JJ, hh, mm et ss")
     if not re.search("%[Yy]", code) or "%m" not in code:
         raise ConversionErreur("Le format doit contenir au moins l'année (AAAA) et le mois (MM)")
     if ("%H" in code) != ("%M" in code):

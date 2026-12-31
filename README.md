@@ -26,31 +26,31 @@ inputs.banquise.nixosModules.default
 programs.banquise.enable = true;
 ```
 
-Évite `inputs.nixpkgs.follows` au premier essai : le `flake.lock` fourni contient les versions testées.
+Évitez `inputs.nixpkgs.follows` au premier essai : le `flake.lock` fourni contient les versions testées.
 
 ## Utiliser
 
 - **Ouvrir** un fichier : l'encodage, le séparateur et les types sont proposés, puis modifiables.
 - **+**, dans la rangée d'onglets, ouvre une autre table. À l'import, « Tout en texte » laisse choisir les types plus tard.
 - **×**, sur un onglet, ferme la table et retire ses étapes du script. Si une autre table s'en sert, seul l'onglet se ferme, et le bouton « 1 fermée » permet de le rouvrir. Le fichier n'est jamais touché.
-- **Onglets** : glisse un onglet pour le déplacer. Double clic, ou clic droit puis « Renommer », pour changer le nom de la table : le script suit partout. Un nom n'a que des lettres sans accent, des chiffres et `_`.
-- **+**, après la dernière colonne, ouvre la barre « nom = formule » (Ctrl+=). Pendant la saisie, **un clic sur un titre de colonne l'ajoute à la formule** : clique sur `ht`, tape `+`, clique sur `tva`, puis Entrée. Échap abandonne.
-- **Colonne calculée** (marquée *ƒx*) : clique sur son titre pour revoir son calcul et le modifier.
+- **Onglets** : glissez un onglet pour le déplacer. Double clic, ou clic droit puis « Renommer », pour changer le nom de la table : le script suit partout. Un nom n'a que des lettres sans accent, des chiffres et `_`.
+- **+**, après la dernière colonne, ouvre la barre « nom = formule » (Ctrl+=). Pendant la saisie, **un clic sur un titre de colonne l'ajoute à la formule** : cliquez sur `ht`, tapez `+`, cliquez sur `tva`, puis Entrée. Échap abandonne.
+- **Colonne calculée** (marquée *ƒx*) : cliquez sur son titre pour revoir son calcul et le modifier.
 - **Titres de colonnes** : un clic choisit la colonne. Ctrl+clic, Maj+clic ou glisser en choisissent plusieurs. Un clic droit ouvre les actions : trier, filtrer, totaliser, masquer, figer, renommer, format d'affichage, etc.
 - **Flèche d'un titre** (ou Alt+↓ dans la colonne) : trier, ou filtrer en cochant les valeurs à garder, comme dans Excel. Une recherche suivie de « Appliquer » ne garde que ses résultats. Au-delà de 5 000 valeurs, la liste est partielle, mais la recherche porte sur toute la table.
-- **Changer le type** : choisis seulement le type voulu, « Date » ou « Décimal » par exemple. Pour une date, le format est deviné et reste libre : `JJ/MM/AAAA`, `AAAAMMJJ`, `AAAA-MM-JJ hh:mm`… Une date redevient un texte dans le format de ton choix.
+- **Changer le type** : choisissez seulement le type voulu, « Date » ou « Décimal » par exemple. Pour une date, le format est deviné et reste libre : `JJ/MM/AAAA`, `AAAAMMJJ`, `AAAA-MM-JJ hh:mm`… Une date redevient un texte dans le format de votre choix.
 - **Filtres actifs** : les colonnes filtrées sont en jaune avec un entonnoir, et chaque filtre est rappelé au-dessus de la table, à modifier ou à retirer.
 - **Figer** : clic droit sur une cellule, un titre ou un numéro de ligne. Les colonnes figées passent à gauche.
 - **Masquer** ne change que la vue : la colonne reste dans la table et dans les calculs. « 2 masquées », sous la table, les fait revenir.
 - **Double clic** sur une cellule : ne garde que les lignes qui ont cette valeur.
 - **Clic droit** sur une cellule : garder ou retirer cette valeur, plus grand, plus petit, même mois ou même année, totaliser d'autres colonnes, remplacer la valeur, et tout ce que propose le titre de la colonne.
 - **Statistiques** et **Exporter en Excel**, sous la table, portent sur toute la vue actuelle, pas seulement sur les lignes affichées, et sans les colonnes masquées. Les statistiques s'ouvrent dans un onglet.
-- **Sous la table** : le nombre total de lignes, ou de lignes filtrées, et de colonnes. Clique sur un titre pour ajouter le nombre de vides de la colonne, avec la somme et la moyenne d'un nombre, ou la première et la dernière date. « Afficher » règle combien de lignes sont montrées (200 au départ).
+- **Sous la table** : le nombre total de lignes, ou de lignes filtrées, et de colonnes. Cliquez sur un titre pour ajouter le nombre de vides de la colonne, avec la somme et la moyenne d'un nombre, ou la première et la dernière date. « Afficher » règle combien de lignes sont montrées (200 au départ).
 - Les fenêtres se déplacent, s'agrandissent et gardent leur taille. Pendant qu'une formule y est écrite, les titres de la table restent cliquables derrière.
 - Au clavier dans la table : flèches, Page, Début, Fin (avec Ctrl pour aller au bout), Ctrl+C pour copier la cellule, touche Menu pour les actions.
 - **Étapes**, à droite : celles de l'onglet affiché. Une jointure se voit dans les deux onglets : en italique dans celui de la table qui sert de référence. Glisser pour changer l'ordre (ou Alt+↑ et Alt+↓), désactiver, modifier, supprimer, ou cliquer pour revoir la table à ce moment-là.
 - **Script**, en bas : celui de l'onglet affiché, où la table s'appelle toujours `lf`. Tout code Python Polars est accepté. Toute table créée y obtient un onglet.
-- **Refaire le même travail sur une autre table** : copie le script d'un onglet (Ctrl+A, Ctrl+C) et colle-le dans un autre. Les étapes, les formats et les colonnes masquées ou figées sont repris, mais chaque table garde son propre fichier.
+- **Refaire le même travail sur une autre table** : copiez le script d'un onglet (Ctrl+A, Ctrl+C) et collez-le dans un autre. Les étapes, les formats et les colonnes masquées ou figées sont repris, mais chaque table garde son propre fichier.
 - **Refactoriser**, au-dessus du script : réunit les étapes répétées (filtres d'une même colonne, tris, renommages, changements de type, suppressions) et retire celles qui ne servent plus. Les colonnes et les premières lignes sont comparées avant et après : si elles diffèrent, rien ne change. Le code écrit à la main n'est pas touché.
 - **Enregistrer le script** (Ctrl+S) écrit le script de toutes les tables, avec leurs vrais noms.
 - **Exporter** (Ctrl+E) : la table affichée en Excel, CSV ou Parquet, seulement les lignes affichées, ou plusieurs tables dans un classeur Excel. « Copier » permet de coller dans un tableur (Ctrl+Maj+C).
@@ -68,9 +68,9 @@ programs.banquise.enable = true;
 
 Exemple : la table `ventes` n'a que le code TVA, et `codes_tva` donne le taux de chaque code.
 
-1. Ouvre les deux tables et va sur `ventes`.
+1. Ouvrez les deux tables et allez sur `ventes`.
 2. « Joindre », puis « Ramener une valeur », ou clic droit sur le titre `code_tva`.
-3. Choisis la référence et la valeur dans la table de correspondance, puis la même référence dans ta table.
+3. Choisissez la référence et la valeur dans la table de correspondance, puis la même référence dans votre table.
 
 ![Ramener le taux de TVA depuis son code](images/correspondance.png)
 
@@ -120,7 +120,7 @@ Ils sont gardés en tête du script, dans des commentaires : `#: ventes[montant]
 
 ## Très gros fichiers
 
-Chaque CSV ou Excel est copié une fois en Parquet dans `~/.cache/banquise` (dossier et taille maximale réglables dans les préférences). Prévois environ la moitié de la taille du CSV, et 1,6 fois sa taille s'il n'est pas en UTF-8, car il faut alors une copie intermédiaire. Les tris trop gros pour la mémoire utilisent aussi ce dossier.
+Chaque CSV ou Excel est copié une fois en Parquet dans `~/.cache/banquise` (dossier et taille maximale réglables dans les préférences). Prévoyez environ la moitié de la taille du CSV, et 1,6 fois sa taille s'il n'est pas en UTF-8, car il faut alors une copie intermédiaire. Les tris trop gros pour la mémoire utilisent aussi ce dossier.
 
 `PAR` sur une très grosse table peut manquer de mémoire. `Regrouper` puis `Joindre` donne le même résultat pour beaucoup moins de mémoire.
 
@@ -141,3 +141,7 @@ Chaque CSV ou Excel est copié une fois en Parquet dans `~/.cache/banquise` (dos
 | `nix/` | paquet, module NixOS, Polars 2 depuis les fichiers officiels de PyPI |
 
 Pour ajouter une opération : une classe dans `operations.py`, une entrée dans `BARRE` de `fenetre.py`, un cas dans `tests/test_script.py`.
+
+## Licence
+
+Banquise est un logiciel libre, distribué sous la licence publique générale GNU, version 3 ou ultérieure (GPL-3.0-or-later). Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer. Une version modifiée que vous distribuez doit rester sous cette licence, avec son code source. Le logiciel est fourni sans aucune garantie. Le texte complet est dans le fichier [LICENSE](LICENSE).

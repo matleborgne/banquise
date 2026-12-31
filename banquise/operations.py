@@ -208,7 +208,7 @@ class Colonne(Operation):
 
     def appel(self, table, p):
         nom = p["nom"].strip()
-        exiger(nom, "Donne un nom à la colonne")
+        exiger(nom, "Donnez un nom à la colonne")
         code = traduire(p["formule"])
         if p.get("type", "auto") != "auto":
             strict = ", strict=False" if p.get("tolerer") else ""
@@ -260,7 +260,7 @@ class Trier(Operation):
     ]
 
     def appel(self, table, p):
-        exiger(p["cles"], "Choisis au moins une colonne")
+        exiger(p["cles"], "Choisissez au moins une colonne")
         noms = liste(c["colonne"] for c in p["cles"])
         sens = [c["sens"] == "desc" for c in p["cles"]]
         return f"{table}.sort({noms}, descending={sens}, nulls_last=True, maintain_order=True)"
@@ -282,7 +282,7 @@ class Garder(Operation):
     champs = [Champ("colonnes", "Colonnes à garder, dans cet ordre", "colonnes", [])]
 
     def appel(self, table, p):
-        exiger(p["colonnes"], "Garde au moins une colonne")
+        exiger(p["colonnes"], "Gardez au moins une colonne")
         return f"{table}.select({liste(p['colonnes'])})"
 
     def lire(self, ins, commentaire):
@@ -298,7 +298,7 @@ class Supprimer(Garder):
     champs = [Champ("colonnes", "Colonnes à supprimer", "colonnes", [])]
 
     def appel(self, table, p):
-        exiger(p["colonnes"], "Choisis au moins une colonne")
+        exiger(p["colonnes"], "Choisissez au moins une colonne")
         return f"{table}.drop({liste(p['colonnes'])})"
 
     def lire(self, ins, commentaire):
@@ -316,8 +316,8 @@ class Renommer(Operation):
     ]
 
     def appel(self, table, p):
-        exiger(p["noms"], "Choisis au moins une colonne")
-        exiger(all(n["nouveau"].strip() for n in p["noms"]), "Donne un nouveau nom à chaque colonne")
+        exiger(p["noms"], "Choisissez au moins une colonne")
+        exiger(all(n["nouveau"].strip() for n in p["noms"]), "Donnez un nouveau nom à chaque colonne")
         paires = ", ".join(f"{chaine(n['colonne'])}: {chaine(n['nouveau'].strip())}" for n in p["noms"])
         return f"{table}.rename({{{paires}}})"
 
@@ -347,7 +347,7 @@ class Convertir(Operation):
         return p | {"types": [t | {"origine": conversion.origine(types.get(t["colonne"], ""))} for t in p["types"]]}
 
     def appel(self, table, p):
-        exiger(p["types"], "Choisis au moins une colonne")
+        exiger(p["types"], "Choisissez au moins une colonne")
         noms = [t["colonne"] for t in p["types"]]
         exiger(len(set(noms)) == len(noms), "La même colonne est choisie deux fois")
         try:
@@ -456,7 +456,7 @@ class Regrouper(Operation):
         return "nb_lignes" if c["fonction"] == "len" else f"{c['colonne']}_{c['fonction']}"
 
     def appel(self, table, p):
-        exiger(p["calculs"], "Ajoute au moins un calcul")
+        exiger(p["calculs"], "Ajoutez au moins un calcul")
         aggs = []
         for c in p["calculs"]:
             base = "pl.len()" if c["fonction"] == "len" else f"pl.col({chaine(c['colonne'])}).{c['fonction']}()"
@@ -515,20 +515,20 @@ class Correspondance(Operation):
     @staticmethod
     def completer(p, gauche, droite):
         """Ajoute ce que les types des deux tables imposent, et refuse ce qui donnerait un résultat faux."""
-        exiger(p["autre"], "Choisis la table de correspondance")
-        exiger(p["cle"] and p["reference"], "Choisis la référence dans les deux tables")
-        exiger(p["nom"].strip() not in dict(gauche), f"Ta table a déjà une colonne « {p['nom'].strip()} » : choisis un autre nom")
+        exiger(p["autre"], "Choisissez la table de correspondance")
+        exiger(p["cle"] and p["reference"], "Choisissez la référence dans les deux tables")
+        exiger(p["nom"].strip() not in dict(gauche), f"Votre table a déjà une colonne « {p['nom'].strip()} » : choisissez un autre nom")
         a, b = dict(gauche)[p["cle"]], dict(droite)[p["reference"]]
         if a == b:
             return p | {"type": ""}
         # Un décimal lu comme un texte ou un entier perdrait ou inventerait des correspondances : 5.0 n'est pas « 5 ».
         possible = a.isalnum() and a not in ("Null", "Categorical") and not (b.startswith(("Float", "Decimal")) and not a.startswith("Float"))
-        exiger(possible, f"Les deux références n'ont pas le même type ({libelle_type(a)} et {libelle_type(b)}) : change d'abord le type de l'une des deux")
+        exiger(possible, f"Les deux références n'ont pas le même type ({libelle_type(a)} et {libelle_type(b)}) : changez d'abord le type de l'une des deux")
         return p | {"type": a}
 
     def appel(self, table, p):
         nom, cle = p["nom"].strip(), p["cle"]
-        exiger(nom, "Donne un nom à la nouvelle colonne")
+        exiger(nom, "Donnez un nom à la nouvelle colonne")
         ref = f"pl.col({chaine(p['reference'])})"
         if p.get("type"):
             ref += f".cast(pl.{p['type']}, strict=False)"
@@ -572,8 +572,8 @@ class Joindre(Operation):
     ]
 
     def appel(self, table, p):
-        exiger(p["autre"], "Choisis la table à joindre")
-        exiger(p["cles"], "Indique les colonnes qui correspondent")
+        exiger(p["autre"], "Choisissez la table à joindre")
+        exiger(p["cles"], "Indiquez les colonnes qui correspondent")
         gauche, droite = (liste(c[k] for c in p["cles"]) for k in ("gauche", "droite"))
         autre, mode = p["autre"], p["mode"]
         if p.get("premiere") and mode in ("left", "inner", "full"):
@@ -610,7 +610,7 @@ class Empiler(Operation):
     champs = [Champ("tables", "Ajouter à la suite les lignes de", "tables", [])]
 
     def appel(self, table, p):
-        exiger(p["tables"], "Choisis au moins une table")
+        exiger(p["tables"], "Choisissez au moins une table")
         return f'pl.concat([{", ".join([table, *p["tables"]])}], how="diagonal_relaxed")'
 
     def lire(self, ins, commentaire):
@@ -636,7 +636,7 @@ class VersLong(Operation):
     ]
 
     def appel(self, table, p):
-        exiger(p["colonnes"], "Choisis les colonnes à transformer")
+        exiger(p["colonnes"], "Choisissez les colonnes à transformer")
         return (
             f"{table}.unpivot(on={liste(p['colonnes'])}, index={liste(p['fixes'])}, "
             f"variable_name={chaine(p['variable'])}, value_name={chaine(p['valeur'])})"
@@ -667,8 +667,8 @@ class VersLarge(Operation):
     ]
 
     def appel(self, table, p):
-        exiger(p["index"], "Choisis au moins une colonne en lignes")
-        exiger(p["titres"], "Choisis les valeurs à mettre en colonnes")
+        exiger(p["index"], "Choisissez au moins une colonne en lignes")
+        exiger(p["titres"], "Choisissez les valeurs à mettre en colonnes")
         dates = isinstance(p["titres"][0], date)
         titres = "[" + ", ".join(chaine(str(t)) if dates or isinstance(t, str) else repr(t) for t in p["titres"]) + "]"
         if dates:
