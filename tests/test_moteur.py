@@ -30,14 +30,14 @@ def convertir(r):
 @pytest.fixture
 def ventes(tmp_path):
     f = tmp_path / "ventes été.csv"
-    f.write_text("cp;montant;date;n;région\n01000;1,5;03/02/2024;1;Ain\n75001;2;13/02/2024;NA;Île\n", encoding="cp1252")
+    f.write_text("cp;montant;date;qte;région\n01000;1,5;03/02/2024;1;Ain\n75001;2;13/02/2024;NA;Île\n", encoding="cp1252")
     return f
 
 
 def test_import_complet(ventes):
     l = importer.analyser(str(ventes))
     assert (l.encodage, l.separateur, l.virgule, l.nuls) == ("cp1252", ";", True, ["NA"])
-    assert [(c.nom, c.type) for c in l.colonnes] == [("cp", "String"), ("montant", "Float64"), ("date", "Date"), ("n", "Int64"), ("région", "String")]
+    assert [(c.nom, c.type) for c in l.colonnes] == [("cp", "String"), ("montant", "Float64"), ("date", "Date"), ("qte", "Int64"), ("région", "String")]
     ligne = importer.ecrire("v", l)
     assert importer.lire(ligne) == ("v", l)
     code = script.ajouter("", ligne)
@@ -72,13 +72,13 @@ def test_cache_perime(tmp_path):
 def test_colonne_a_relire_en_texte(tmp_path):
     """Une valeur imprévue hors des extraits est expliquée, et la colonne peut passer en texte."""
     f = tmp_path / "a.csv"
-    f.write_text("a;d\n1;01/01/2024\n2;01/01/2024\n")
+    f.write_text("qte;d\n1;01/01/2024\n2;01/01/2024\n")
     ligne = importer.ecrire("t", importer.analyser(str(f)))
-    f.write_text("a;d\n1;01/01/2024\nx;99/01/2024\n")
+    f.write_text("qte;d\n1;01/01/2024\nx;99/01/2024\n")
     code = script.ajouter("", ligne)
     e = executer(code)["erreur"]
-    assert e["lecture"] and e["colonne"] == "a"
-    ligne = importer.en_texte(ligne, "a")
+    assert e["lecture"] and e["colonne"] == "qte"
+    ligne = importer.en_texte(ligne, "qte")
     e = executer(script.ajouter("", ligne))["erreur"]
     assert e["colonne"] == "d", e
     ligne = importer.en_texte(ligne, "d")
@@ -96,13 +96,13 @@ def test_types_devines(tmp_path):
     assert types("a,b\n1.5,x\n2,\n") == [("Float64", ""), ("String", "")]
     assert types("a,b\n01/31/2024,2024-01-01 10:00\n02/01/2024,2024-01-01 11:00\n") == [("Date", "%m/%d/%Y"), ("Datetime", "%Y-%m-%d %H:%M")]
     assert types("a;b\n99999999999999999999;31/02/2024\n") == [("String", ""), ("String", "")]
-    assert types('a;b\n"x;\ny";1\n') == [("String", ""), ("Int64", "")]
+    assert types('a;qte\n"x;\ny";1\n') == [("String", ""), ("Int64", "")]
 
 
 def test_gros_fichier_echantillonne(tmp_path):
     f = tmp_path / "gros.csv"
     n = 2_000_000
-    pl.DataFrame({"i": range(n)}).with_columns(x=pl.when(pl.col("i") > n * 0.6).then(pl.lit("abc")).otherwise(pl.lit("1"))).write_csv(f)
+    pl.DataFrame({"qte": range(n)}).with_columns(x=pl.when(pl.col("qte") > n * 0.6).then(pl.lit("abc")).otherwise(pl.lit("1"))).write_csv(f)
     assert f.stat().st_size > importer.EXTRAITS * importer.TAILLE_EXTRAIT
     assert [c.type for c in importer.analyser(str(f)).colonnes] == ["Int64", "String"]
 
@@ -169,7 +169,7 @@ def test_export(tmp_path, genre):
 def test_excel(tmp_path):
     f = tmp_path / "c.xlsx"
     pl.DataFrame({"a": [1, 2]}).write_excel(f, worksheet="Mes données")
-    assert moteur.traiter({"op": "feuilles", "chemin": str(f)})["feuilles"] == ["Mes données"]
+    assert moteur.traiter({"op": "source", "genre": "excel", "chemin": str(f), "options": {}})["choix"] == ["Mes données"]
     code = f'import polars as pl\nt = pl.read_excel("{f}", sheet_name="Mes données").lazy()\n'
     r = executer(code)
     assert r["apercu"]["lignes"] == [[1], [2]]

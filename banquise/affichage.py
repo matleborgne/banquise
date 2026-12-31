@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import unicodedata
 
 
 def cellule(v, dtype: str) -> str:
@@ -60,3 +61,16 @@ def tsv(colonnes: list, lignes: list) -> str:
     sortie = ["\t".join(ecrire(c, "String") for c, _ in colonnes)]
     sortie += ["\t".join(ecrire(v, t) for v, (_, t) in zip(x, colonnes, strict=True)) for x in lignes]
     return "\n".join(sortie) + "\n"
+
+
+def _plat(texte: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", texte.casefold()) if not unicodedata.combining(c))
+
+
+def correspond(nom: str, recherche: str) -> bool:
+    """Un nom de colonne contient-il ce mot, sans tenir compte des accents ni des majuscules ?
+
+    Plusieurs mots doivent tous s'y trouver ; une virgule ou un point-virgule sépare deux recherches.
+    """
+    choix = [x.split() for x in _plat(recherche).replace(";", ",").split(",") if x.strip()]
+    return not choix or any(all(mot in _plat(nom) for mot in mots) for mots in choix)

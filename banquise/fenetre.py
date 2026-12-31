@@ -7,12 +7,12 @@ import shutil
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, GtkSource
 
-from . import config, extraits, formats, importer, menu_valeur, script
-from .affichage import cellule, duree, nombre, taille, tsv
+from . import config, extraits, formats, importer, menu_valeur, script, sources
+from .affichage import cellule, correspond, duree, nombre, taille, tsv
 from .ajout_source import AjoutSource
 from .barre_formule import BarreFormule
 from .client import Client, Tache
-from .croise import FenetreCroise
+from .croise import PanneauCroise
 from .dialogue_format import DialogueFormat
 from .dialogue_import import DialogueImport
 from .filtre_colonne import FiltreColonne
@@ -52,6 +52,7 @@ class Fenetre(Adw.ApplicationWindow):
         self.outils: list[FenetreOutil] = []  # fenêtres secondaires qui mettent les commandes en pause
         self.pages: dict[str, PageStatistiques] = {}  # onglets de statistiques, hors du script
         self.page: str | None = None  # celui que l'on regarde, sinon une table
+        self.recherches: dict[str, str] = {}  # table -> mot cherché dans le nom de ses colonnes ; ce n'est pas une étape
         self.choisies: list[str] = []  # colonnes choisies par leur titre
         self.valeur = ("", "", None)  # colonne, type et valeur du dernier clic droit
         self.table_montree: str | None = None
@@ -109,12 +110,13 @@ class Fenetre(Adw.ApplicationWindow):
         action("onglet", lambda p: self.onglets.agir(*p), "(ss)")
         action("vue", self._action_vue, "(ss)")
         action("nouveau", self.nouveau)
+        action("chercher-colonne", lambda: self.chercher.grab_focus())
 
     def _construire(self):
         entete = Adw.HeaderBar()
         self.titre = Adw.WindowTitle(title="Banquise")
         entete.set_title_widget(self.titre)
-        entete.pack_start(Gtk.Button(label="Ouvrir", action_name="win.ouvrir", tooltip_text="Ouvrir un CSV, un Excel, un Parquet ou un script (Ctrl+O)"))
+        entete.pack_start(Gtk.Button(label="Ouvrir", action_name="win.ouvrir", tooltip_text="Ouvrir un fichier de données ou un script (Ctrl+O)"))
         entete.pack_start(Gtk.Button(icon_name="edit-undo-symbolic", action_name="win.annuler", tooltip_text="Annuler (Ctrl+Z)"))
         entete.pack_start(Gtk.Button(icon_name="edit-redo-symbolic", action_name="win.retablir", tooltip_text="Rétablir (Ctrl+Maj+Z)"))
         menu = Gio.Menu()
@@ -162,6 +164,14 @@ class Fenetre(Adw.ApplicationWindow):
             b.add_css_class("flat")
             self.barre.append(b)
 
+        self.chercher = Gtk.SearchEntry(
+            placeholder_text="Chercher une colonne", hexpand=True, halign=Gtk.Align.END, width_chars=20, search_delay=80,
+            tooltip_text="Ne montrer que les colonnes dont le nom contient ce mot, par exemple « Date » (Ctrl+K). Une virgule sépare plusieurs recherches.",
+        )
+        self.chercher.connect("search-changed", self._chercher_colonnes)
+        self.chercher.connect("stop-search", lambda e: (e.set_text(""), self.tableau.grille.grab_focus()))
+        self.barre.append(self.chercher)
+
         self.banniere = Adw.Banner(use_markup=False)
         self.banniere.connect("button-clicked", lambda *_: self._action_banniere())
         self._action_banniere = lambda: None
@@ -189,7 +199,7 @@ class Fenetre(Adw.ApplicationWindow):
         self.combien.set_width_chars(6)
         self.combien.set_tooltip_text("Nombre de lignes à afficher. Les calculs et les exports portent toujours sur toute la table.")
         self.combien.connect("value-changed", self._changer_limite)
-        bas = Gtk.Box(spacing=6, css_classes=["pied"])
+        bas = self.bas = Gtk.Box(spacing=6, css_classes=["pied"])
         self.masquees = Gtk.MenuButton(css_classes=["flat"], visible=False, tooltip_text="Afficher de nouveau des colonnes")
         self.titre_combien = Gtk.Label(label="Afficher", css_classes=["caption"])
         stats = Gtk.Button(label="Statistiques", action_name="win.statistiques", tooltip_text="Mesures de chaque colonne de la vue actuelle")
@@ -215,7 +225,7 @@ class Fenetre(Adw.ApplicationWindow):
         self.panneau = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, width_request=300, css_classes=["panneau"])
         self.panneau.append(Gtk.Label(label="Étapes", xalign=0, css_classes=["heading"], margin_start=12, margin_top=10, margin_bottom=6))
         self.panneau.append(Gtk.ScrolledWindow(child=self.liste, vexpand=True, overlay_scrolling=False, hscrollbar_policy=Gtk.PolicyType.NEVER))
-        haut = Gtk.Paned(start_child=zone, end_child=self.panneau, resize_end_child=False, shrink_end_child=False, shrink_start_child=False)
+        haut = self.haut = Gtk.Paned(start_child=zone, end_child=self.panneau, resize_end_child=False, shrink_end_child=False, shrink_start_child=False)
 
         # Script
         self.tampon = Gtk.TextBuffer()
@@ -257,12 +267,15 @@ class Fenetre(Adw.ApplicationWindow):
         self.paned = Gtk.Paned(
             orientation=Gtk.Orientation.VERTICAL, start_child=haut, end_child=bloc, position=520, resize_end_child=False, shrink_end_child=False, shrink_start_child=False
         )
+        # Volet du tableau croisé : il prend toute la hauteur, avec les étapes à sa droite, ou au-dessus si la fenêtre est étroite.
+        self.cote = Gtk.Box(visible=False)
+        self.travail = Gtk.Paned(start_child=self.paned, end_child=self.cote, resize_end_child=False, shrink_end_child=False, shrink_start_child=False)
         self.voir_script.bind_property("active", bloc, "visible")
         self.voir_etapes.bind_property("active", self.panneau, "visible")
 
         accueil = Adw.StatusPage(
             icon_name="io.github.banquise.Banquise", title="Ouvrez une table de données",
-            description="CSV, Excel ou Parquet, même plus gros que la mémoire.\nVous pouvez aussi déposer un fichier ici.",
+            description="CSV, Excel, texte à largeur fixe, JSON, XML, Parquet…\nVous pouvez aussi déposer un fichier ici.",
         )
         b = Gtk.Button(label="Ouvrir un fichier", action_name="win.ouvrir", halign=Gtk.Align.CENTER, css_classes=["pill", "suggested-action"])
         ou = Gtk.Button(label="Écrire un script", halign=Gtk.Align.CENTER, css_classes=["pill"])
@@ -273,7 +286,7 @@ class Fenetre(Adw.ApplicationWindow):
         accueil.set_child(boite)
         self.pile = Gtk.Stack()
         self.pile.add_named(accueil, "accueil")
-        self.pile.add_named(self.paned, "travail")
+        self.pile.add_named(self.travail, "travail")
 
         self.avancement = Gtk.ProgressBar(css_classes=["osd"], visible=False)
         self.toasts = Adw.ToastOverlay(child=self.pile)
@@ -283,9 +296,14 @@ class Fenetre(Adw.ApplicationWindow):
         vue.add_top_bar(self.banniere)
         vue.add_top_bar(self.avancement)
         self.set_content(vue)
+        moyen = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 1180px"))
+        moyen.add_setter(self.cote, "orientation", Gtk.Orientation.VERTICAL)
+        self.add_breakpoint(moyen)
         etroit = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 1050px"))
         etroit.add_setter(self.formule.types, "visible", False)
         etroit.add_setter(self.titre_combien, "visible", False)
+        etroit.add_setter(self.chercher, "width-chars", 8)
+        etroit.add_setter(self.cote, "orientation", Gtk.Orientation.VERTICAL)
         self.add_breakpoint(etroit)
         style = Adw.StyleManager.get_default()
         style.connect("notify::dark", self._theme)
@@ -314,6 +332,28 @@ class Fenetre(Adw.ApplicationWindow):
             self.outils.remove(outil)
         self.tableau.capturer(None)
         self._appliquer_verrou()
+
+    def montrer_volet(self, volet):
+        """Le volet va entre la table et les étapes ; son aperçu prend la place de la table."""
+        self.contenus.add_named(volet.resultat, "volet")
+        self.contenus.set_visible_child_name("volet")
+        self.bas.set_visible(False)
+        self.haut.set_end_child(None)
+        self.panneau.set_size_request(230, 150)
+        self.panneau.set_vexpand(False)  # empilés, le volet garde presque toute la hauteur
+        self.cote.append(volet)
+        self.cote.append(self.panneau)
+        self.cote.set_visible(True)
+
+    def cacher_volet(self, volet):
+        self.contenus.set_visible_child_name(self.page or "table")
+        self.contenus.remove(volet.resultat)
+        self.bas.set_visible(True)
+        self.cote.set_visible(False)
+        self.cote.remove(volet)
+        self.cote.remove(self.panneau)
+        self.panneau.set_size_request(300, -1)
+        self.haut.set_end_child(self.panneau)
 
     def _appliquer_verrou(self):
         libre = not self.outils
@@ -643,6 +683,9 @@ class Fenetre(Adw.ApplicationWindow):
         else:
             texte = f"{nombre(m['affichees'])} premières lignes{' filtrées' if filtre else ''}"
         texte += f" · {pluriel(len(m['colonnes']), 'colonne')}"
+        if self.recherches.get(m["table"], "").strip():
+            n = len(self.tableau.affichees)
+            texte += f", {n or 'aucune'} pour « {self.recherches[m['table']].strip()} »"
         if m["jusqua"] is not None and self.etape_vue is not None:
             texte = f"Après l'étape {self._numero(self.etape_vue)} · {texte}"
 
@@ -692,8 +735,12 @@ class Fenetre(Adw.ApplicationWindow):
         for i, citees in filtres.items():
             for c in citees:
                 infos[c] = "\n".join(filter(None, (infos.get(c), f"Filtre : {self._dire_filtre(i)}")))
+        if self.tableau.viser and not correspond(self.tableau.viser, self.recherches.get(table, "")):
+            self.recherches.pop(table)  # une colonne que l'on vient de créer doit se voir
+        self._suivre_recherche(table)
+        horsjeu = [c for c in noms if not correspond(c, self.recherches.get(table, ""))]
         self.tableau.montrer(
-            colonnes, lignes, self._formats(table, colonnes), masquer=vue.get("masquer", ()), figer=vue.get("figer", ()), lignes_figees=vue.get("lignes", 0),
+            colonnes, lignes, self._formats(table, colonnes), masquer=[*vue.get("masquer", ()), *horsjeu], figer=vue.get("figer", ()), lignes_figees=vue.get("lignes", 0),
             filtrees=set().union(*filtres.values()), filtre=bool(filtres), calculees=[c for c in self.calculs if c in noms], infos=infos, neuf=neuf,
         )
         self._montrer_filtres(filtres)
@@ -711,6 +758,32 @@ class Fenetre(Adw.ApplicationWindow):
                 menu.append_section(None, s)
             self.masquees.set_menu_model(menu)
         self._rappeler_calcul()
+
+    # -- recherche de colonnes --
+
+    def _suivre_recherche(self, table):
+        """Chaque onglet garde sa propre recherche."""
+        texte = self.recherches.get(table, "")
+        if self.chercher.get_text() != texte:
+            self.chercher.handler_block_by_func(self._chercher_colonnes)
+            self.chercher.set_text(texte)
+            self.chercher.handler_unblock_by_func(self._chercher_colonnes)
+
+    def _chercher_colonnes(self, champ):
+        t = self.table_montree
+        if not t or self.page or champ.get_text() == self.recherches.get(t, ""):
+            return
+        self.recherches[t] = champ.get_text()
+        self.tableau.get_hadjustment().set_value(0)
+        self._montrer_table(t, self.tableau.colonnes, self.tableau.lignes)
+        self.choisies = [c for c in self.choisies if c in self.tableau.affichees]
+        self._ecrire_pied()
+
+    def _cachees(self) -> list[str]:
+        """Colonnes absentes de l'écran : masquées, ou écartées par la recherche."""
+        cachees = self._reglages()["masquer"]
+        recherche = self.recherches.get(self.table_montree, "")
+        return cachees + [c for c, _ in self.tableau.colonnes if c not in cachees and not correspond(c, recherche)]
 
     def _dire_filtre(self, i) -> str:
         e = self.etapes[i]
@@ -839,7 +912,7 @@ class Fenetre(Adw.ApplicationWindow):
             if detail:
                 textes.append(Gtk.Label(label=detail, xalign=0, ellipsize=3, css_classes=["dim-label", "caption"]))
             boite.append(textes)
-            if e.genre == "operation" or (e.genre == "source" and importer.lire(self._texte_etape(e))):
+            if e.genre == "operation" or (e.genre == "source" and (importer.lire(texte := self._texte_etape(e)) or sources.lire(texte))):
                 modifier = Gtk.Button(icon_name="document-edit-symbolic", css_classes=["flat"], valign=Gtk.Align.CENTER, tooltip_text="Modifier", sensitive=e.active)
                 modifier.connect("clicked", lambda _b, i=i: self.modifier(i))
                 boite.append(modifier)
@@ -972,11 +1045,16 @@ class Fenetre(Adw.ApplicationWindow):
         """Rouvre le formulaire d'une étape, avec les colonnes qui existent avant elle."""
         e = self.etapes[indice]
         if e.genre == "source":
-            nom, lecture = importer.lire(self._texte_etape(e))
+            texte = self._texte_etape(e)
+            nom, lecture = importer.lire(texte) or sources.lire(texte)
             if not os.path.exists(lecture.chemin):
                 self.dire(f"Fichier introuvable : {lecture.chemin}")
                 return
-            DialogueImport(lecture.chemin, [], lambda ligne, _n: self._ecrire_script(script.remplacer(self.code, e, ligne)), lecture, nom).ouvrir_sur(self)
+
+            def changer(ligne, _nom):
+                self._ecrire_script(script.avec_aides(script.remplacer(self.code, e, ligne), ligne))
+
+            DialogueImport(lecture.chemin, [], changer, lecture, nom, demander=self._lire_source).ouvrir_sur(self)
             return
 
         def pret(r):
@@ -1053,7 +1131,7 @@ class Fenetre(Adw.ApplicationWindow):
                 self.client.demander(q, rappel, "choix")
 
             formats_ = self._formats(table, tables[table])
-            FenetreCroise(table, tables[table], params, etape.cible if etape else None, verifier, combinaisons, choix, valider, formats_, list(tables)).ouvrir_sur(self)
+            PanneauCroise(table, tables[table], params, etape.cible if etape else None, verifier, combinaisons, choix, valider, formats_, list(tables)).ouvrir_sur(self)
             return
 
         f = Formulaire(op, table, tables, params, etape.cible if etape else None, verifier, valeurs, valider, repetees, format_date)
@@ -1510,7 +1588,7 @@ class Fenetre(Adw.ApplicationWindow):
         table, etat = self.table, {"table": self.table}
         titre = f"{table} : {formule}" if formule else f"{table} : {', '.join(colonnes)}" if colonnes else table
         cle = next((k for k, p in self.pages.items() if p.titre == titre), None) or f"stats:{max([0, *(int(k[6:]) for k in self.pages)]) + 1}"
-        sauf = self._reglages()["masquer"]
+        sauf = self._cachees()
         jusqua = self.etapes[self.etape_vue].fin if self.etape_vue is not None else None
 
         def requete():
@@ -1700,8 +1778,8 @@ class Fenetre(Adw.ApplicationWindow):
 
     def choisir_fichier(self):
         filtre = Gtk.FileFilter(name="Données et scripts")
-        for s in ("csv", "tsv", "txt", "xlsx", "xls", "xlsb", "ods", "parquet", "py"):
-            filtre.add_suffix(s)
+        for s in (*sources.TEXTES, *sources.GENRES, *sources.DIRECTS, ".py"):
+            filtre.add_suffix(s[1:])
         tout = Gtk.FileFilter(name="Tous les fichiers")
         tout.add_pattern("*")
         filtres = Gio.ListStore(item_type=Gtk.FileFilter)
@@ -1728,20 +1806,16 @@ class Fenetre(Adw.ApplicationWindow):
             return
         if genre == ".py":
             self._ouvrir_script(chemin)
-        elif genre == ".parquet":
-
+            return
+        genre_lu = sources.genre_de(chemin)
+        if genre_lu == "direct":
             nom = script.nom_libre(identifiant(os.path.splitext(os.path.basename(chemin))[0]), self._connues())
-            self._ajouter(f"{nom} = pl.scan_parquet({chaine(chemin)})", nom)
-        elif genre in (".xlsx", ".xls", ".xlsb", ".ods"):
-            def feuilles(r):
-                if "echec" in r:
-                    self.dire(r["echec"]["message"])
-                else:
-                    DialogueImport(chemin, self._connues(), self._ajouter, feuilles=r["feuilles"]).ouvrir_sur(self)
-
-            self.client.demander({"op": "feuilles", "chemin": chemin}, feuilles)
+            self._ajouter(f"{nom} = pl.{sources.DIRECTS.get(genre, 'scan_parquet')}({chaine(chemin)})", nom)
         else:
-            DialogueImport(chemin, self._connues(), self._ajouter).ouvrir_sur(self)
+            DialogueImport(chemin, self._connues(), self._ajouter, genre=genre_lu, demander=self._lire_source).ouvrir_sur(self)
+
+    def _lire_source(self, requete, rappel):
+        self.client.demander(requete, rappel, "source")
 
     def _ouvrir_script(self, chemin):
         try:
@@ -1884,6 +1958,9 @@ class Fenetre(Adw.ApplicationWindow):
             requete["lignes"] = self.limite
         if portee != "table":
             requete["colonnes"] = colonnes or self.tableau.affichees
+            if not requete["colonnes"]:
+                self.dire("Aucune colonne n'est affichée : effacez la recherche de colonnes")
+                return
         self._demander_fichier(f"Exporter {table}", f"{table}{'_extrait' if portee == 'lignes' else ''}", genre, requete)
 
     def _demander_fichier(self, titre, nom, genre, requete):

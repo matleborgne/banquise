@@ -10,7 +10,7 @@ from __future__ import annotations
 import ast
 import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from difflib import SequenceMatcher
 
 from . import conversion
@@ -80,7 +80,7 @@ def identifiant(texte: str) -> str:
     texte = unicodedata.normalize("NFKD", texte)
     texte = "".join(c for c in texte if not unicodedata.combining(c))
     nom = re.sub(r"[^0-9a-zA-Z]+", "_", texte).strip("_").lower() or "table"
-    if nom[0].isdigit() or keyword.iskeyword(nom) or nom in ("pl", "lf", "en_utf8"):
+    if nom[0].isdigit() or keyword.iskeyword(nom) or nom in ("pl", "lf", "en_utf8", "lire_xml", "lire_sqlite", "lire_dbf"):
         nom = "t_" + nom
     return nom
 
@@ -121,6 +121,10 @@ def decomposer(noeud: ast.stmt) -> Instruction | None:
         kwargs = {k.arg: _litteral(k.value) for k in e.keywords}
         appels.append((e.func.attr, [_litteral(a) for a in e.args], kwargs))
         e = e.func.value
+    if isinstance(e, ast.Call) and isinstance(e.func, ast.Name) and e.func.id.startswith("lire_"):
+        # Fonction d'aide qui lit un fichier : elle tient la place de `pl.scan_…`.
+        appels.append(("", [_litteral(a) for a in e.args], {k.arg: _litteral(k.value) for k in e.keywords}))
+        e = e.func
     if not isinstance(e, ast.Name):
         return None
     return Instruction(noeud.targets[0].id, e.id, appels[::-1])
@@ -700,6 +704,10 @@ def titre_colonne(valeurs) -> str:
             return "(vide)"
         if isinstance(v, bool):
             return "VRAI" if v else "FAUX"
+        if isinstance(v, float):
+            return (str(int(v)) if v.is_integer() and abs(v) < 1e15 else repr(v)).replace(".", ",")
+        if isinstance(v, datetime):
+            return v.strftime("%d/%m/%Y %H:%M:%S").removesuffix(":00")
         return v.strftime("%d/%m/%Y") if isinstance(v, date) else str(v) or "(texte vide)"
 
     return " - ".join(map(dire, valeurs))
@@ -750,6 +758,8 @@ class TableauCroise(Operation):
         c = f"pl.col({chaine(colonne)})"
         if v is None:
             return f"{c}.is_null()"
+        if isinstance(v, datetime):
+            return f"{c} == pl.datetime({', '.join(map(str, (v.year, v.month, v.day, v.hour, v.minute, v.second, v.microsecond)))})"
         return f"{c} == {f'pl.date({v.year}, {v.month}, {v.day})' if isinstance(v, date) else chaine(v) if isinstance(v, str) else repr(v)}"
 
     def commentaire(self, p):
@@ -761,7 +771,9 @@ class TableauCroise(Operation):
         if isinstance(n, ast.Call):
             return n.func.value.args[0].value, None
         v = n.comparators[0]
-        return n.left.args[0].value, date(*(a.value for a in v.args)) if isinstance(v, ast.Call) else ast.literal_eval(v)
+        if isinstance(v, ast.Call):
+            return n.left.args[0].value, {"date": date, "datetime": datetime}[v.func.attr](*(a.value for a in v.args))
+        return n.left.args[0].value, ast.literal_eval(v)
 
     def lire(self, ins, commentaire):
         appels = list(ins.appels)

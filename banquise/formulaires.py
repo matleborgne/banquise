@@ -12,6 +12,7 @@ from .affichage import cellule, nombre, numerique
 from .formule import FONCTIONS, FormuleErreur, crochets
 from .operations import OPERATIONS, Champ, Operation, SaisieErreur, libelle_type, paire_probable
 from .outils import FenetreOutil, barre_choix
+from .script import AIDES
 
 COMPARATEURS = [
     ("=", "est égal à"), ("<>", "est différent de"), (">", "est supérieur à"), (">=", "est au moins"),
@@ -681,7 +682,7 @@ class Formulaire(FenetreOutil):
     def code(self):
         p = self._params_complets()
         cible = self.cible.get_text().strip()
-        if not cible.isidentifier() or cible in ("pl", "lf", "en_utf8"):
+        if not cible.isidentifier() or cible in ("pl", "lf", *AIDES):
             raise SaisieErreur("Le nom de table ne doit contenir que des lettres, des chiffres et _")
         return self.op.ecrire(self.table, p, cible)
 

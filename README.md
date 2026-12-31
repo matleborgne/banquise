@@ -1,6 +1,6 @@
 # Banquise
 
-Application GNOME (GTK4, libadwaita) pour traiter de très grosses tables CSV, Excel ou Parquet comme dans un tableur, sans écrire de code. Tout ce qui est fait à la souris s'écrit en Python Polars dans un script visible, modifiable et rejouable sans l'application.
+Application GNOME (GTK4, libadwaita) pour traiter de très grosses tables (CSV, Excel, largeur fixe, JSON, XML, Parquet…) comme dans un tableur, sans écrire de code. Tout ce qui est fait à la souris s'écrit en Python Polars dans un script visible, modifiable et rejouable sans l'application.
 
 ![Une table de ventes filtrée, avec une colonne calculée](images/apercu.png)
 
@@ -30,7 +30,7 @@ programs.banquise.enable = true;
 
 ## Utiliser
 
-- **Ouvrir** un fichier : l'encodage, le séparateur et les types sont proposés, puis modifiables.
+- **Ouvrir** un fichier : le format, l'encodage, les lignes et colonnes à sauter et les types sont proposés, puis modifiables.
 - **+**, dans la rangée d'onglets, ouvre une autre table. À l'import, « Tout en texte » laisse choisir les types plus tard.
 - **×**, sur un onglet, ferme la table et retire ses étapes du script. Si une autre table s'en sert, seul l'onglet se ferme, et le bouton « 1 fermée » permet de le rouvrir. Le fichier n'est jamais touché.
 - **Onglets** : glissez un onglet pour le déplacer. Double clic, ou clic droit puis « Renommer », pour changer le nom de la table : le script suit partout. Un nom n'a que des lettres sans accent, des chiffres et `_`.
@@ -42,6 +42,7 @@ programs.banquise.enable = true;
 - **Changer le type** : choisissez seulement le type voulu, « Date » ou « Décimal » par exemple. Pour une date, le format est deviné et reste libre : `JJ/MM/AAAA`, `AAAAMMJJ`, `AAAA-MM-JJ hh:mm`… Une date redevient un texte dans le format de votre choix.
 - **Filtres actifs** : les colonnes filtrées sont en jaune avec un entonnoir, et chaque filtre est rappelé au-dessus de la table, à modifier ou à retirer.
 - **Figer** : clic droit sur une cellule, un titre ou un numéro de ligne. Les colonnes figées passent à gauche.
+- **Chercher une colonne**, en haut à droite (Ctrl+K) : tapez « Date » et seules `DateCompta`, `DatePiece`, etc. restent à l'écran. Les accents et les majuscules ne comptent pas, plusieurs mots doivent tous être présents, et une virgule sépare plusieurs recherches. Ctrl+A dans la table choisit ensuite toutes les colonnes visibles, pour changer leur type d'un coup. La table et ses calculs ne changent pas, mais « Statistiques » et « Exporter en Excel » suivent ce qui est à l'écran.
 - **Masquer** ne change que la vue : la colonne reste dans la table et dans les calculs. « 2 masquées », sous la table, les fait revenir.
 - **Double clic** sur une cellule : ne garde que les lignes qui ont cette valeur.
 - **Clic droit** sur une cellule : garder ou retirer cette valeur, plus grand, plus petit, même mois ou même année, totaliser d'autres colonnes, remplacer la valeur, et tout ce que propose le titre de la colonne.
@@ -60,6 +61,22 @@ programs.banquise.enable = true;
 ### Ouvrir un fichier
 
 ![Choix de l'encodage et des types, avec un aperçu](images/import.png)
+
+| Format | Extensions | Remarque |
+| --- | --- | --- |
+| Texte délimité | `.csv`, `.tsv`, `.txt` | lu au fil de l'eau, même plus gros que la mémoire |
+| Texte à largeur fixe | `.txt`, `.dat`, `.asc`, `.prn` | lu au fil de l'eau ; colonnes tracées à la souris |
+| Classeur | `.xlsx`, `.xlsm`, `.xls`, `.xlsb`, `.ods` | une feuille à la fois |
+| JSON | `.json`, `.geojson`, `.ndjson`, `.jsonl` | un objet par ligne : au fil de l'eau ; sinon, lu en mémoire |
+| XML | `.xml` | une ligne par élément choisi, lu en mémoire |
+| Base | `.sqlite`, `.sqlite3`, `.db`, `.dbf` | une table à la fois, en lecture seule ; les champs mémo d'un `.dbf` ne sont pas lus |
+| Colonnes typées | `.parquet`, `.arrow`, `.feather`, `.ipc`, `.avro` | |
+
+- **Lignes et colonnes à sauter** : un titre de rapport, des lignes vides ou des colonnes vides sans titre sont repérés, et leur nombre est proposé. Changez-le si la proposition ne convient pas. « Ne pas importer », dans la liste des types, écarte n'importe quelle colonne.
+- **Types proposés** : ils suivent le nom de la colonne autant que son contenu. Un montant, un taux, un prix ou une quantité devient un nombre. Un numéro, un code ou une référence reste en texte, comme toute colonne d'entiers dont le nom ne dit rien.
+- **Largeur fixe** : les colonnes proposées sont tracées sur le début du fichier. Cliquez entre deux caractères pour couper, glissez un trait pour le déplacer, cliquez dessus pour le retirer, puis donnez un nom à chaque colonne.
+
+![Colonnes d'un fichier à largeur fixe, tracées à la souris](images/largeur-fixe.png)
 
 ### Filtrer par valeurs
 
@@ -81,9 +98,11 @@ Seule la colonne choisie est ajoutée, et le nombre de lignes ne change pas. La 
 
 « Restructurer », puis « Tableau croisé », ou clic droit sur plusieurs colonnes choisies, qui vont alors toutes en lignes (les décimaux vont dans les valeurs).
 
-![Champs du tableau croisé, avec leurs quatre zones et l'aperçu](images/croise.png)
+![Champs du tableau croisé, à droite de son aperçu, et étapes](images/croise.png)
 
-Comme dans Excel, cochez les champs ou faites-les glisser entre les zones Filtres, Colonnes, Lignes et Valeurs. Chaque zone accepte plusieurs champs. Un clic sur un champ placé permet de choisir ses valeurs, son calcul ou son nom. Les valeurs mises en colonnes sont fixées dans le script : si de nouvelles apparaissent dans les données, rouvrez l'étape et validez-la pour les ajouter.
+Le volet s'ouvre entre la table et les étapes, ou sous les étapes dans une fenêtre étroite, et l'aperçu remplace la table pendant le réglage.
+
+Comme dans Excel, cochez les champs ou faites-les glisser entre les zones Filtres, Colonnes, Lignes et Valeurs. Chaque zone accepte plusieurs champs. Un clic sur un champ placé permet de choisir ses valeurs, son calcul ou son nom. Un nombre peut aussi aller en colonnes, un taux par exemple, avec 200 valeurs différentes au plus. Les valeurs mises en colonnes sont fixées dans le script : si de nouvelles apparaissent dans les données, rouvrez l'étape et validez-la pour les ajouter.
 
 ### Agir sur plusieurs colonnes
 
@@ -129,7 +148,7 @@ Ils sont gardés en tête du script, dans des commentaires : `#: ventes[montant]
 
 ## Très gros fichiers
 
-Chaque CSV ou Excel est copié une fois en Parquet dans `~/.cache/banquise` (dossier et taille maximale réglables dans les préférences). Prévoyez environ la moitié de la taille du CSV, et 1,6 fois sa taille s'il n'est pas en UTF-8, car il faut alors une copie intermédiaire. Les tris trop gros pour la mémoire utilisent aussi ce dossier.
+Chaque fichier est copié une fois en Parquet dans `~/.cache/banquise` (dossier et taille maximale réglables dans les préférences). Prévoyez environ la moitié de la taille du CSV, et 1,6 fois sa taille s'il n'est pas en UTF-8, car il faut alors une copie intermédiaire. Les tris trop gros pour la mémoire utilisent aussi ce dossier.
 
 `PAR` sur une très grosse table peut manquer de mémoire. `Regrouper` puis `Joindre` donne le même résultat pour beaucoup moins de mémoire.
 
@@ -143,10 +162,11 @@ Chaque CSV ou Excel est copié une fois en Parquet dans `~/.cache/banquise` (dos
 | `extraits.py` | script vu depuis un onglet, sous le nom `lf`, et retour dans le script entier |
 | `refactoriser.py` | règles qui simplifient les étapes sans changer le résultat |
 | `formats.py` | formats d'affichage à la manière d'Excel |
-| `importer.py` | analyse des CSV par extraits |
+| `importer.py` | analyse des CSV par extraits, types d'après les noms |
+| `sources.py` | autres formats : écrire et relire leur lecture, découpe à largeur fixe |
 | `moteur.py` | processus de calcul : exécution, cache Parquet, export |
 | `client.py` | lien entre la fenêtre et ce processus |
-| `fenetre.py`, `outils.py`, `formulaires.py`, `dialogue_import.py`, `dialogue_format.py`, `barre_formule.py`, `menu_valeur.py`, `filtre_colonne.py`, `croise.py`, `ajout_source.py`, `onglets.py`, `statistiques.py`, `tableau.py` | interface |
+| `fenetre.py`, `outils.py`, `formulaires.py`, `dialogue_import.py`, `decoupe.py`, `dialogue_format.py`, `barre_formule.py`, `menu_valeur.py`, `filtre_colonne.py`, `croise.py`, `ajout_source.py`, `onglets.py`, `statistiques.py`, `tableau.py` | interface |
 | `nix/` | paquet, module NixOS, Polars 2 depuis les fichiers officiels de PyPI |
 
 Pour ajouter une opération : une classe dans `operations.py`, une entrée dans `BARRE` de `fenetre.py`, un cas dans `tests/test_script.py`.

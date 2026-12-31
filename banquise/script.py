@@ -14,6 +14,7 @@ import re
 import tokenize
 from dataclasses import dataclass, field
 
+from . import sources
 from .operations import decomposer, reconnaitre
 
 ENTETE = "import polars as pl\n"
@@ -27,6 +28,7 @@ EN_UTF8 = '''def en_utf8(chemin, encodage):
             sortie.write(bloc)
     return copie
 '''
+AIDES = {"en_utf8": EN_UTF8, **sources.AIDES}  # fonctions que l'application écrit dans le script quand il en a besoin
 
 
 @dataclass
@@ -74,7 +76,7 @@ def _etape(noeud: ast.stmt, commentaire: str, texte: str) -> Etape:
     pos = (noeud.lineno, noeud.end_lineno)
     if isinstance(noeud, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and noeud.decorator_list:
         pos = (min(d.lineno for d in noeud.decorator_list), noeud.end_lineno)
-    if isinstance(noeud, (ast.Import, ast.ImportFrom)) or (isinstance(noeud, ast.FunctionDef) and noeud.name == "en_utf8"):
+    if isinstance(noeud, (ast.Import, ast.ImportFrom)) or (isinstance(noeud, ast.FunctionDef) and noeud.name in AIDES):
         return Etape("preparation", "Préparation", "", *pos)
     trouve = reconnaitre(noeud, commentaire)
     if trouve:
@@ -89,14 +91,17 @@ def _etape(noeud: ast.stmt, commentaire: str, texte: str) -> Etape:
 
 
 def chemin_source(noeud: ast.AST) -> str | None:
-    """Chemin du fichier lu par `pl.scan_xxx("…")` ou `pl.read_xxx("…")`."""
+    """Chemin du fichier lu par `pl.scan_xxx("…")`, `pl.read_xxx("…")` ou `lire_xxx("…")`."""
     for n in ast.walk(noeud):
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in sources.AIDES and n.args:
+            if isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str):
+                return n.args[0].value
         if (
             isinstance(n, ast.Call)
             and isinstance(n.func, ast.Attribute)
             and isinstance(n.func.value, ast.Name)
             and n.func.value.id == "pl"
-            and re.match(r"(scan|read)_(csv|excel|parquet)$", n.func.attr)
+            and re.match(r"(scan|read)_(csv|excel|parquet|ipc|lines|json|ndjson|avro)$", n.func.attr)
             and n.args
         ):
             a = n.args[0]
@@ -154,13 +159,21 @@ def ajouter(source: str, code: str, apres: int | None = None) -> str:
         source = ENTETE + ("\n" if source else "") + source
         if apres is not None:
             apres += source.count("\n", 0, len(ENTETE) + 1)
-    if "en_utf8(" in code and "def en_utf8(" not in source:
-        source = source.replace(ENTETE, ENTETE + "\n\n" + EN_UTF8 + "\n\n", 1)
-        apres = None
+    aidee = avec_aides(source, code)
+    if aidee != source:
+        source, apres = aidee, None
     if apres is None:
         return source + _avec_fin(code)
     lignes = source.splitlines(keepends=True)
     return "".join(lignes[:apres]) + _avec_fin(code) + "".join(lignes[apres:])
+
+
+def avec_aides(source: str, code: str) -> str:
+    """Le script, avec les fonctions d'aide dont ce code a besoin."""
+    for nom, texte in AIDES.items():
+        if f"{nom}(" in code and f"def {nom}(" not in source:
+            source = source.replace(ENTETE, ENTETE + "\n\n" + texte + "\n\n", 1)
+    return source
 
 
 def remplacer(source: str, etape: Etape, code: str) -> str:

@@ -6,7 +6,7 @@
   <name>Banquise</name>
   <summary>Tables de données massives, sans écrire de code</summary>
   <description>
-    <p>Banquise ouvre des fichiers CSV et Excel plus gros que la mémoire, permet de les transformer comme dans un tableur, et garde un script Python Polars qui reproduit tout le travail.</p>
+    <p>Banquise ouvre des fichiers CSV, Excel, JSON, XML ou à largeur fixe, même des CSV plus gros que la mémoire, permet de les transformer comme dans un tableur, et garde un script Python Polars qui reproduit tout le travail.</p>
   </description>
   <launchable type="desktop-id">io.github.banquise.Banquise.desktop</launchable>
 </component>

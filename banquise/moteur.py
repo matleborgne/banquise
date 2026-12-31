@@ -24,6 +24,8 @@ import time
 import traceback
 from collections import OrderedDict
 from decimal import Decimal
+from functools import cache
+from urllib.parse import quote
 
 FICHIER = "<script>"
 LIGNES_MAX_EXCEL = 1_048_575
@@ -56,7 +58,9 @@ def _regler_polars():
 _regler_polars()
 import polars as pl  # noqa: E402
 
+from . import importer, sources  # noqa: E402
 from .conversion import deviner  # noqa: E402
+from .script import AIDES  # noqa: E402
 
 # --- Copie Parquet des fichiers sources -------------------------------------
 
@@ -65,13 +69,32 @@ class Marque(str):
     """Chemin d'un fichier à transcoder, au lieu de la copie que ferait en_utf8."""
 
 
-def _prefixe_source(noeud: ast.AST) -> tuple[ast.expr, str, str] | None:
+LECTURES = ("scan_csv", "read_excel", "scan_lines", "scan_ndjson", "read_json", "read_avro")
+# Suites que la fenêtre d'importation écrit après la lecture ; les étapes de l'utilisateur sont des lignes à part.
+SUITES = {
+    "scan_lines": {"slice", "filter", "select"}, "read_json": {"select", "explode", "unnest"}, "scan_ndjson": {"unnest"},
+}
+TYPAGE = {"to_date", "to_datetime", "cast", "replace", "strip_chars", "slice", "alias"}
+
+
+def _prefixe_source(noeud: ast.AST, aides=frozenset(AIDES)) -> tuple[ast.expr, str, str] | None:
     """Partie d'une expression qui ne fait que lire un fichier : (expression, chemin, encodage)."""
-    if not (isinstance(noeud, ast.Call) and isinstance(noeud.func, ast.Attribute)):
+    trouve = _chaine_source(noeud, aides)
+    return trouve and trouve[:3]
+
+
+def _chaine_source(noeud, aides):
+    if not isinstance(noeud, ast.Call):
+        return None
+    if isinstance(noeud.func, ast.Name) and noeud.func.id in sources.AIDES and noeud.func.id in aides:
+        if noeud.args and not noeud.keywords and all(isinstance(a, ast.Constant) and isinstance(a.value, str) for a in noeud.args):
+            return noeud, noeud.args[0].value, "utf-8", noeud.func.id
+        return None
+    if not isinstance(noeud.func, ast.Attribute):
         return None
     methode, dessous = noeud.func.attr, noeud.func.value
     if isinstance(dessous, ast.Name) and dessous.id == "pl":
-        if methode not in ("scan_csv", "read_excel") or not noeud.args:
+        if methode not in LECTURES or not noeud.args:
             return None
         a, encodage = noeud.args[0], "utf-8"
         if isinstance(a, ast.Call) and isinstance(a.func, ast.Name) and a.func.id == "en_utf8" and len(a.args) == 2:
@@ -85,22 +108,33 @@ def _prefixe_source(noeud: ast.AST) -> tuple[ast.expr, str, str] | None:
         for reste in (*noeud.args[1:], *(k.value for k in noeud.keywords)):
             if any(isinstance(n, ast.Name) and n.id != "pl" or isinstance(n, (ast.Call, ast.Lambda)) for n in ast.walk(reste)):
                 return None
-        return noeud, a.value, encodage
-    interieur = _prefixe_source(dessous)
+        return noeud, a.value, encodage, methode
+    interieur = _chaine_source(dessous, aides)
     if interieur is None or interieur[0] is not dessous:
         return interieur
-    if methode == "lazy" and not noeud.args and not noeud.keywords:
-        return noeud, *interieur[1:]
-    if methode == "with_columns" and noeud.args and not noeud.keywords and all(map(_est_date, noeud.args)):
-        return noeud, *interieur[1:]
-    return interieur
-
-
-def _est_date(n: ast.expr) -> bool:
-    texte = ast.unparse(n)
-    return isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ("to_date", "to_datetime") and (
-        texte.startswith("pl.col(") and all(isinstance(a, ast.Constant) for a in n.args) and texte.count("(") == 2
+    valeurs = [*noeud.args, *(k.value for k in noeud.keywords)]
+    simple = (
+        methode == "lazy" and not valeurs
+        or methode == "drop" and all(isinstance(n, (ast.List, ast.Constant, ast.Load)) for v in valeurs for n in ast.walk(v))
+        or methode == "with_columns" and bool(noeud.args) and not noeud.keywords and all(map(_est_typage, noeud.args))
+        or methode in SUITES.get(interieur[3], ()) and all(_est_typage(v) or isinstance(v, (ast.Constant, ast.Compare)) and _fixe(v) for v in valeurs)
     )
+    return (noeud, *interieur[1:]) if simple else interieur
+
+
+def _fixe(n: ast.expr) -> bool:
+    """Ne dépend que du fichier : ni variable, ni fonction inconnue."""
+    for x in ast.walk(n):
+        if isinstance(x, ast.Name) and x.id != "pl" or isinstance(x, (ast.Lambda, ast.Starred)):
+            return False
+        if isinstance(x, ast.Call) and not (isinstance(x.func, ast.Attribute) and x.func.attr in TYPAGE | {"col"}):
+            return False
+    return True
+
+
+def _est_typage(n: ast.expr) -> bool:
+    """`pl.col("a")` suivi seulement d'un changement de type ou d'un découpage."""
+    return isinstance(n, ast.Call) and ast.unparse(n).startswith("pl.col(") and _fixe(n)
 
 
 def cle_cache(expression: str, chemin: str) -> str:
@@ -115,11 +149,11 @@ def fichier_cache(cle: str) -> str:
 class _Remplacer(ast.NodeTransformer):
     """Remplace la lecture d'un fichier par celle de sa copie Parquet."""
 
-    def __init__(self):
-        self.sources = []
+    def __init__(self, aides=frozenset(AIDES)):
+        self.sources, self.aides = [], aides
 
     def visit_Call(self, noeud):
-        trouve = _prefixe_source(noeud)
+        trouve = _prefixe_source(noeud, self.aides)
         if trouve is None or trouve[0] is not noeud:
             return self.generic_visit(noeud)
         _, chemin, encodage = trouve
@@ -139,6 +173,12 @@ class _Remplacer(ast.NodeTransformer):
         return ast.copy_location(_situer(ast.parse(lecture, mode="eval").body, noeud), noeud)
 
 
+@cache
+def _aide(nom: str) -> str:
+    """Texte d'origine d'une fonction d'aide : si l'utilisateur l'a changée, sa version s'exécute sans copie."""
+    return ast.dump(ast.parse(AIDES[nom]).body[0])
+
+
 def _situer(nouveau, modele):
     for n in ast.walk(nouveau):
         ast.copy_location(n, modele)
@@ -146,7 +186,8 @@ def _situer(nouveau, modele):
 
 
 def _est_lazy(noeud) -> bool:
-    return "pl.read_excel" not in ast.unparse(noeud) or noeud.func.attr == "lazy"
+    texte = ast.unparse(noeud)
+    return not re.search(r"\bpl\.read_", texte) or ".lazy()" in texte
 
 
 def nettoyer_cache(garder: set[str], maximum: int | None = None):
@@ -272,10 +313,11 @@ class Session:
         except SyntaxError as e:
             return {"ns": ns, "sources": [], "sortie": "", "cle": "", "erreur": {"message": f"Python ne comprend pas cette ligne : {e.msg}", "ligne": e.lineno}}
         empreinte, plan = hashlib.sha256(), []
+        aides = {n.name for n in arbre.body if isinstance(n, ast.FunctionDef) and n.name in AIDES and ast.dump(n) == _aide(n.name)}
         for noeud in arbre.body:
             if jusqua is not None and noeud.end_lineno > jusqua:
                 break
-            r = _Remplacer()
+            r = _Remplacer(aides)
             nouveau = r.visit(copy.deepcopy(noeud))
             sources += r.sources
             empreinte.update((ast.dump(nouveau) + "\n").encode())
@@ -454,12 +496,16 @@ def op_combinaisons(q):
     lf, noms = _table(q | {"colonnes": None}), q["colonnes"]
     schema = lf.collect_schema()
     for c in noms:
-        if schema[c].is_float() or schema[c].is_decimal() or schema[c].is_nested() or schema[c].is_temporal() and schema[c] != pl.Date:
-            raise ValueError(f"« {c} » ne peut pas aller en colonnes : convertissez-la d'abord en texte, en entier ou en date")
-    df = _calculer(lf.select(noms).unique().head(COLONNES_MAX + 1))
+        if schema[c].is_nested() or schema[c].is_temporal() and schema[c] not in (pl.Date, pl.Datetime) or getattr(schema[c], "time_zone", None):
+            raise ValueError(f"« {c} » ne peut pas aller en colonnes : convertissez-la d'abord en texte")
+    # Les décimaux exacts sont comparés comme des nombres ordinaires dans le script.
+    lf = lf.select(pl.col(c).cast(pl.Float64) if schema[c].is_decimal() else pl.col(c) for c in noms)
+    df = _calculer(lf.unique().head(COLONNES_MAX + 1))
+    if any(df[c].dtype.is_float() and df[c].is_nan().any() for c in noms):
+        raise ValueError("Cette colonne contient des résultats impossibles (NaN) : filtrez-les avant de la mettre en colonnes")
     if df.height > COLONNES_MAX:
         raise ValueError(f"Trop de valeurs différentes à mettre en colonnes : {COLONNES_MAX} au plus. Filtrez-les, ou mettez le champ en lignes")
-    return {"valeurs": [[_valeur(v) for v in x] for x in df.sort(noms, nulls_last=True).rows()], "types": [str(schema[c]) for c in noms]}
+    return {"valeurs": [[_valeur(v) for v in x] for x in df.sort(noms, nulls_last=True).rows()], "types": [str(df.schema[c]) for c in noms]}
 
 
 def op_format_date(q):
@@ -566,10 +612,122 @@ def op_statistiques_vue(q):
     return {"lignes": lignes, "colonnes": sortie}
 
 
-def op_feuilles(q):
-    import fastexcel
+def _espace() -> dict:
+    """De quoi évaluer la lecture d'un fichier hors du script."""
+    ns = {"pl": pl}
+    for texte in sources.AIDES.values():
+        exec(texte, ns)
+    return ns
 
-    return {"feuilles": fastexcel.read_excel(q["chemin"]).sheet_names}
+
+def op_source(q):
+    """Aperçu d'un fichier autre qu'un CSV, avec ses choix possibles et ses types proposés.
+
+    Les options absentes de `options` sont devinées, puis rendues.
+    """
+    genre, chemin, o = q["genre"], q["chemin"], dict(q["options"])
+    choix = []
+    if genre == "excel":
+        import fastexcel
+
+        classeur = fastexcel.read_excel(chemin)
+        choix = classeur.sheet_names
+        o.setdefault("feuille", choix[0])
+        o.setdefault("entete", True)
+        if "sauter" not in o:
+            debut = classeur.load_sheet(o["feuille"], header_row=None, skip_rows=0, n_rows=60, dtypes="string").to_polars().rows()
+            o["sauter"] = importer.deviner_titres(debut)
+    elif genre == "sqlite":
+        import sqlite3
+
+        with contextlib.closing(sqlite3.connect(f"file:{quote(chemin)}?mode=ro", uri=True)) as b:
+            choix = [x[0] for x in b.execute("SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+        if not choix:
+            raise ValueError("Cette base ne contient aucune table")
+        o.setdefault("table", choix[0])
+    elif genre == "xml":
+        choix = _balises_xml(chemin)
+        o.setdefault("balise", choix[0])
+    elif genre == "json":
+        with open(chemin, "rb") as f:
+            debut = f.read(1 << 20).lstrip(b"\xef\xbb\xbf \r\n\t").splitlines()
+        if len(debut) > 1 and debut[0].startswith(b"{") and debut[1].lstrip().startswith(b"{"):
+            genre = "ndjson"  # un objet par ligne
+        else:
+            choix = _listes_json(pl.read_json(chemin, infer_schema_length=None).schema)
+            # Une liste d'objets est déjà un tableau ; un objet en contient sans doute un.
+            choix = [[], *choix] if debut and debut[0].startswith(b"[") else [*choix, []]
+            o.setdefault("chemin", choix[0])
+    s = sources.Source(chemin, genre, o)
+    ns = _espace()
+    if genre == "fixe" and o.get("encodage", "utf-8") != "utf-8":
+        ns["en_utf8"] = _echantillon_utf8
+    if genre in ("json", "ndjson") and "aplatir" not in o:
+        o["aplatir"] = _structures(eval(sources.base(s), ns).collect_schema())
+    df = eval(sources.base(s), ns).head(5000).collect(engine="streaming")
+    if not df.width:
+        raise ValueError("Aucune colonne trouvée dans ce fichier")
+    colonnes, virgule = [], q.get("virgule")
+    textes = {c: {v for v in df[c].cast(pl.String).drop_nulls().to_list()} for c in df.columns if not df[c].dtype.is_nested()}
+    if virgule is None:
+        virgule = any(v and all(re.fullmatch(r"-?\d+(,\d+)?", x) for x in v) and any("," in x for x in v) for c, v in textes.items() if df[c].dtype == pl.String)
+    for c, t in df.schema.items():
+        origine = str(t)
+        valeurs = textes.get(c, set())
+        if t == pl.String:
+            p = importer._type(c, valeurs, virgule)
+            p.note = importer.TYPE_VIDE if not valeurs else p.note
+        elif t.is_integer() and importer.role(c) != "mesure" or t.is_float() and importer.role(c) == "identifiant":
+            p = importer.Colonne(c, "String", note=importer.DOUTE)
+        else:
+            p = importer.Colonne(c, "")
+        if not valeurs and textes.get(c) is not None and importer.sans_nom(c):
+            p = importer.Colonne(c, importer.IGNORER, note="vide et sans titre")
+        colonnes.append({"nom": c, "type": p.type, "format": p.format, "note": p.note, "origine": origine})
+    return {
+        "genre": genre, "options": o, "choix": choix, "virgule": virgule, "colonnes": colonnes, "lignes": [[_valeur(v) for v in x] for x in df.head(200).rows()],
+        "textes": any(t == pl.String for t in df.dtypes),
+    }
+
+
+def _balises_xml(chemin) -> list[str]:
+    """Éléments qui peuvent faire une ligne, le plus probable d'abord : le plus proche de la racine parmi ceux qui se répètent."""
+    import xml.etree.ElementTree as ET
+
+    vus: dict[str, list] = {}  # balise -> [profondeur, combien, a un contenu]
+    profondeur, lus = 0, 0
+    try:
+        for evenement, e in ET.iterparse(chemin, events=("start", "end")):
+            if evenement == "start":
+                profondeur += 1
+                continue
+            profondeur -= 1
+            lus += 1
+            v = vus.setdefault(e.tag.rpartition("}")[2], [profondeur, 0, False])
+            v[0], v[1], v[2] = min(v[0], profondeur), v[1] + 1, v[2] or len(e) > 0 or bool(e.attrib)
+            if profondeur > 1 and lus > 200_000:
+                break  # le début suffit pour choisir
+    except ET.ParseError as e:
+        raise ValueError(f"Ce fichier XML est mal formé : {e}") from None
+    ordre = sorted(vus, key=lambda b: (vus[b][1] < 2, not vus[b][2], vus[b][0], -vus[b][1]))
+    return ordre[:50]
+
+
+def _listes_json(schema, avant=()) -> list[list[str]]:
+    """Clés qui mènent à une liste d'objets, donc à un tableau : les moins profondes d'abord."""
+    ici = [[*avant, k] for k, t in schema.items() if isinstance(t, pl.List) and isinstance(t.inner, pl.Struct)]
+    return ici + [x for k, t in schema.items() if isinstance(t, pl.Struct) for x in _listes_json(dict(t), (*avant, k))]
+
+
+def _structures(schema, limite=20) -> list[str]:
+    """Objets imbriqués à déplier en colonnes, dans l'ordre."""
+    sortie, reste = [], list(schema.items())
+    while reste and len(sortie) < limite:
+        nom, t = reste.pop(0)
+        if isinstance(t, pl.Struct) and t.fields:
+            sortie.append(nom)
+            reste += [(f"{nom}.{f.name}", f.dtype) for f in t.fields]
+    return sortie
 
 
 def op_convertir(q):
@@ -580,7 +738,7 @@ def op_convertir(q):
     partiel = f"{parquet}.{os.getpid()}.partiel"
     temporaire = None
     try:
-        ns = {"pl": pl}
+        ns = _espace()
         if q["encodage"] != "utf-8":
             temporaire = f"{parquet}.{os.getpid()}.utf8.csv"
 
@@ -739,7 +897,7 @@ OPS = {
     "cache": op_cache,
     "executer": op_executer, "compter": op_compter, "total": op_total, "resumer": op_resumer, "valeurs": op_valeurs, "repetees": op_repetees, "choix": op_choix, "combinaisons": op_combinaisons, "format_date": op_format_date, "statistiques": op_statistiques,
     "statistiques_vue": op_statistiques_vue,
-    "feuilles": op_feuilles, "convertir": op_convertir, "exporter": op_exporter, "refactoriser": op_refactoriser,
+    "source": op_source, "convertir": op_convertir, "exporter": op_exporter, "refactoriser": op_refactoriser,
 }
 
 

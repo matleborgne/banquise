@@ -57,7 +57,7 @@ def _proprietaires(liste: list[Bloc], tables) -> list[set[str] | None]:
     tables = set(tables)
     siens = []
     for b in liste:
-        siens.append((b.ecrits & tables or b.lus & tables) if b.etape.genre != "preparation" or b.ecrits == {"en_utf8"} else None)
+        siens.append((b.ecrits & tables or b.lus & tables) if b.etape.genre != "preparation" or b.ecrits <= set(script.AIDES) and b.ecrits else None)
     # Une fonction ou une valeur utile à plusieurs tables se montre avec chacune.
     for _ in liste:
         change = False

@@ -1,8 +1,8 @@
-"""Tableau croisé, présenté comme dans Excel : une liste de champs et quatre zones."""
+"""Tableau croisé, présenté comme dans Excel : une liste de champs et quatre zones, à côté de la table."""
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from gi.repository import Adw, Gdk, GLib, GObject, Gtk
 
@@ -12,7 +12,6 @@ from .filtre_colonne import FiltreColonne
 from .formule import FormuleErreur, traduire
 from .menu_valeur import formule_choix
 from .operations import OPERATIONS, SaisieErreur, libelle_type
-from .outils import FenetreOutil, barre_choix
 from .refactoriser import parties
 from .tableau import Tableau
 
@@ -101,12 +100,16 @@ def anciens_params(p: dict) -> dict:
     return {"index": p["index"], "colonnes": [p["colonne"]], "titres": [[t] for t in p["titres"]], "valeurs": [{"colonne": p["valeur"], "fonction": p["fonction"], "nom": ""}]}
 
 
-class FenetreCroise(FenetreOutil):
-    """`verifier(code, cible, limite, rappel)` calcule l'aperçu, `combinaisons(colonnes, filtre, rappel)` donne les titres
-    des colonnes, `choix(colonne, gardes, recherche, rappel)` les valeurs d'un filtre, `valider(code, cible)` enregistre l'étape."""
+class PanneauCroise(Gtk.Box):
+    """Le volet des champs ; `resultat` est l'aperçu, que la fenêtre montre à la place de la table.
+
+    `verifier(code, cible, limite, rappel)` calcule l'aperçu, `combinaisons(colonnes, filtre, rappel)` donne les titres
+    des colonnes, `choix(colonne, gardes, recherche, rappel)` les valeurs d'un filtre, `valider(code, cible)` enregistre l'étape.
+    """
 
     def __init__(self, table, colonnes, params, cible, verifier, combinaisons, choix, valider, codes=None, prises=()):
-        super().__init__("Tableau croisé", 1120, 720, "croise")
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, css_classes=["panneau-croise"], width_request=330)
+        self.parente = None
         self.table, self.types, self.codes = table, dict(colonnes), codes or {}
         self.verifier, self.combinaisons, self.choix, self.valider = verifier, combinaisons, choix, valider
         self.edition = cible is not None
@@ -129,27 +132,50 @@ class FenetreCroise(FenetreOutil):
         self.pile = Gtk.Stack(vexpand=True)
         self.pile.add_named(self.vide, "vide")
         self.pile.add_named(self.apercu, "apercu")
-        gauche = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        gauche.append(self.pile)
-        gauche.append(Gtk.Separator())
-        gauche.append(self.note)
+        self.resultat = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.resultat.append(self.pile)
+        self.resultat.append(Gtk.Separator())
+        self.resultat.append(self.note)
 
-        cotes = Gtk.Paned(start_child=gauche, end_child=self._panneau(cible or script.nom_libre(f"{table}_croise", prises)), shrink_start_child=False, shrink_end_child=False, resize_end_child=False)
-        vue = Adw.ToolbarView(content=cotes)
-        vue.add_top_bar(barre_choix(self, self.bouton))
-        self.set_content(vue)
+        annuler = Gtk.Button(label="Annuler", tooltip_text="Fermer sans rien changer (Échap)")
+        annuler.connect("clicked", lambda *_: self.close())
+        tete = Gtk.Box(spacing=6, margin_start=12, margin_end=12, margin_top=8, margin_bottom=2)
+        tete.append(Gtk.Label(label="Tableau croisé", xalign=0, hexpand=True, ellipsize=3, css_classes=["heading"]))
+        tete.append(annuler)
+        tete.append(self.bouton)
+        self.append(tete)
+        # Une petite fenêtre fait défiler le volet, sans jamais cacher ses deux boutons.
+        self.append(Gtk.ScrolledWindow(
+            child=self._panneau(cible or script.nom_libre(f"{table}_croise", prises)), vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False,
+        ))
+        touches = Gtk.EventControllerKey()
+        touches.connect("key-pressed", lambda _c, t, _code, _e: t == Gdk.KEY_Escape and (self.close() or True))
+        self.add_controller(touches)
         self.total.set_active(bool((params or {}).get("total")))
         self.changer()
+
+    def ouvrir_sur(self, parente):
+        self.parente = parente
+        parente.verrouiller(self)
+        parente.montrer_volet(self)
+        self.recherche.grab_focus()
+
+    def close(self):
+        if not self.parente:
+            return
+        parente, self.parente = self.parente, None
+        self.tour += 1  # une réponse en retard n'écrit plus rien
+        if self.attente:
+            GLib.source_remove(self.attente)
+            self.attente = 0
+        self._fermer_bulle()
+        parente.cacher_volet(self)
+        parente.deverrouiller(self)
 
     # -- volet « Champs », à droite comme dans Excel ------------------------------
 
     def _panneau(self, cible):
-        p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, css_classes=["panneau-croise"], width_request=400)
-        for cote in ("top", "bottom", "start", "end"):
-            getattr(p, f"set_margin_{cote}")(0)
-        dedans = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=10, margin_bottom=10, margin_start=12, margin_end=12, vexpand=True)
-        p.append(dedans)
-        dedans.append(Gtk.Label(label="Champs du tableau croisé", xalign=0, css_classes=["heading"]))
+        dedans = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=6, margin_bottom=10, margin_start=12, margin_end=12, vexpand=True)
         self.recherche = Gtk.SearchEntry(placeholder_text="Rechercher un champ")
         self.recherche.connect("search-changed", lambda *_: self.champs.invalidate_filter())
         dedans.append(self.recherche)
@@ -195,7 +221,7 @@ class FenetreCroise(FenetreOutil):
         self.cible.connect("changed", lambda *_: self.changer())
         nom.append(self.cible)
         dedans.append(nom)
-        return p
+        return dedans
 
     @staticmethod
     def _glisser(widget, contenu):
@@ -402,7 +428,7 @@ class FenetreCroise(FenetreOutil):
                 if "echec" in r:
                     self._dire(r["echec"]["message"], True)
                     return
-                lire = [date.fromisoformat if t == "Date" else (lambda v: v) for t in r["types"]]
+                lire = [date.fromisoformat if t == "Date" else datetime.fromisoformat if t.startswith("Datetime") else (lambda v: v) for t in r["types"]]
                 titres = [[f(v) if v is not None else None for f, v in zip(lire, x, strict=True)] for x in r["valeurs"]]
                 self.connus, self.titres = voulus, titres
                 if self.reprise is not None:
@@ -421,7 +447,7 @@ class FenetreCroise(FenetreOutil):
 
     def code(self):
         cible = self.cible.get_text().strip()
-        if not cible.isidentifier() or cible in ("pl", "en_utf8", "lf"):
+        if not cible.isidentifier() or cible in ("pl", "lf", *script.AIDES):
             raise SaisieErreur("Le nom de table ne doit contenir que des lettres, des chiffres et _")
         return OP.ecrire(self.table, self.zones.params(self.titres if self.zones.colonnes else [], self.total.get_active()), cible)
 
@@ -444,7 +470,7 @@ class FenetreCroise(FenetreOutil):
             a = r["apercu"]
             self.apercu.montrer(a["colonnes"], a["lignes"], {c: f for c, f in self.codes.items() if c in self.zones.lignes}, figer=self.zones.lignes)
             self.pile.set_visible_child_name("apercu")
-            self._dire(f"{len(a['colonnes'])} colonnes. Aperçu calculé sur les {EXTRAIT // 1000} 000 premières lignes au plus ; le tableau portera sur toute la table.")
+            self._dire(f"Aperçu de {self.cible.get_text().strip()} : {len(a['colonnes'])} colonnes, calculées sur les {EXTRAIT // 1000} 000 premières lignes au plus ; le tableau portera sur toute la table.")
             self.bouton.set_sensitive(True)
 
         # Lire seulement le début : l'aperçu reste immédiat, même sur une très grosse table.
@@ -456,5 +482,5 @@ class FenetreCroise(FenetreOutil):
         except (FormuleErreur, SaisieErreur) as e:
             self._dire(str(e), True)
             return
-        self.valider(code, self.cible.get_text().strip())
         self.close()
+        self.valider(code, self.cible.get_text().strip())

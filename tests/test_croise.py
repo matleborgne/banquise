@@ -42,6 +42,7 @@ def test_deux_lignes_deux_colonnes_deux_valeurs():
     p(["client"], ["region"], [["N"], ["S"]]),
     p(["client", "an"], ["region", "an"], [["N", 2025], ["S", 2026], [None, 2025]], [HT, TTC], True),
     p(["client"], ["jour"], [[date(2025, 1, 2)], [None]], total=True),
+    p(["client"], ["ht"], [[5.5], [20.0], [-1.0], [None]], total=True),
     p([], ["actif"], [[True], [False], [None]], [HT, HT | {"fonction": "mean", "nom": "Moyenne"}]),
     p(["client"], filtre='[region] = "N"'),
     p(["client", "region"], valeurs=[HT, {"colonne": "client", "fonction": "count", "nom": "Nombre de client"}], filtre="ET([ht] > 1; [an] = 2025)"),
@@ -76,7 +77,8 @@ def test_combinaisons(tmp_path):
     q = {"op": "combinaisons", "code": f'import polars as pl\nt = pl.scan_parquet("{tmp_path}/t.parquet")\n', "table": "t"}
     r = moteur.traiter(q | {"colonnes": ["jour", "region"]})
     assert r["valeurs"] == [["2025-01-02", "N"], ["2026-03-04", "N"], ["2026-03-04", "S"], [None, None]] and r["types"] == ["Date", "String"]
-    assert "convertissez" in moteur.traiter(q | {"colonnes": ["ht"]})["echec"]["message"]
+    r = moteur.traiter(q | {"colonnes": ["ht"]})  # un nombre décimal, comme un taux, va aussi en colonnes
+    assert r["types"] == ["Float64"] and len(r["valeurs"]) > 1
 
 
 def test_zones():

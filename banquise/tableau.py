@@ -661,6 +661,9 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
             return True
         n, i = self.case or (0, 0)
         ctrl = etat & Gdk.ModifierType.CONTROL_MASK
+        if ctrl and touche in (Gdk.KEY_a, Gdk.KEY_A) and self.tableau.menu:
+            self._choisir_titres([x[0] for x in self.specs])  # toutes celles que l'on voit
+            return True
         page = max(int((self.get_height() - self.entete) // self.hauteur) - 1, 1)
         k = Gdk
         deplacements = {

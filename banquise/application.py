@@ -64,7 +64,7 @@ RACCOURCIS = {
     "win.ouvrir": ["<Control>o"], "win.enregistrer": ["<Control>s"], "win.exporter": ["<Control>e"],
     "win.annuler": ["<Control>z"], "win.retablir": ["<Control><Shift>z"], "win.executer": ["F5"],
     "win.operation::filtrer": ["<Control>f"], "win.formule": ["<Control>plus", "<Control>equal"],
-    "win.copier": ["<Control><Shift>c"], "win.nouveau": ["<Control>n"], "app.quitter": ["<Control>q"],
+    "win.copier": ["<Control><Shift>c"], "win.nouveau": ["<Control>n"], "win.chercher-colonne": ["<Control>k"], "app.quitter": ["<Control>q"],
 }
 
 
