@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from gi.repository import Gdk, GLib, GObject, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
-from . import formats, script
+from . import formats, glisser, script
 from .affichage import cellule, numerique
 from .filtre_colonne import FiltreColonne
 from .formule import FormuleErreur, traduire
@@ -247,20 +247,11 @@ class VoletCroise(Gtk.Box):
             boite.append(Gtk.Label(label=libelle_type(t), css_classes=["dim-label", "caption"]))
             ligne = Gtk.ListBoxRow(child=boite, tooltip_text="Cocher, ou faire glisser dans une zone")
             ligne.nom = c
-            self._glisser(ligne, lambda c=c: f"\t0\t{c}")
+            glisser.source(ligne, lambda c=c: f"\t0\t{c}")
             self.coches[c] = coche
             self.champs.append(ligne)
 
-    @staticmethod
-    def _glisser(widget, contenu):
-        source = Gtk.DragSource(actions=Gdk.DragAction.MOVE)
-        source.connect("prepare", lambda *_: Gdk.ContentProvider.new_for_value(contenu()))
-        source.connect("drag-begin", lambda d, _x: d.set_icon(Gtk.WidgetPaintable(widget=widget), 0, 0))
-        widget.add_controller(source)
-
     def _recevoir(self, cadre, liste, zone):
-        depot = Gtk.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.MOVE)
-
         def rang(y) -> int:
             """Place parmi les champs de la zone, d'après la hauteur du pointeur."""
             for n, w in enumerate(liste):
@@ -275,11 +266,7 @@ class VoletCroise(Gtk.Box):
             for k, w in enumerate(liste):
                 (w.add_css_class if k == n else w.remove_css_class)("depot-avant")
 
-        def bouger(_d, _x, y):
-            marquer(y)
-            return Gdk.DragAction.MOVE
-
-        def deposer(_d, texte, _x, y):
+        def deposer(texte, _x, y):
             marquer()
             depuis, i, colonne = texte.split("\t", 2)
             if colonne not in self.types or depuis and (depuis not in TITRES or colonne != dict(enumerate(self.zones.noms(depuis))).get(int(i))):
@@ -289,10 +276,7 @@ class VoletCroise(Gtk.Box):
             GLib.idle_add(lambda: self._modifier(lambda: self.zones.placer(colonne, zone, n, (depuis, int(i)) if depuis else None)) and False)
             return True
 
-        depot.connect("motion", bouger)
-        depot.connect("leave", lambda _d: marquer())
-        depot.connect("drop", deposer)
-        cadre.add_controller(depot)
+        glisser.depot(cadre, str, lambda _x, y: marquer(y), marquer, deposer)
 
     def _remplir_zones(self):
         self._fermer_bulle()
@@ -318,7 +302,7 @@ class VoletCroise(Gtk.Box):
             boite.append(Gtk.Label(label="(tous)", css_classes=["dim-label", "caption"]))
         boite.append(Gtk.Image(icon_name="pan-down-symbolic"))
         boite.update_property([Gtk.AccessibleProperty.LABEL], [f"{texte}, dans {TITRES[zone]}"])
-        self._glisser(boite, lambda: f"{zone}\t{i}\t{c}")
+        glisser.source(boite, lambda: f"{zone}\t{i}\t{c}")
         clic = Gtk.GestureClick()
         clic.connect("released", lambda *_: self._regler(boite, zone, i, c))
         boite.add_controller(clic)

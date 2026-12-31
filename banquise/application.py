@@ -4,6 +4,7 @@ from gi.repository import Adw, Gdk, Gio, Gtk
 
 from . import APP_ID, __version__
 from .fenetre import Fenetre
+from .plateforme import WINDOWS
 
 CSS = """
 /* Des gris distincts séparent les zones ; seules les données restent sur fond blanc. */
@@ -69,9 +70,13 @@ RACCOURCIS = {
 }
 
 
+# Sans D-Bus, Windows ne peut pas confier un fichier à une fenêtre déjà ouverte.
+FLAGS = Gio.ApplicationFlags.HANDLES_OPEN | (Gio.ApplicationFlags.NON_UNIQUE if WINDOWS else Gio.ApplicationFlags.DEFAULT_FLAGS)
+
+
 class Application(Adw.Application):
     def __init__(self):
-        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_OPEN)
+        super().__init__(application_id=APP_ID, flags=FLAGS)
         for nom, f in (("apropos", self._apropos), ("quitter", self._quitter)):
             a = Gio.SimpleAction.new(nom, None)
             a.connect("activate", lambda _a, _p, f=f: f())
@@ -81,6 +86,8 @@ class Application(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
+        if WINDOWS:
+            Gtk.Settings.get_default().props.gtk_font_name = "Adwaita Sans 11"
         style = Gtk.CssProvider()
         style.load_from_string(CSS)
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)

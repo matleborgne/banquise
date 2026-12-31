@@ -170,7 +170,7 @@ def test_excel(tmp_path):
     f = tmp_path / "c.xlsx"
     pl.DataFrame({"a": [1, 2]}).write_excel(f, worksheet="Mes données")
     assert moteur.traiter({"op": "source", "genre": "excel", "chemin": str(f), "options": {}})["choix"] == ["Mes données"]
-    code = f'import polars as pl\nt = pl.read_excel("{f}", sheet_name="Mes données").lazy()\n'
+    code = f'import polars as pl\nt = pl.read_excel("{f.as_posix()}", sheet_name="Mes données").lazy()\n'
     r = executer(code)
     assert r["apercu"]["lignes"] == [[1], [2]]
     convertir(r)
@@ -259,7 +259,7 @@ def test_export_de_la_vue_et_des_statistiques(tmp_path):
 def test_excel_en_texte(tmp_path):
     f = tmp_path / "c.xlsx"
     pl.DataFrame({"a": [1, 2], "d": [1.5, None]}).write_excel(f, worksheet="F")
-    code = f'import polars as pl\nt = pl.read_excel("{f}", sheet_name="F", infer_schema_length=0).lazy()\n'
+    code = f'import polars as pl\nt = pl.read_excel("{f.as_posix()}", sheet_name="F", infer_schema_length=0).lazy()\n'
     r = executer(code)
     assert r["apercu"]["colonnes"] == [["a", "String"], ["d", "String"]] and r["apercu"]["lignes"] == [["1", "1.5"], ["2", None]]
     convertir(r)

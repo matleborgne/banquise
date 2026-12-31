@@ -76,7 +76,7 @@ def test_refus():
 
 def test_combinaisons(tmp_path):
     T.collect().write_parquet(tmp_path / "t.parquet")
-    q = {"op": "combinaisons", "code": f'import polars as pl\nt = pl.scan_parquet("{tmp_path}/t.parquet")\n', "table": "t"}
+    q = {"op": "combinaisons", "code": f'import polars as pl\nt = pl.scan_parquet("{tmp_path.as_posix()}/t.parquet")\n', "table": "t"}
     r = moteur.traiter(q | {"colonnes": ["jour", "region"]})
     assert r["valeurs"] == [["2025-01-02", "N"], ["2026-03-04", "N"], ["2026-03-04", "S"], [None, None]] and r["types"] == ["Date", "String"]
     r = moteur.traiter(q | {"colonnes": ["ht"]})  # un nombre décimal, comme un taux, va aussi en colonnes

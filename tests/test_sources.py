@@ -216,6 +216,6 @@ def test_avro_et_fonction_modifiee(tmp_path):
     # Une fonction d'aide que l'utilisateur a changée s'exécute telle quelle, sans copie.
     x = tmp_path / "a.xml"
     x.write_text("<a><b><c>1</c></b><b><c>2</c></b></a>")
-    code = script.ajouter("", f't = lire_xml("{x}", "b")').replace("return pl.concat(lots, how=\"diagonal_relaxed\").lazy()", "return pl.concat(lots).lazy().head(1)")
+    code = script.ajouter("", f't = lire_xml("{x.as_posix()}", "b")').replace("return pl.concat(lots, how=\"diagonal_relaxed\").lazy()", "return pl.concat(lots).lazy().head(1)")
     r = moteur.traiter({"op": "executer", "code": code, "table": "t", "limite": 10})
     assert r["sources"] == [] and r["apercu"]["lignes"] == [["1"]]

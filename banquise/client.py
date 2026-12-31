@@ -9,7 +9,7 @@ from collections import deque
 
 from gi.repository import Gio, GLib
 
-from . import config
+from . import config, plateforme
 
 
 def _lancer() -> Gio.Subprocess:
@@ -127,6 +127,8 @@ class Client:
             message = "Le calcul a manqué de mémoire."
             if ".over(" in (demande or {}).get("requete", {}).get("code", ""):
                 message += " Remplacez la formule « PAR » par « Regrouper », puis « Joindre » : c'est beaucoup plus léger."
+        if plateforme.WINDOWS:  # la cause n'y est pas donnée
+            message = "Le calcul s'est arrêté, le plus souvent par manque de mémoire."
         self._avancer()
         if demande and demande["rappel"]:
             demande["rappel"]({"echec": {"message": message, "memoire": True}})
@@ -155,8 +157,7 @@ class Tache:
     def lus(self) -> int:
         """Octets lus par le processus, pour la barre de progression."""
         try:
-            with open(f"/proc/{self.pid}/io") as f:
-                return int(f.readline().split()[1])
+            return plateforme.octets_lus(self.pid) if self.pid else 0
         except (OSError, ValueError, IndexError):
             return 0
 

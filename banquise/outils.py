@@ -5,6 +5,7 @@ from __future__ import annotations
 from gi.repository import Adw, Gdk, Gtk
 
 from . import config
+from .plateforme import WINDOWS
 
 
 class FenetreOutil(Adw.Window):
@@ -49,3 +50,9 @@ def barre_choix(fenetre, bouton):
     barre.pack_start(annuler)
     barre.pack_end(bouton)
     return barre
+
+
+def annoncer(widget, texte: str):
+    """Dit un texte au lecteur d'écran. Sous Windows, GTK 4.24 plante sur cet appel."""
+    if not WINDOWS:
+        widget.announce(texte, Gtk.AccessibleAnnouncementPriority.MEDIUM)

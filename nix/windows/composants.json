@@ -1,0 +1,294 @@
+[
+ {
+  "url": "https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda",
+  "sha256": "2a7204314663eeda5dec482a956f0e2eaf289bd5b9953eaaaad0e81aa64638f2"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/noarch/adwaita-icon-theme-51.0-win_0.conda",
+  "sha256": "9fd8d4d97f9391b30dc1e8ad3ac1392e3ccee8d6517af23d7142017e58d8aeef"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/bzip2-1.0.8-h0ad9c76_10.conda",
+  "sha256": "04767466ee9227c9c57ab2c6503e0149177d34111c7418d2f420297acb1eb229"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/cairo-1.18.6-h3b62391_3.conda",
+  "sha256": "f9405f583be2b9364adf12edf02a234102d378e1e06fe06f7e9427751158963f"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/noarch/cpython-3.14.11-py314hd8ed1ab_100.conda",
+  "sha256": "b3249b1f3f0afc34849d8efc35f79835fed9a5ff58ca8634b9eec76625f881d0"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/epoxy-1.5.10-h6590445_3.conda",
+  "sha256": "e8ece5cec6e9f8a5ddee80f5a0e157a5b2a32a8960e50bf4c8123e669d61d0e2"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/fastexcel-0.22.0-py314hc43cf8a_1.conda",
+  "sha256": "bc1ae1fb6199ee873d1de21ea3932f8463be59b704b58858fd489a93cec175a4"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/fontconfig-2.19.0-hbf4c354_0.conda",
+  "sha256": "6f4e283ae9ba263c06367ad307eb1c4df7964a542e751985982a574b708bd6ae"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/freetype-2.15.0-h8bda4ef_2.conda",
+  "sha256": "243d5c78c7ee737e17cf594460d774952156cca1761dae8df31262b45c93036a"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/fribidi-1.0.18-hfd05255_0.conda",
+  "sha256": "beb4dad871f0e1fcfb088698ec08898bca9f4b0b385053aafafe4eee352654b5"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/gdk-pixbuf-2.44.8-haad7461_4.conda",
+  "sha256": "c553f9858cb8817543dfc91a0075554dc18eb2f9220cfe6aec8f40ad6c1bc2b6"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/glib-2.90.3-h387c3c0_0.conda",
+  "sha256": "0b68b3af3becedb661cdff02f2ae7376605ecbd8a8f161f5104ed10c80495031"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/glib-tools-2.90.3-ha56121e_0.conda",
+  "sha256": "cfce8f34960854067797068037d8d13509f1cedb7b745f8b218d611ee66a3419"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/graphite2-1.3.15-hac47afa_1.conda",
+  "sha256": "b966b88f003b056cd76132cedac55e96ca2b5531bc135cda21944f7967cf8897"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/gtk4-4.24.2-h8570d81_2.conda",
+  "sha256": "3f52b68ffe7c32ca508052315a37e0d39e7c8e6778b2179e074adab492ad634a"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/gtksourceview-5.22.1-h6475fb1_0.conda",
+  "sha256": "6c3a1271ea9d2a45d752907f5141596815f92e00d721de84fb34cbcbbb8253c7"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/hicolor-icon-theme-0.17-h11686cb_4.conda",
+  "sha256": "c8187239774fa6888937107647d495b0aca7425156c3bac33b6fe3016ebcf205"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/icu-79.1-h5112557_0.conda",
+  "sha256": "f5ffc5548ff51e7fb8949eca909b919ff465401f8d8a79f5fec1d11f9d27b832"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/lerc-4.3.0-hd936e49_0.conda",
+  "sha256": "e96230bcb2e65df55c14c52ef2cbd5b688482fbb8760de59688879edcdfa3679"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libadwaita-1.10.0-h7ae5b7c_1.conda",
+  "sha256": "7d823a93a6897b553c36d25644ca5bb411699502d4c319ec96d5032fcd511f45"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libasprintf-0.22.5-h5728263_4.conda",
+  "sha256": "ea9199e8505938333fc10033c9eab8ab349cdde7c97c6b0e658f1ae38c2693d0"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libbrotlicommon-1.2.1-hf02afa3_1.conda",
+  "sha256": "ed187235399123ab072168af25ecf8be23f6d1e513a007c35b8bd2942d12eb8d"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libbrotlidec-1.2.1-h84f9c24_1.conda",
+  "sha256": "55a5c6ed5b70f92abee4761462b79179ddfd8aed79594bcc7dfd1e7eb6db6be3"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libdeflate-1.27-h22eda64_0.conda",
+  "sha256": "818c63ac4d871eacfbe36db93d65e1cc6a9f2faff2f020c15965918a799aa01d"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libexpat-2.11.0-h5461014_0.conda",
+  "sha256": "3821f2020adeeb3f9f43d25a160f97f062b75406cc66e651af62620eaeccd53b"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libffi-3.7.0-h3d046cb_1.conda",
+  "sha256": "613e8077c5cca5df7fe84ade7d5050301bee3c6c4c450ffe61d34a349ab4f11c"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libfreetype-2.15.0-h11686cb_2.conda",
+  "sha256": "2332665e0a51c7228def2eaaf51628ac6278c940557cb9897d9f15595932a40b"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libfreetype6-2.15.0-hb26be4d_2.conda",
+  "sha256": "00162ae28ef266276804b57b94c7925f56dd2002556e78e035ccc290a2b606a1"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libgettextpo-0.22.5-h5728263_4.conda",
+  "sha256": "21955ddbd79293cb65404f9acec17a879106637a54e1208697c838611cc80024"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libgirepository-1.86.0-hea6d027_4.conda",
+  "sha256": "bd8ab532352c43734f9098970ce40ca8e3fc5f43c443497109292ee6a6dc223f"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libglib-2.90.3-h7c262e9_0.conda",
+  "sha256": "d56b35a83ff380de20073228c970ef8564540b4dcfdb67af3c561d0b557d155f"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libgraphene-1.10.8-h5fbca67_2.conda",
+  "sha256": "81b0c90b95c5cd36923aea22183879ae2c85f782fb9bd1189f22258f7c153a8c"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libharfbuzz-15.2.0-h9acc90c_1.conda",
+  "sha256": "12d53766094c95efac8018e2164dc7712c5cd6a816ed86991053a63a393f78a3"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libharfbuzz-devel-15.2.0-h9acc90c_1.conda",
+  "sha256": "38209f7834ce73791f3e5e517b975cd895acde88de03ab8a9b90dd23e2f4d5eb"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libiconv-1.18-hc1393d2_3.conda",
+  "sha256": "35e04e3ddac7720fc7c550a1c9f998604299d6a7bd1f3ec9b2825d825061daa2"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libintl-0.22.5-h5728263_4.conda",
+  "sha256": "85b50be2209f3b8a873830ec9894477d260f4c7ba9540e65959f5812bf7219f8"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libintl-devel-0.22.5-h5728263_4.conda",
+  "sha256": "b8d12a5661331ff91da2faff3d62bec2703317b5c4630685a67d657d1570931b"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libjpeg-turbo-3.2.2-h7a3f0e1_2.conda",
+  "sha256": "9cc01c78d6aa053098b77700645da3d0630036677dc842374c0b37c4b9a721a1"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/liblzma-5.8.5-h6590445_0.conda",
+  "sha256": "c8704a72b5f515d1d952fcc0b9ded8c1b525b67443dd3968c7b382aecede0345"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libmpdec-4.0.0-hfd05255_2.conda",
+  "sha256": "f07e451de3db1836b87f7aedf95c8e65cdb06c0e6105329ba24bb5f7b5c75e2a"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libpango-1.58.3-h27aab9d_1.conda",
+  "sha256": "fd4f6c4a98cfe9e13c250bce07e9ecf5a023b260557b82074d7a15239741c0e4"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libpango-devel-1.58.3-h9218284_1.conda",
+  "sha256": "3a97f8cae5a3cbcca1e63d25c18fc24e04d4bcfca0b2293114955ee38009d1e7"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libpng-1.6.59-hdc8cecf_0.conda",
+  "sha256": "36050852deae6edc98d7b71489b8d07254e2753c69bd524bf5784927cd1f0b2c"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libpython-3.14.11-h33ed8cb_100_cp314.conda",
+  "sha256": "67b312d8fe47e2a046c214aa9baa087060ce7b0c1462a4609a58337921e9b00f"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/librsvg-2.62.4-h5506a08_0.conda",
+  "sha256": "ba329e4bd97afd261a44933b599450bead02e519e8ec280a98aae438816fb7f9"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libsqlite-3.55.0-h6990d8e_100.conda",
+  "sha256": "d54bb174f8366766280a1383561afb923c0053e9eb350d47ac72d670597fe66b"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libtiff-4.7.2-h6a3b6d3_4.conda",
+  "sha256": "fc42f52a57c2c246d75fe0f749bc65a90977e1cf110ff817fdd281bb0e314fbd"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libvulkan-loader-1.4.370.0-h18f690b_0.conda",
+  "sha256": "503da8e6434bdc0a421fef40a343cf776ad53713089a4d3c9f95a875730ce9bf"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libxml2-16-2.15.4-hff74698_2.conda",
+  "sha256": "644c4dacc70fdeba91fb073789d9efbcdb2442d389c0489764f0dede226a8849"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libxml2-2.15.4-hf08daa0_2.conda",
+  "sha256": "0679c5b2c00c2f11ce416de0e88a4bfb5a9f8a511cff30d9d33d442b3d55cea9"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/libzlib-1.3.2-h6590445_4.conda",
+  "sha256": "49fabae8c6e54e79121eebd0e627f564c6680ae7b7c8bf8c49a604f3002a8a42"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/ministream-0.99.1-hdc4e741_1.conda",
+  "sha256": "edd5a04c47c677360c13927cab867821bb651e42b451076e87bf3376bc645862"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/openssl-3.6.5-hf411b9b_0.conda",
+  "sha256": "bc44625e0c6d83f3e02b5f6adc01e0e3ca7001d3d94e24959591a57f5a011b9a"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/noarch/packaging-26.4-pyhc364b38_0.conda",
+  "sha256": "168392f26ecbcf0156efa425ac730d19466ccffad55b15cb90b7f19683b18a31"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/pango-1.58.3-ha163d20_1.conda",
+  "sha256": "889df1f3257219892ab0a6cef92d212ea7a62d3ba01ce633f412334c9c1e57d4"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/pcre2-10.49-h8466c1e_0.conda",
+  "sha256": "78f6df5c499f668989dc8967c6ab24af3e2529d0bf53ce983c7a8d713c39239f"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/pixman-0.46.4-h5112557_3.conda",
+  "sha256": "cad8b94c2b00264a15d469eed6dc53aac1c59c6d46f27ad1d91bfaf227cf136a"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/noarch/polars-2.2.0-pyh3138b34_2.conda",
+  "sha256": "2e241d01095b3db128d740ad2b037bf0368a9343a18240f98694c65c11d39eb3"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/polars-runtime-32-2.2.0-py311h32cbeac_2.conda",
+  "sha256": "a633a05e67b961135a4902b77341f8d48e93aca0e8069d903533f6d499635f2c"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/pycairo-1.29.2-py314h14b285c_1.conda",
+  "sha256": "545d49e1e62b3ae153416184efe8e7a45d9c96c063c6505c996cd57e47b45ba5"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/pygobject-3.58.2-py314hf514e91_0.conda",
+  "sha256": "db170a4cd52063d232657f10da2367c9d97db65173f1713af21dae946788fde3"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/python-3.14.11-h13615cc_100_cp314.conda",
+  "sha256": "66184c92e9800d5967c53aa7ba687b77b8fc4404e17f114dea27df3f7e73635b"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/noarch/python-gil-3.14.11-h4df99d1_100.conda",
+  "sha256": "1caec0285a19e5316e349c28f5fcdcde04221ecab8f08ec7dbcb5af0a16446cb"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/noarch/python_abi-3.14-9_cp314.conda",
+  "sha256": "e7f8e965bbfb98e08feb2365cacdad8bb218fa5b5a0a2752f747287f425f213c"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda",
+  "sha256": "2b7ca858879f183ce2dcc65b300f48a0133d5430550f35b23d80d405a0788dbf"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/ucrt-10.0.28000.0-h57928b3_0.conda",
+  "sha256": "46c94185993682f9173d51757b10e4d1856b5c32bc9e4fc77f6be5bba9a14e77"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/vc-14.5-h17caf24_46.conda",
+  "sha256": "791a1c2304b9bf130e83e9a2bf623271453d4d1ad3add64aeef573cca9664245"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/vc14_runtime-14.52.37029-h0e191be_46.conda",
+  "sha256": "8291fefd950b3cab8770327ce3db243bb9c6cbe9a4fb9e635dd260bb2bb514d7"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/vcomp14-14.52.37029-h54d7a3b_46.conda",
+  "sha256": "a4f93f374563607c7411bd1538e49bcfee42f82fb07bfd7891cb692937aafff8"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/noarch/xlsxwriter-3.2.9-pyhd8ed1ab_0.conda",
+  "sha256": "6ed46549d156bc109803f43fd0c336bc4604aabdeee3de2a6e8ce3eff25b1a60"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/zlib-1.3.2-h6590445_4.conda",
+  "sha256": "588e31559e6af9f50522208980ebccbea8df08ce526a6f1130f6dc3cf50f0b4c"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/win-64/zstd-1.6.0-h49982e4_0.conda",
+  "sha256": "695ba7625e42c1daf7d8bc1182ffa323c3792c56bda054bf29a2a4536b40b039"
+ },
+ {
+  "url": "https://conda.anaconda.org/conda-forge/noarch/font-ttf-adwaita-51.0-hc364b38_0.conda",
+  "sha256": "d9b22ca3749262f2cffbb102950804e23b713c84174e3b7dc8214d457ea911fb"
+ }
+]

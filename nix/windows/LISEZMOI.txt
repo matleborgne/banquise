@@ -1,0 +1,30 @@
+BANQUISE @version@, version portable pour Windows 10 et 11 (64 bits)
+
+DÉMARRER
+1. Décompressez toute l'archive (clic droit, « Extraire tout »), par exemple
+   sur le Bureau. Ne lancez pas l'application depuis l'archive.
+2. Ouvrez le dossier obtenu et double-cliquez sur Banquise.exe.
+3. Windows peut afficher « Windows a protégé votre ordinateur », car
+   l'application n'est pas signée. Si vous faites confiance à la personne qui
+   vous l'a transmise, cliquez sur « Informations complémentaires », puis sur
+   « Exécuter quand même ».
+
+Rien n'est installé et aucun droit d'administrateur n'est nécessaire.
+
+POUR ESSAYER
+Le fichier exemples\ventes.csv contient des ventes inventées.
+
+VOS DONNÉES
+Vos fichiers ne sont jamais modifiés ni envoyés. Les réglages et les copies de
+travail, parfois volumineuses, se trouvent dans le dossier « donnees ». Pour
+tout retirer, fermez l'application et supprimez le dossier entier.
+
+EN CAS DE PROBLÈME
+- L'application ne s'ouvre pas : envoyez le fichier donnees\erreurs.txt.
+- La fenêtre est noire, vide ou s'affiche mal : lancez « Affichage de
+  secours.bat », qui se passe de la carte graphique.
+- Cette version est un essai. Dites ce que vous faisiez, ce que vous attendiez
+  et ce qui s'est passé, avec une capture d'écran si possible.
+
+Banquise est un logiciel libre (GPL-3.0-or-later). Les licences des composants
+sont dans le dossier « licences ».

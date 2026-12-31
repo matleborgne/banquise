@@ -12,6 +12,9 @@
       packages = pour (pkgs: rec {
         banquise = pkgs.callPackage ./nix/package.nix { };
         default = banquise;
+      } // nixpkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
+        # Dossier portable pour Windows : nix build .#windows
+        windows = pkgs.callPackage ./nix/windows { };
       });
 
       nixosModules.default = import ./nix/module.nix self;

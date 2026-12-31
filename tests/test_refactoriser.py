@@ -113,7 +113,7 @@ def test_meme_resultat_au_hasard(tmp_path):
     }).write_parquet(tmp_path / "t.parquet")
     simples = 0
     for _ in range(1500):
-        code = ecrire(*(_au_hasard(r) for _ in range(r.randint(2, 7)))).replace('scan_csv("/x/t.csv")', f'scan_parquet("{tmp_path}/t.parquet")')
+        code = ecrire(*(_au_hasard(r) for _ in range(r.randint(2, 7)))).replace('scan_csv("/x/t.csv")', f'scan_parquet("{tmp_path.as_posix()}/t.parquet")')
 
         def lancer(source):
             ns = {}
@@ -134,7 +134,7 @@ def test_meme_resultat_au_hasard(tmp_path):
 
 def test_moteur(tmp_path):
     (tmp_path / "t.csv").write_text("a,b\n1,2\n3,4\n")
-    code = ecrire(tri("a"), tri("b")).replace("/x/t.csv", str(tmp_path / "t.csv"))
+    code = ecrire(tri("a"), tri("b")).replace("/x/t.csv", (tmp_path / "t.csv").as_posix())
     r = moteur.traiter({"op": "refactoriser", "code": code, "table": "t", "limite": 100})
     assert (r["avant"], r["apres"]) == (3, 2)
     faux = moteur.traiter({"op": "refactoriser", "code": code + "t = t.sort('rien')\n", "table": "t", "limite": 100})

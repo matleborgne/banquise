@@ -27,6 +27,8 @@ from decimal import Decimal
 from functools import cache
 from urllib.parse import quote
 
+from .plateforme import WINDOWS, vivant
+
 FICHIER = "<script>"
 LIGNES_MAX_EXCEL = 1_048_575
 
@@ -45,7 +47,7 @@ def _regler_polars():
     os.makedirs(debordement, mode=0o700, exist_ok=True)
     for pid in os.listdir(debordement):
         # Un calcul interrompu laisse ses fichiers temporaires, rangés par processus.
-        if pid.isdigit() and not os.path.exists(f"/proc/{pid}"):
+        if pid.isdigit() and not vivant(pid):
             shutil.rmtree(os.path.join(debordement, pid), ignore_errors=True)
     libre = shutil.disk_usage(debordement).free
     os.environ.setdefault("POLARS_OOC_SPILL_DIR", debordement)
@@ -190,16 +192,22 @@ def _est_lazy(noeud) -> bool:
     return not re.search(r"\bpl\.read_", texte) or ".lazy()" in texte
 
 
+def _effacer(chemin: str):
+    # Windows refuse d'effacer un fichier encore lu : il partira la prochaine fois.
+    with contextlib.suppress(FileNotFoundError, *([PermissionError] if WINDOWS else [])):
+        os.unlink(chemin)
+
+
 def nettoyer_cache(garder: set[str], maximum: int | None = None):
     """Supprime les restes, puis les copies les plus anciennes au-delà de la taille choisie."""
     dossier = dossier_cache()
     for nom in os.listdir(dossier):
         # Restes d'un calcul interrompu, dont le processus n'existe plus.
         morceaux = nom.split(".")
-        if nom.endswith((".partiel", ".utf8.csv")) and not os.path.exists(f"/proc/{morceaux[2]}"):
-            os.unlink(os.path.join(dossier, nom))
+        if nom.endswith((".partiel", ".utf8.csv")) and not vivant(morceaux[2]):
+            _effacer(os.path.join(dossier, nom))
         elif nom.endswith(".debut.csv") and morceaux[0] not in garder:
-            os.unlink(os.path.join(dossier, nom))
+            _effacer(os.path.join(dossier, nom))
     fichiers = []
     for nom in os.listdir(dossier):
         chemin = os.path.join(dossier, nom)
@@ -211,8 +219,7 @@ def nettoyer_cache(garder: set[str], maximum: int | None = None):
     for _, taille, chemin in sorted(fichiers):
         if maximum is not None and total <= maximum:
             break
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(chemin)
+        _effacer(chemin)
         total -= taille
 
 
@@ -915,6 +922,10 @@ def principal():
     dialogue = os.fdopen(os.dup(1), "w", encoding="utf-8")
     entree = os.fdopen(os.dup(0), "r", encoding="utf-8")
     nul = os.open(os.devnull, os.O_RDWR)
+    try:
+        os.fstat(2)
+    except OSError:
+        os.dup2(nul, 2)  # une application Windows sans console n'a pas de sortie d'erreur
     os.dup2(nul, 0)
     os.dup2(2, 1)
     sys.stdin = open(os.devnull)

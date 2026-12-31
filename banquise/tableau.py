@@ -13,6 +13,7 @@ from gi.repository import Adw, Gdk, GLib, GObject, Graphene, Gtk, Pango
 from . import formats
 from .affichage import cellule, numerique
 from .operations import libelle_type
+from .outils import annoncer
 
 BORD = 5  # pixels de chaque côté d'un bord de colonne, pour le redimensionner
 MARGE = 7  # entre le bord d'une case et son texte
@@ -541,7 +542,7 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
         self.queue_draw()
         if prevenir:
             self.tableau.selectionner(noms)
-            self.announce("Colonnes choisies : " + ", ".join(noms) if noms else "Aucune colonne choisie", Gtk.AccessibleAnnouncementPriority.MEDIUM)
+            annoncer(self, "Colonnes choisies : " + ", ".join(noms) if noms else "Aucune colonne choisie")
 
     def _changer_largeur(self, i, largeur):
         self.largeurs[i] = largeur
@@ -639,7 +640,7 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
         if prevenir:
             self.tableau.selectionner([self.specs[i][0]])
         texte = self.texte_de(i, self.valeur(n, i))[0]
-        self.announce(f"{self.specs[i][0]}, ligne {n + 1} : {texte}", Gtk.AccessibleAnnouncementPriority.MEDIUM)
+        annoncer(self, f"{self.specs[i][0]}, ligne {n + 1} : {texte}")
 
     def _menu_case(self, x, y):
         n, i = self.case

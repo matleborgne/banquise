@@ -5,7 +5,7 @@
 
 python3Packages.buildPythonApplication {
   pname = "banquise";
-  version = "1.0.0b5";
+  version = "1.0.0b6";
   pyproject = true;
 
   src = lib.fileset.toSource {

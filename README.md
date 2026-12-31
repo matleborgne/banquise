@@ -28,6 +28,16 @@ programs.banquise.enable = true;
 
 Évitez `inputs.nixpkgs.follows` au premier essai : le `flake.lock` fourni contient les versions testées.
 
+## Faire essayer sous Windows
+
+```
+nix build .#windows
+```
+
+La commande, à lancer sous Linux (x86_64), donne dans `result/` une archive de 130 Mo environ pour Windows 10 et 11 (64 bits). La personne la décompresse et lance `Banquise.exe` : rien à installer, aucun droit d'administrateur. Le fichier `LISEZMOI.txt` de l'archive l'accompagne.
+
+Cette version sert à essayer. Les composants viennent de conda-forge et sont vérifiés par leur empreinte. Elle a été contrôlée avec Wine, pas encore sur un vrai Windows. Les réglages et les copies de travail restent dans le dossier `donnees`, à côté du programme.
+
 ## Utiliser
 
 - **Ouvrir** un fichier : le format, l'encodage, les lignes et colonnes à sauter et les types sont proposés, puis modifiables.
@@ -170,6 +180,8 @@ Chaque fichier est copié une fois en Parquet dans `~/.cache/banquise` (dossier 
 | `moteur.py` | processus de calcul : exécution, cache Parquet, export |
 | `client.py` | lien entre la fenêtre et ce processus |
 | `fenetre.py`, `outils.py`, `formulaires.py`, `dialogue_import.py`, `decoupe.py`, `dialogue_format.py`, `barre_formule.py`, `menu_valeur.py`, `filtre_colonne.py`, `croise.py`, `ajout_source.py`, `onglets.py`, `statistiques.py`, `tableau.py` | interface |
+| `plateforme.py`, `glisser.py` | ce qui diffère sous Windows |
+| `nix/windows/` | dossier portable pour Windows |
 | `nix/` | paquet, module NixOS, Polars 2 depuis les fichiers officiels de PyPI |
 
 Pour ajouter une opération : une classe dans `operations.py`, une entrée dans `BARRE` de `fenetre.py`, un cas dans `tests/test_script.py`.

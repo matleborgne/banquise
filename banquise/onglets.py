@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from gi.repository import Gdk, Gio, GLib, GObject, Gtk
+from gi.repository import Gdk, Gio, GLib, Gtk
+
+from . import glisser
 
 
 class Onglets(Gtk.Box):
@@ -95,22 +97,14 @@ class Onglets(Gtk.Box):
 
         clic.connect("pressed", appuye)
         boite.add_controller(clic)
-        source = Gtk.DragSource(actions=Gdk.DragAction.MOVE, propagation_phase=Gtk.PropagationPhase.CAPTURE)
-        source.connect("prepare", lambda *_: Gdk.ContentProvider.new_for_value(GObject.Value(str, f"onglet:{cle}")))
-        source.connect("drag-begin", lambda d, _x: d.set_icon(Gtk.WidgetPaintable(widget=boite), 0, 0))
-        boite.add_controller(source)
-        depot = Gtk.DropTarget.new(str, Gdk.DragAction.MOVE)
+        glisser.source(boite, lambda: f"onglet:{cle}", Gtk.PropagationPhase.CAPTURE)
 
         def marquer(x=None):
             milieu = boite.get_width() / 2
             for nom, actif in (("depot-avant", x is not None and x < milieu), ("depot-apres", x is not None and x >= milieu)):
                 (boite.add_css_class if actif else boite.remove_css_class)(nom)
 
-        def bouger(_d, x, _y):
-            marquer(x)
-            return Gdk.DragAction.MOVE
-
-        def deposer(_d, v, x, _y):
+        def deposer(v, x, _y):
             marquer()
             if not v.startswith("onglet:"):
                 return False
@@ -119,10 +113,7 @@ class Onglets(Gtk.Box):
                 self.sur_deplacement(autre, cle, x >= boite.get_width() / 2)
             return True
 
-        depot.connect("motion", bouger)
-        depot.connect("leave", lambda _d: marquer())
-        depot.connect("drop", deposer)
-        boite.add_controller(depot)
+        glisser.depot(boite, str, lambda x, _y: marquer(x), marquer, deposer)
 
     def _ouvrir_bulle(self, bulle, parent):
         if self.bulle:

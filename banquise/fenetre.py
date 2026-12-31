@@ -8,7 +8,7 @@ import shutil
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, GtkSource
 
-from . import config, extraits, formats, importer, menu_valeur, script, sources
+from . import config, extraits, formats, glisser, importer, menu_valeur, script, sources
 from .affichage import cellule, correspond, duree, nombre, taille, tsv
 from .ajout_source import AjoutSource
 from .barre_formule import BarreFormule
@@ -23,6 +23,7 @@ from .onglets import Onglets
 from .operations import OPERATIONS, SaisieErreur, identifiant, libelle_type
 from .outils import FenetreOutil, barre_choix
 from .pied import dire_colonnes, dire_lignes, pluriel
+from .plateforme import WINDOWS, chemin_simple
 from .statistiques import COLONNES, PageStatistiques, StatistiquesColonne
 from .tableau import Tableau
 
@@ -1025,30 +1026,19 @@ class Fenetre(Adw.ApplicationWindow):
 
     def _glisser(self, ligne):
         """Une étape se déplace à la souris, avant ou après une autre."""
-        source = Gtk.DragSource(actions=Gdk.DragAction.MOVE)
-        source.connect("prepare", lambda *_: Gdk.ContentProvider.new_for_value(ligne.indice))
-        source.connect("drag-begin", lambda d, _x: d.set_icon(Gtk.WidgetPaintable(widget=ligne), 0, 0))
-        ligne.add_controller(source)
-        depot = Gtk.DropTarget.new(int, Gdk.DragAction.MOVE)
+        glisser.source(ligne, lambda: ligne.indice)
 
         def marquer(y=None):
             milieu = ligne.get_height() / 2
             for nom, actif in (("depot-avant", y is not None and y < milieu), ("depot-apres", y is not None and y >= milieu)):
                 (ligne.add_css_class if actif else ligne.remove_css_class)(nom)
 
-        def bouger(_d, _x, y):
-            marquer(y)
-            return Gdk.DragAction.MOVE
-
-        def deposer(_d, i, _x, y):
+        def deposer(i, _x, y):
             marquer()
             self.deplacer_etape(i, ligne.indice, y >= ligne.get_height() / 2)
             return True
 
-        depot.connect("motion", bouger)
-        depot.connect("leave", lambda _d: marquer())
-        depot.connect("drop", deposer)
-        ligne.add_controller(depot)
+        glisser.depot(ligne, int, lambda _x, y: marquer(y), marquer, deposer)
 
     def _touche_etape(self, _c, touche, _code, etat):
         ligne = self.liste.get_focus_child()
@@ -1901,6 +1891,7 @@ class Fenetre(Adw.ApplicationWindow):
         if not chemin or not os.path.isfile(chemin):
             self.dire("Ce fichier n'est pas accessible")
             return
+        chemin = chemin_simple(chemin)
         genre = os.path.splitext(chemin)[1].lower()
         if self.suspendu and genre != ".py":
             self.dire("Acceptez ou fermez d'abord le script ouvert")
@@ -2226,7 +2217,7 @@ class Fenetre(Adw.ApplicationWindow):
     def preferences(self):
         page = Adw.PreferencesPage()
         g = Adw.PreferencesGroup(title="Copies de travail", description="Chaque CSV ou Excel est copié une fois dans un format rapide. Prévoyez jusqu'à la moitié de la taille du CSV.")
-        dossier = Adw.ActionRow(title="Dossier", subtitle=GLib.markup_escape_text(config.lire("cache") or "~/.cache/banquise"))
+        dossier = Adw.ActionRow(title="Dossier", subtitle=GLib.markup_escape_text(config.lire("cache") or (os.path.join(GLib.get_user_cache_dir(), "banquise") if WINDOWS else "~/.cache/banquise")))
         changer = Gtk.Button(label="Changer", valign=Gtk.Align.CENTER)
         dossier.add_suffix(changer)
         g.add(dossier)
