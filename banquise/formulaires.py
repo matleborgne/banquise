@@ -681,7 +681,7 @@ class Formulaire(FenetreOutil):
     def code(self):
         p = self._params_complets()
         cible = self.cible.get_text().strip()
-        if not cible.isidentifier() or cible in ("pl", "en_utf8"):
+        if not cible.isidentifier() or cible in ("pl", "lf", "en_utf8"):
             raise SaisieErreur("Le nom de table ne doit contenir que des lettres, des chiffres et _")
         return self.op.ecrire(self.table, p, cible)
 

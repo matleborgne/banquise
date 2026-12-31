@@ -26,6 +26,15 @@ CSS = """
 .tete-script button { min-height: 26px; padding-top: 2px; padding-bottom: 2px; }
 .etape-liee { opacity: 0.75; font-style: italic; }
 .pied { background: var(--sidebar-bg-color); padding: 2px 6px 2px 9px; }
+.zone-croise { background: var(--view-bg-color); border: 1px solid color-mix(in srgb, var(--view-bg-color), var(--view-fg-color) 18%); border-radius: 8px; padding: 4px; }
+.zone-croise.depot { border-color: var(--accent-bg-color); box-shadow: inset 0 0 0 1px var(--accent-bg-color); }
+.champ-croise { background: color-mix(in srgb, var(--view-bg-color), var(--accent-bg-color) 14%); border-radius: 6px; padding: 3px 6px 3px 9px; margin: 2px; }
+.champ-croise:hover { background: color-mix(in srgb, var(--view-bg-color), var(--accent-bg-color) 26%); }
+.champ-croise.depot-avant { box-shadow: 0 -2px 0 0 var(--accent-bg-color); }
+.panneau-croise { background: var(--sidebar-bg-color); }
+.panneau-croise list { background: transparent; }
+.panneau-croise list > row { padding: 0 6px; min-height: 28px; }
+.menu-croise button, .menu-plus button { font-weight: normal; padding: 4px 8px; }
 .etapes { background: transparent; }
 .etapes > row { background: var(--view-bg-color); margin: 2px 4px; padding: 0 4px; }
 .etapes > row:hover { background: color-mix(in srgb, var(--view-bg-color), var(--view-fg-color) 6%); }

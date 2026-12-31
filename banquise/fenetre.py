@@ -9,15 +9,17 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, GtkSource
 
 from . import config, extraits, formats, importer, menu_valeur, script
 from .affichage import cellule, duree, nombre, taille, tsv
+from .ajout_source import AjoutSource
 from .barre_formule import BarreFormule
 from .client import Client, Tache
+from .croise import FenetreCroise
 from .dialogue_format import DialogueFormat
 from .dialogue_import import DialogueImport
 from .filtre_colonne import FiltreColonne
 from .formulaires import AGREGATS, Formulaire, ListeCoches, RemplirVides
 from .formule import FormuleErreur, chaine, crochets, traduire, valeur
 from .onglets import Onglets
-from .operations import OPERATIONS, SaisieErreur, identifiant
+from .operations import OPERATIONS, SaisieErreur, identifiant, libelle_type
 from .outils import FenetreOutil, barre_choix
 from .pied import dire_colonnes, dire_lignes, pluriel
 from .statistiques import COLONNES, PageStatistiques, StatistiquesColonne
@@ -30,7 +32,7 @@ BARRE = [
     ("Joindre", "insert-link-symbolic", ["correspondance", "joindre"]),
     ("Colonnes", "view-column-symbolic", ["colonne", "garder", "supprimer", "renommer", "convertir"]),
     ("Nettoyer", "edit-clear-all-symbolic", ["dedoublonner", "retirer_vides", "remplir", "limiter"]),
-    ("Restructurer", "object-rotate-right-symbolic", ["vers_large", "vers_long", "empiler"]),
+    ("Restructurer", "object-rotate-right-symbolic", ["croise", "vers_long", "empiler"]),
 ]
 LIGNES = 200  # lignes affichées au départ
 RACCOURCIS_OPS = {**OPERATIONS, "remplir": RemplirVides()}
@@ -167,7 +169,7 @@ class Fenetre(Adw.ApplicationWindow):
         # Table
         self.onglets = Onglets(self._onglet, self._fermer_onglet, self._deplacer_onglet, self._renommer_table)
         self.tableau = Tableau(
-            self._double_clic, self._menu_colonne, self._menu_valeur, self._menu_selection, self._menu_ligne, self.nouvelle_formule, self._selection,
+            self._double_clic, self._menu_colonne, self._menu_valeur, self._menu_selection, self._menu_ligne, self._plus, self._selection,
             self._filtre_colonne,
         )
         self.formule = BarreFormule(
@@ -1039,6 +1041,21 @@ class Fenetre(Adw.ApplicationWindow):
             else:
                 self._ajouter(code, cible)
 
+        if op.id in ("croise", "vers_large"):
+            avant = "".join(self.code.splitlines(keepends=True)[: etape.debut - 1]) if etape else self.code
+
+            def combinaisons(colonnes, filtre, rappel):
+                code = script.ajouter(avant, OPERATIONS["filtrer"].ecrire(table, {"formule": filtre})) if filtre else avant
+                self.client.demander({"op": "combinaisons", "code": code, "table": table, "colonnes": colonnes}, rappel, "valeurs")
+
+            def choix(colonne, gardes, recherche, rappel):
+                q = {"op": "choix", "code": avant, "table": table, "colonne": colonne, "gardes": gardes, "recherche": recherche}
+                self.client.demander(q, rappel, "choix")
+
+            formats_ = self._formats(table, tables[table])
+            FenetreCroise(table, tables[table], params, etape.cible if etape else None, verifier, combinaisons, choix, valider, formats_, list(tables)).ouvrir_sur(self)
+            return
+
         f = Formulaire(op, table, tables, params, etape.cible if etape else None, verifier, valeurs, valider, repetees, format_date)
         f.ouvrir_sur(self)
         if f.formule and table == self.table_montree:
@@ -1079,6 +1096,76 @@ class Fenetre(Adw.ApplicationWindow):
         if self.table in self.tables and not self.outils and not self.suspendu:
             self._quitter_page()
             self.formule.commencer(nom, formule)
+
+    # -- bouton « + » après la dernière colonne ---------------------------------
+
+    def _totalisation(self) -> int | None:
+        """Étape qui a regroupé la table affichée, si rien ne l'a recréée depuis."""
+        if self.etape_vue is not None or self.brouillon:
+            return None
+        for i in range(len(self.etapes) - 1, -1, -1):
+            e = self.etapes[i]
+            if e.active and e.cible == self.table:
+                if e.operation in ("regrouper", "croise", "vers_large"):
+                    return i
+                if e.genre == "source" or e.genre == "libre" or e.table != e.cible:
+                    return None
+        return None
+
+    def _plus(self):
+        """Une colonne calculée ; dans une totalisation, aussi une colonne de plus venue des données de départ."""
+        i = self._totalisation()
+        if i is None or self.outils or self.suspendu:
+            self.nouvelle_formule()
+            return
+        boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        bulle = Gtk.Popover(child=boite, css_classes=["menu-plus"])
+        for texte, detail, f in (
+            ("Ajouter depuis la source…", f"Une autre colonne de {self.etapes[i].table}, totalisée de la même façon", lambda: self.ajouter_depuis_source()),
+            ("Créer une colonne calculée", "Une formule sur les colonnes de cette table", lambda: self.nouvelle_formule()),
+        ):
+            textes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            textes.append(Gtk.Label(label=texte, xalign=0))
+            textes.append(Gtk.Label(label=detail, xalign=0, css_classes=["dim-label", "caption"]))
+            b = Gtk.Button(child=textes, css_classes=["flat"])
+            b.connect("clicked", lambda _b, f=f: (bulle.popdown(), f()))
+            boite.append(b)
+        g = self.tableau.grille
+        g.montrer_bulle(bulle, g._x_plus() + 17, g.entete)
+
+    def ajouter_depuis_source(self):
+        i = self._totalisation()
+        if i is None or self._refuser_brouillon():
+            return
+        e = self.etapes[i]
+        if e.operation != "regrouper":
+            self.modifier(i)  # le tableau croisé a déjà sa liste de champs
+            return
+        table, avant = self.table, self.code
+
+        def pret(r):
+            colonnes = next((t["colonnes"] for t in r.get("tables", []) if t["nom"] == e.table), None)
+            if colonnes is None or self.code != avant:
+                self.dire("La table de départ de cette étape n'est pas disponible")
+                return
+
+            def ajouter(calculs):
+                if self.code != avant:
+                    self.dire("Le script a changé entre-temps, recommencez")
+                    return
+                params = e.params | {"calculs": e.params["calculs"] + calculs}
+                try:
+                    code = OPERATIONS["regrouper"].ecrire(e.table, params, e.cible)
+                except SaisieErreur as x:
+                    self.dire(str(x))
+                    return
+                self.tableau.viser = calculs[-1]["nom"]
+                self._ecrire_script(script.remplacer(avant, e, code))
+
+            pris = {c for c, _ in self.tables.get(table, [])} | {OPERATIONS["regrouper"]._nom(c) for c in e.params["calculs"]} | set(e.params["cles"])
+            AjoutSource(e.table, [c for c in colonnes if c[0] not in e.params["cles"]], pris, e.params["calculs"], ajouter).ouvrir_sur(self)
+
+        self.client.demander({"op": "executer", "code": avant, "jusqua": e.debut - 1, "limite": 0}, pret)
 
     def _selection(self, noms):
         """Colonnes choisies dans la grille : une colonne calculée rappelle son calcul."""
@@ -1202,11 +1289,12 @@ class Fenetre(Adw.ApplicationWindow):
             "doublons": ("dedoublonner", {"colonnes": ecran}), "pleines": ("retirer_vides", {"colonnes": ecran}),
             "garder": ("garder", {"colonnes": ecran}), "supprimer": ("supprimer", {"colonnes": ecran}),
         }
-        autres = [c for c in noms if c not in nombres] or noms
+        # Tout va en lignes, dans l'ordre du choix ; seuls les décimaux, que l'on ne regroupe pas, vont dans les valeurs.
+        mesures = [c for c in noms if libelle_type(types[c]) == "décimal"]
         fenetres = {
             "renommer": ("renommer", {"noms": [{"colonne": c, "nouveau": c} for c in ecran]}), "convertir": ("convertir", {"types": [{"colonne": c} for c in ecran]}),
             "long": ("vers_long", {"colonnes": ecran}),
-            "croise": ("vers_large", {"index": autres[:1], "colonne": (autres + noms)[1], **({"valeur": nombres[0]} if nombres else {})}),
+            "croise": ("croise", {"index": [c for c in noms if c not in mesures], "valeurs": [{"colonne": c, "fonction": "sum"} for c in mesures]}),
         }
         if action in directes:
             op, params = directes[action]

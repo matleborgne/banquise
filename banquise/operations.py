@@ -693,11 +693,123 @@ class VersLarge(Operation):
         return f"{table}_croise"
 
 
+def titre_colonne(valeurs) -> str:
+    """Titre d'une colonne de tableau croisé, d'après les valeurs qu'elle rassemble."""
+    def dire(v):
+        if v is None:
+            return "(vide)"
+        if isinstance(v, bool):
+            return "VRAI" if v else "FAUX"
+        return v.strftime("%d/%m/%Y") if isinstance(v, date) else str(v) or "(texte vide)"
+
+    return " - ".join(map(dire, valeurs))
+
+
+class TableauCroise(Operation):
+    """Les quatre zones d'Excel : filtres, colonnes, lignes et valeurs, chacune avec autant de champs que voulu."""
+
+    id, titre, icone = "croise", "Tableau croisé", "object-rotate-left-symbolic"
+    nouvelle_table = True
+    FONCTIONS = [
+        ("sum", "Somme"), ("count", "Nombre"), ("mean", "Moyenne"), ("max", "Maximum"), ("min", "Minimum"), ("median", "Médiane"),
+        ("n_unique", "Valeurs différentes"), ("len", "Lignes"), ("first", "Première valeur"), ("std", "Écart-type"),
+    ]
+    TOTAL = "Total général"
+
+    @classmethod
+    def nom_valeur(cls, v) -> str:
+        return (v.get("nom") or "").strip() or f"{dict(cls.FONCTIONS)[v['fonction']]} de {v['colonne']}"
+
+    def appel(self, table, p):
+        exiger(p["valeurs"], "Mettez au moins un champ dans la zone Valeurs")
+        noms = [self.nom_valeur(v) for v in p["valeurs"]]
+        exiger(not p["colonnes"] or p["titres"], "Aucune valeur à mettre en colonnes")
+        cellules = []
+        groupes = [(t, titre_colonne(t)) for t in p["titres"]] if p["colonnes"] else [(None, "")]
+        if p["colonnes"] and p.get("total"):
+            groupes.append((None, self.TOTAL))
+        for valeurs, titre in groupes:
+            for v, nom in zip(p["valeurs"], noms, strict=True):
+                base = f"pl.col({chaine(v['colonne'])})"
+                if valeurs is not None:
+                    base += f".filter({', '.join(map(self._egal, p['colonnes'], valeurs))})"
+                alias = " - ".join([*([titre] if titre else []), *([nom] if not titre or len(noms) > 1 else [])])
+                cellules.append((alias, f"{base}.{v['fonction']}().alias({chaine(alias)})"))
+        titres = [*p["index"], *(a for a, _ in cellules)]
+        double = next((t for i, t in enumerate(titres) if t in titres[:i]), None)
+        exiger(double is None, f"Deux colonnes s'appelleraient « {double} » : renommez une valeur")
+        debut = f"{table}.filter({traduire(p['filtre'])})" if p.get("filtre") else table
+        aggs = ", ".join(c for _, c in cellules)
+        if not p["index"]:
+            return f"{debut}.select({aggs})"
+        cles = liste(p["index"])
+        return f"{debut}.group_by({cles}).agg({aggs}).sort({cles})"
+
+    @staticmethod
+    def _egal(colonne, v):
+        c = f"pl.col({chaine(colonne)})"
+        if v is None:
+            return f"{c}.is_null()"
+        return f"{c} == {f'pl.date({v.year}, {v.month}, {v.day})' if isinstance(v, date) else chaine(v) if isinstance(v, str) else repr(v)}"
+
+    def commentaire(self, p):
+        return f"filtre : {_formule_en_ligne(p['filtre'])}" if p.get("filtre") else ""
+
+    @staticmethod
+    def _lire_egal(n):
+        """`pl.col("a") == valeur` ou `pl.col("a").is_null()` -> (colonne, valeur)."""
+        if isinstance(n, ast.Call):
+            return n.func.value.args[0].value, None
+        v = n.comparators[0]
+        return n.left.args[0].value, date(*(a.value for a in v.args)) if isinstance(v, ast.Call) else ast.literal_eval(v)
+
+    def lire(self, ins, commentaire):
+        appels = list(ins.appels)
+        filtre = ""
+        if appels[0][0] == "filter":
+            if not commentaire.startswith("filtre : "):
+                return None
+            appels, filtre = appels[1:], commentaire[len("filtre : "):]
+        if [a[0] for a in appels] == ["group_by", "agg", "sort"]:
+            index, args = appels[0][1][0], appels[1][1]
+        elif [a[0] for a in appels] == ["select"]:
+            index, args = [], appels[0][1]
+        else:
+            return None
+        colonnes, titres, valeurs, total = [], [], [], False
+        for arg in args:
+            nom, _, suite = _expr(arg)
+            alias, preds = suite[-1][1][0], suite[0][1] if suite[0][0] == "filter" else None
+            fonction = suite[1 if preds else 0][0]
+            if preds:
+                egaux = [self._lire_egal(x) for x in preds]
+                colonnes = [c for c, _ in egaux]
+                t = [v for _, v in egaux]
+                if t not in titres:
+                    titres.append(t)
+                if len(titres) > 1:
+                    continue
+                prefixe = titre_colonne(t)
+                alias = alias.removeprefix(prefixe).removeprefix(" - ")
+            elif colonnes:
+                total = True
+                continue
+            valeurs.append({"colonne": nom, "fonction": fonction, "nom": alias})
+        return {"filtre": filtre, "index": index, "colonnes": colonnes, "titres": titres, "valeurs": valeurs, "total": total}
+
+    def resume(self, p):
+        zones = " × ".join(filter(None, (", ".join(p["index"]), ", ".join(p["colonnes"]))))
+        return f"{zones} : {', '.join(map(self.nom_valeur, p['valeurs']))}" if zones else ", ".join(map(self.nom_valeur, p["valeurs"]))
+
+    def nom_propose(self, table, p):
+        return f"{table}_croise"
+
+
 OPERATIONS: dict[str, Operation] = {
     o.id: o
     for o in (
         Filtrer(), Colonne(), Trier(), Garder(), Supprimer(), Renommer(), Convertir(), Dedoublonner(),
-        RetirerVides(), Limiter(), Regrouper(), Correspondance(), Joindre(), Empiler(), VersLong(), VersLarge(),
+        RetirerVides(), Limiter(), Regrouper(), Correspondance(), Joindre(), Empiler(), VersLong(), VersLarge(), TableauCroise(),
     )
 }
 

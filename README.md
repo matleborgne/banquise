@@ -35,6 +35,7 @@ programs.banquise.enable = true;
 - **×**, sur un onglet, ferme la table et retire ses étapes du script. Si une autre table s'en sert, seul l'onglet se ferme, et le bouton « 1 fermée » permet de le rouvrir. Le fichier n'est jamais touché.
 - **Onglets** : glissez un onglet pour le déplacer. Double clic, ou clic droit puis « Renommer », pour changer le nom de la table : le script suit partout. Un nom n'a que des lettres sans accent, des chiffres et `_`.
 - **+**, après la dernière colonne, ouvre la barre « nom = formule » (Ctrl+=). Pendant la saisie, **un clic sur un titre de colonne l'ajoute à la formule** : cliquez sur `ht`, tapez `+`, cliquez sur `tva`, puis Entrée. Échap abandonne.
+- **+ dans une totalisation** propose aussi « Ajouter depuis la source… » : cochez d'autres colonnes de la table de départ, le TTC par exemple, et elles sont totalisées avec les autres.
 - **Colonne calculée** (marquée *ƒx*) : cliquez sur son titre pour revoir son calcul et le modifier.
 - **Titres de colonnes** : un clic choisit la colonne. Ctrl+clic, Maj+clic ou glisser en choisissent plusieurs. Un clic droit ouvre les actions : trier, filtrer, totaliser, masquer, figer, renommer, format d'affichage, etc.
 - **Flèche d'un titre** (ou Alt+↓ dans la colonne) : trier, ou filtrer en cochant les valeurs à garder, comme dans Excel. Une recherche suivie de « Appliquer » ne garde que ses résultats. Au-delà de 5 000 valeurs, la liste est partielle, mais la recherche porte sur toute la table.
@@ -75,6 +76,14 @@ Exemple : la table `ventes` n'a que le code TVA, et `codes_tva` donne le taux de
 ![Ramener le taux de TVA depuis son code](images/correspondance.png)
 
 Seule la colonne choisie est ajoutée, et le nombre de lignes ne change pas. La fenêtre signale les lignes sans correspondance et les références qui ont plusieurs valeurs (la première est alors gardée).
+
+### Tableau croisé
+
+« Restructurer », puis « Tableau croisé », ou clic droit sur plusieurs colonnes choisies, qui vont alors toutes en lignes (les décimaux vont dans les valeurs).
+
+![Champs du tableau croisé, avec leurs quatre zones et l'aperçu](images/croise.png)
+
+Comme dans Excel, cochez les champs ou faites-les glisser entre les zones Filtres, Colonnes, Lignes et Valeurs. Chaque zone accepte plusieurs champs. Un clic sur un champ placé permet de choisir ses valeurs, son calcul ou son nom. Les valeurs mises en colonnes sont fixées dans le script : si de nouvelles apparaissent dans les données, rouvrez l'étape et validez-la pour les ajouter.
 
 ### Agir sur plusieurs colonnes
 
@@ -137,7 +146,7 @@ Chaque CSV ou Excel est copié une fois en Parquet dans `~/.cache/banquise` (dos
 | `importer.py` | analyse des CSV par extraits |
 | `moteur.py` | processus de calcul : exécution, cache Parquet, export |
 | `client.py` | lien entre la fenêtre et ce processus |
-| `fenetre.py`, `outils.py`, `formulaires.py`, `dialogue_import.py`, `dialogue_format.py`, `barre_formule.py`, `menu_valeur.py`, `filtre_colonne.py`, `onglets.py`, `statistiques.py`, `tableau.py` | interface |
+| `fenetre.py`, `outils.py`, `formulaires.py`, `dialogue_import.py`, `dialogue_format.py`, `barre_formule.py`, `menu_valeur.py`, `filtre_colonne.py`, `croise.py`, `ajout_source.py`, `onglets.py`, `statistiques.py`, `tableau.py` | interface |
 | `nix/` | paquet, module NixOS, Polars 2 depuis les fichiers officiels de PyPI |
 
 Pour ajouter une opération : une classe dans `operations.py`, une entrée dans `BARRE` de `fenetre.py`, un cas dans `tests/test_script.py`.

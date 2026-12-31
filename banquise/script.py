@@ -440,7 +440,7 @@ def etat_colonnes(liste: list[Etape], table: str) -> tuple[dict[int, set[str]], 
             noms = {x["colonne"]: x["nouveau"] for x in e.params["noms"]}
             filtres = {k: {noms.get(c, c) for c in v} for k, v in filtres.items()}
             calculs = {noms.get(c, c): k for c, k in calculs.items()}
-        elif e.operation in ("regrouper", "vers_large", "vers_long"):
+        elif e.operation in ("regrouper", "vers_large", "vers_long", "croise"):
             filtres, calculs = {}, {}
         elif e.operation == "supprimer":
             for c in e.params["colonnes"]:

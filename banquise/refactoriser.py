@@ -101,7 +101,7 @@ def _reunir(a: Pas, b: Pas, entre: list[Pas]) -> tuple[str, dict, bool] | None:
             return "filtrer", p, True
         if a.lit != b.lit or not (a.sur and b.sur):
             return None
-        return "filtrer", {"formule": f"ET({'; '.join([*_parties(p['formule']), *_parties(q['formule'])])})"}, True
+        return "filtrer", {"formule": f"ET({'; '.join([*parties(p['formule']), *parties(q['formule'])])})"}, True
     if a.op == "trier":
         noms = {c["colonne"] for c in q["cles"]}
         return ("trier", {"cles": q["cles"] + [c for c in p["cles"] if c["colonne"] not in noms]}, False) if _traverse(a, entre) else None
@@ -139,7 +139,7 @@ def _reunir(a: Pas, b: Pas, entre: list[Pas]) -> tuple[str, dict, bool] | None:
     return None
 
 
-def _parties(formule: str) -> list[str]:
+def parties(formule: str) -> list[str]:
     """Conditions d'un `ET(…)` qui prend toute la formule, sinon la formule elle-même."""
     f = formule.strip()
     if not re.match(r"ET\(", f, re.I) or not f.endswith(")"):

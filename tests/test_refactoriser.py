@@ -8,7 +8,7 @@ from polars.testing import assert_frame_equal
 
 from banquise import moteur, script
 from banquise.operations import OPERATIONS
-from banquise.refactoriser import _parties, compter, simplifier
+from banquise.refactoriser import compter, parties, simplifier
 
 DEPART = 't = pl.scan_csv("/x/t.csv")'
 
@@ -80,9 +80,9 @@ def test_repetitions():
     assert simplifier(lue, "t") == lue
 
 
-def test_parties():
-    assert _parties('ET([a;b] = "x;)"; SI([a]; 1; 2) = 1)') == ['[a;b] = "x;)"', "SI([a]; 1; 2) = 1"]
-    assert _parties("ET([a]; [b]) = ET([c])") == ["ET([a]; [b]) = ET([c])"]
+def testparties():
+    assert parties('ET([a;b] = "x;)"; SI([a]; 1; 2) = 1)') == ['[a;b] = "x;)"', "SI([a]; 1; 2) = 1"]
+    assert parties("ET([a]; [b]) = ET([c])") == ["ET([a]; [b]) = ET([c])"]
 
 
 def _au_hasard(r):

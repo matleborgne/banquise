@@ -53,7 +53,7 @@ class Choix:
 class FiltreColonne(Gtk.Popover):
     """`demander(recherche, rappel)` lit les valeurs ; `appliquer(mode, valeurs, vides)` pose le filtre."""
 
-    def __init__(self, colonne, ecrire, demander, appliquer, trier, personnaliser, retirer=None):
+    def __init__(self, colonne, ecrire, demander, appliquer, trier=None, personnaliser=None, retirer=None):
         super().__init__(has_arrow=False, halign=Gtk.Align.START, css_classes=["filtre-colonne"])
         self.ecrire, self.demander, self.appliquer = ecrire, demander, appliquer
         self.choix, self.nombres = Choix(), {}
@@ -71,12 +71,15 @@ class FiltreColonne(Gtk.Popover):
             b.connect("clicked", lambda *_: (self.popdown(), f()))
             boite.append(b)
 
-        action("Trier par ordre croissant", "view-sort-ascending-symbolic", lambda: trier("asc"))
-        action("Trier par ordre décroissant", "view-sort-descending-symbolic", lambda: trier("desc"))
+        if trier:
+            action("Trier par ordre croissant", "view-sort-ascending-symbolic", lambda: trier("asc"))
+            action("Trier par ordre décroissant", "view-sort-descending-symbolic", lambda: trier("desc"))
         if retirer:
             action("Retirer le filtre de cette colonne", "edit-clear-all-symbolic", retirer)
-        action("Filtre personnalisé…", "funnel-symbolic", personnaliser)
-        boite.append(Gtk.Separator())
+        if personnaliser:
+            action("Filtre personnalisé…", "funnel-symbolic", personnaliser)
+        if boite.get_first_child():
+            boite.append(Gtk.Separator())
         self.recherche = Gtk.SearchEntry(placeholder_text="Rechercher une valeur", margin_top=4)
         self.recherche.connect("search-changed", self._chercher)
         self.recherche.connect("activate", lambda *_: self._valider())

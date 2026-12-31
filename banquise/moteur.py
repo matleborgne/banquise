@@ -446,6 +446,22 @@ def op_valeurs(q):
     return {"valeurs": [_valeur(v) for v in df[c].to_list()[:maximum]], "nombres": df["__n"].to_list()[:maximum], "tronque": df.height > maximum, "type": str(df[c].dtype)}
 
 
+COLONNES_MAX = 200  # valeurs mises en colonnes dans un tableau croisé
+
+
+def op_combinaisons(q):
+    """Valeurs différentes d'une ou plusieurs colonnes, ensemble et triées : les futures colonnes d'un tableau croisé."""
+    lf, noms = _table(q | {"colonnes": None}), q["colonnes"]
+    schema = lf.collect_schema()
+    for c in noms:
+        if schema[c].is_float() or schema[c].is_decimal() or schema[c].is_nested() or schema[c].is_temporal() and schema[c] != pl.Date:
+            raise ValueError(f"« {c} » ne peut pas aller en colonnes : convertissez-la d'abord en texte, en entier ou en date")
+    df = _calculer(lf.select(noms).unique().head(COLONNES_MAX + 1))
+    if df.height > COLONNES_MAX:
+        raise ValueError(f"Trop de valeurs différentes à mettre en colonnes : {COLONNES_MAX} au plus. Filtrez-les, ou mettez le champ en lignes")
+    return {"valeurs": [[_valeur(v) for v in x] for x in df.sort(noms, nulls_last=True).rows()], "types": [str(schema[c]) for c in noms]}
+
+
 def op_format_date(q):
     """Format de date le plus probable d'une colonne de textes ou de nombres, d'après ses premières valeurs."""
     c = pl.col(q["colonne"])
@@ -721,7 +737,7 @@ def op_cache(q):
 
 OPS = {
     "cache": op_cache,
-    "executer": op_executer, "compter": op_compter, "total": op_total, "resumer": op_resumer, "valeurs": op_valeurs, "repetees": op_repetees, "choix": op_choix, "format_date": op_format_date, "statistiques": op_statistiques,
+    "executer": op_executer, "compter": op_compter, "total": op_total, "resumer": op_resumer, "valeurs": op_valeurs, "repetees": op_repetees, "choix": op_choix, "combinaisons": op_combinaisons, "format_date": op_format_date, "statistiques": op_statistiques,
     "statistiques_vue": op_statistiques_vue,
     "feuilles": op_feuilles, "convertir": op_convertir, "exporter": op_exporter, "refactoriser": op_refactoriser,
 }
