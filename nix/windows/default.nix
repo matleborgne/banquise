@@ -6,7 +6,7 @@
 , lib, stdenvNoCC, fetchurl, pkgsCross, python314, glib, librsvg, imagemagick, unzip, zstd, zip }:
 
 let
-  version = "1.0.0b9";
+  version = "1.0.0b10";
   composants = map fetchurl (lib.importJSON (if sansPython then ./composants-light.json else ./composants.json));
   genre = if sansPython then "light" else "portable";
   cc = pkgsCross.mingw-msvcrt-x86_64.stdenv.cc;

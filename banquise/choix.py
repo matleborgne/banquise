@@ -9,38 +9,70 @@ from . import glisser
 PUCES_MAX = 60  # au-delà, le reste est seulement compté
 
 
-def deroulant(choix, defaut=None, rappel=None, details=None) -> Gtk.DropDown:
-    """Liste déroulante dont `valeur()` rend la clé choisie ; `details` : un mot discret par choix, son type par exemple."""
-    cles, details = [c[0] for c in choix], details or {}
-    w = Gtk.DropDown(model=Gtk.StringList.new([c[1] for c in choix]), expression=Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
-    if len(choix) > 8:
-        w.set_enable_search(True)
-        w.set_search_match_mode(Gtk.StringFilterMatchMode.SUBSTRING)
+LARGEUR_BOUTON, LARGEUR_LISTE = 210, 460  # pixels ; au-delà, le milieu du texte est abrégé
+
+
+def elargir(w, details=None):
+    """Donne à une liste déroulante la largeur de son choix le plus long, et non celle du choix affiché.
+
+    Pour un `Gtk.DropDown` ou une `Adw.ComboRow` de textes, même si ses choix changent ensuite.
+    """
+    details, connue = details or {}, [None, -1, 0]
+
+    def largeur(label):
+        m = w.get_model()
+        n = m.get_n_items() if m else 0
+        if connue[:2] != [m, n]:
+            textes = sorted((m.get_item(i).get_string() for i in range(n)), key=len)[-40:]
+            connue[:] = [m, n, max((label.create_pango_layout(t).get_pixel_size()[0] for t in textes), default=0) + 2]
+        return connue[2]
 
     def fabrique(liste):
         f = Gtk.SignalListItemFactory()
 
         def preparer(_f, item):
             boite = Gtk.Box(spacing=9)
-            boite.append(Gtk.Label(xalign=0, hexpand=True, ellipsize=Pango.EllipsizeMode.MIDDLE, width_chars=6 if not liste else -1, max_width_chars=40 if liste else 18))
+            boite.append(Gtk.Label(xalign=0, hexpand=True, ellipsize=Pango.EllipsizeMode.MIDDLE))
             if liste:
                 boite.append(Gtk.Label(css_classes=["dim-label", "caption"]))
+                coche = Gtk.Image(icon_name="object-select-symbolic")
+                w.connect("notify::selected", lambda *_: cocher(item, coche))
+                boite.append(coche)
             item.set_child(boite)
 
+        def cocher(item, coche):
+            coche.set_opacity(1 if item.get_item() and w.get_selected_item() is item.get_item() else 0)
+
         def lier(_f, item):
-            nom = item.get_item().get_string()
-            texte = item.get_child().get_first_child()
+            nom, boite = item.get_item().get_string(), item.get_child()
+            texte = boite.get_first_child()
             texte.set_label(nom)
-            texte.set_tooltip_text(nom if len(nom) > 18 and not liste else None)
+            voulue, maximum = largeur(texte), LARGEUR_LISTE if liste else LARGEUR_BOUTON
+            texte.set_size_request(min(voulue, maximum), -1)
+            texte.set_tooltip_text(nom if voulue > maximum and not liste else None)
             if liste:
                 texte.get_next_sibling().set_label(details.get(nom, ""))
+                cocher(item, boite.get_last_child())
 
         f.connect("setup", preparer)
         f.connect("bind", lier)
         return f
 
-    w.set_factory(fabrique(False))
+    if isinstance(w, Gtk.DropDown):
+        w.set_factory(fabrique(False))
     w.set_list_factory(fabrique(True))
+    return w
+
+
+def deroulant(choix, defaut=None, rappel=None, details=None) -> Gtk.DropDown:
+    """Liste déroulante dont `valeur()` rend la clé choisie ; `details` : un mot discret par choix, son type par exemple."""
+    cles = [c[0] for c in choix]
+    w = Gtk.DropDown(model=Gtk.StringList.new([c[1] for c in choix]), expression=Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
+    if len(choix) > 8:
+        w.set_enable_search(True)
+        w.set_search_match_mode(Gtk.StringFilterMatchMode.SUBSTRING)
+
+    elargir(w, details)
     w.set_selected(cles.index(defaut) if defaut in cles else 0 if cles else Gtk.INVALID_LIST_POSITION)
     w.valeur = lambda: cles[w.get_selected()] if w.get_selected() < len(cles) else ""
     if rappel:

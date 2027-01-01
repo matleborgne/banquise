@@ -9,7 +9,7 @@ from gi.repository import Adw, GLib, GObject, Gtk
 
 from . import actions, conversion
 from .affichage import cellule, nombre, numerique
-from .choix import ChoixMultiple, deroulant
+from .choix import ChoixMultiple, deroulant, elargir
 from .formule import FONCTIONS, FormuleErreur, crochets
 from .operations import OPERATIONS, Champ, Operation, SaisieErreur, libelle_type, paire_probable
 from .outils import FenetreOutil, bandeau, barre_choix, teinter
@@ -58,7 +58,7 @@ def condition(colonne: str, dtype: str, comparateur: str, saisie: str) -> str:
 
 def _combo(titre, choix, defaut=None, rappel=None):
     """ComboRow dont `valeur()` rend la clé du choix."""
-    ligne = Adw.ComboRow(title=titre, model=Gtk.StringList.new([c[1] for c in choix]))
+    ligne = elargir(Adw.ComboRow(title=titre, model=Gtk.StringList.new([c[1] for c in choix])))
     if len(choix) > 8:
         ligne.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
         ligne.set_enable_search(True)
@@ -306,6 +306,76 @@ class FormatDate(Adw.EntryRow):
         return self.get_text().strip() if self.get_visible() else ""
 
 
+class Remplacements(Gtk.Box):
+    """Caractères à remplacer dans un texte avant de le lire comme un nombre."""
+
+    def __init__(self, paires, rappel):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6, visible=False)
+        self.libre = not paires  # tant que l'utilisateur n'a rien touché, la proposition peut changer
+        self.rappel, self._auto, self.lignes = rappel, False, []
+        self.exemple = Gtk.Label(xalign=0, wrap=True, css_classes=["dim-label", "caption"], margin_start=3)
+        self.append(self.exemple)
+        liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
+        self.pourcent = Adw.SwitchRow(title="Lire les pourcentages", subtitle="« 20 % » devient 0,2")
+        self.pourcent.connect("notify::active", self._change)
+        liste.append(self.pourcent)
+        self.append(liste)
+        self.zone = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.append(self.zone)
+        plus = Gtk.Button(child=Adw.ButtonContent(icon_name="list-add-symbolic", label="Remplacer des caractères"), css_classes=["flat"], halign=Gtk.Align.START)
+        plus.connect("clicked", lambda *_: (self._ajouter("", ""), self.lignes[-1][1].grab_focus(), self._change()))
+        self.append(plus)
+        self._mettre(paires)
+
+    def _ajouter(self, avant, apres):
+        ligne = Gtk.Box(spacing=6)
+        a = Gtk.Entry(text=avant, placeholder_text="kg, par exemple", width_chars=8, hexpand=True, activates_default=True)
+        b = Gtk.Entry(text=apres, placeholder_text="rien", width_chars=8, hexpand=True, activates_default=True)
+        a.update_property([Gtk.AccessibleProperty.LABEL], ["Caractères à remplacer"])
+        b.update_property([Gtk.AccessibleProperty.LABEL], ["Remplacés par"])
+        retirer = Gtk.Button(icon_name="user-trash-symbolic", css_classes=["flat"], tooltip_text="Retirer ce remplacement")
+        for w in (Gtk.Label(label="Remplacer", css_classes=["dim-label"], margin_start=3), a, Gtk.Label(label="par", css_classes=["dim-label"]), b, retirer):
+            ligne.append(w)
+        entree = (ligne, a, b)
+        self.lignes.append(entree)
+        self.zone.append(ligne)
+        for w in (a, b):
+            w.connect("changed", self._change)
+        retirer.connect("clicked", lambda *_: (self.lignes.remove(entree), self.zone.remove(ligne), self._change()))
+
+    def _mettre(self, paires):
+        self._auto = True
+        for ligne, *_ in self.lignes:
+            self.zone.remove(ligne)
+        self.lignes = []
+        self.pourcent.set_active(conversion.POURCENT in paires)
+        for a, b in paires:
+            if [a, b] != conversion.POURCENT:
+                self._ajouter(a, b)
+        self._auto = False
+
+    def proposer(self, paires):
+        if self.libre and paires != self.valeur():
+            self._mettre(paires)
+            self.rappel()
+
+    def _change(self, *_):
+        if not self._auto:
+            self.libre = False
+            self.rappel()
+
+    def montrer(self, type_):
+        """Un pourcentage n'a pas de sens dans un entier."""
+        self.pourcent.get_parent().set_visible(type_ == "Float64")
+        self.set_visible(True)
+
+    def valeur(self):
+        if not self.get_visible():
+            return []
+        pourcent = [conversion.POURCENT] if self.pourcent.get_active() and self.pourcent.get_parent().get_visible() else []
+        return pourcent + [[a.get_text(), b.get_text()] for _, a, b in self.lignes if a.get_text()]
+
+
 class LignesRepetees(Gtk.Box):
     """Suite de petites phrases à compléter, comme « Somme de montant », que l'on ajoute et retire."""
 
@@ -336,6 +406,9 @@ class LignesRepetees(Gtk.Box):
                 liste.append(w)
                 w.bind_property("visible", liste, "visible", GObject.BindingFlags.SYNC_CREATE)
                 carte.append(liste)
+                continue
+            if s.genre == "remplacements":
+                carte.append(w)
                 continue
             w.mot = None
             if s.mot:
@@ -422,9 +495,10 @@ class Formulaire(FenetreOutil):
     """
 
     def __init__(self, op: Operation, table: str, tables: dict, params: dict | None, cible: str | None, verifier, valeurs, valider, repetees=None, format_date=None):
-        hauteur = {"correspondance": 690, "regrouper": 660, "vers_long": 720, "colonne": 660, "joindre": 640}.get(op.id, 520)
-        super().__init__(op.titre, 760, hauteur, f"formulaire_{op.id}2")
-        famille, action = actions.trouver(op.id)
+        hauteur = {"correspondance": 690, "regrouper": 660, "vers_long": 720, "colonne": 660, "joindre": 640}.get(op.id, min(330 + 56 * len(op.champs), 720) if op.id.startswith("module:") else 520)
+        super().__init__(op.titre, 760, hauteur, f"formulaire_{'module' if op.id.startswith('module:') else op.id}2")
+        self.module = op.id.startswith("module:")
+        famille, action = ("modules", actions.Action(op.id, op.titre, op.icone, op.fiche.aide or op.titre)) if self.module else actions.trouver(op.id)
         teinter(self, famille)
         self.op, self.table, self.tables = op, table, tables
         self.verifier, self.valeurs, self.valider = verifier, valeurs, valider
@@ -499,7 +573,7 @@ class Formulaire(FenetreOutil):
             if champ.genre == "valeurs":
                 self._suivre_valeurs(champ)
             if champ.genre == "table":
-                self.widgets[champ.nom].connect("notify::selected", lambda *_: self._autre_table() if op.id == "joindre" else self._autre_correspondance())
+                self.widgets[champ.nom].connect("notify::selected", lambda *_, nom=champ.nom: self._autre_table() if op.id == "joindre" else self._autre_source(nom) if self.module else self._autre_correspondance())
         self.connect("map", lambda *_: self._focus())
         self.changer()
 
@@ -517,13 +591,15 @@ class Formulaire(FenetreOutil):
 
     def _colonnes(self, champ):
         table = self.table
-        if champ.source and champ.source in self.widgets and self.op.id in ("joindre", "correspondance"):
+        if champ.source and champ.source in self.widgets and (self.module or self.op.id in ("joindre", "correspondance")):
             table = self.widgets[champ.source].valeur()
         return self.tables.get(table, [])
 
     def _colonne_probable(self, champ):
         """Colonne proposée d'office : même nom des deux côtés d'une jointure, nombre pour un calcul."""
         colonnes = self._colonnes(champ)
+        if self.module:
+            return self.op.proposer(champ, colonnes)
         if self.op.id == "remplir":
             return next((c for c, t in colonnes if numerique(t)), None)
         if self.op.id == "joindre":
@@ -574,12 +650,18 @@ class Formulaire(FenetreOutil):
             elif g == "choix":
                 w = _combo(champ.titre, champ.choix, valeur, r)
             elif g == "colonne":
-                valeur = valeur or self._colonne_probable(champ)
-                w = _combo(champ.titre, [(c, c) for c, _ in self._colonnes(champ)], valeur, r)
+                # En modifiant une étape, un champ facultatif laissé vide le reste.
+                valeur = valeur or (None if self.module and self.edition else self._colonne_probable(champ))
+                aucun = [("", "(aucun)")] if self.module and champ.optionnel else []
+                w = _combo(champ.titre, [*aucun, *((c, c) for c, _ in self._colonnes(champ))], valeur, r)
             else:
                 w = _combo(champ.titre, [(t, t) for t in self.tables if t != self.table], valeur, r)
+            if self.module and champ.aide:
+                w.set_tooltip_text(champ.aide)
             return w
         if g == "colonnes":
+            if self.module and not valeur and not self.edition:
+                valeur = self.op.proposer(champ, self._colonnes(champ))
             vide = {"dedoublonner": "Tous les champs", "retirer_vides": "Tous les champs", "regrouper": "Toute la table, en une seule ligne"}.get(self.op.id, "Cliquez pour choisir des champs")
             return ChoixMultiple(champ.titre, [(c, c, libelle_type(t)) for c, t in self._colonnes(champ)], valeur, r, champ.aide, vide)
         if g == "tables":
@@ -590,6 +672,8 @@ class Formulaire(FenetreOutil):
             return LignesRepetees(champ, self._widget, valeur, r, {"convertir": self._suivre_format, "regrouper": self._suivre_calcul, "renommer": self._suivre_nom}.get(self.op.id))
         if g == "format_date":
             return FormatDate(valeur or "", r)
+        if g == "remplacements":
+            return Remplacements([list(x) for x in valeur or []], r)
         if g == "valeurs":
             return ValeursDistinctes(champ, self.valeurs, valeur, r)
         raise NotImplementedError(g)
@@ -622,14 +706,28 @@ class Formulaire(FenetreOutil):
         maj()
 
     def _suivre_format(self, champs):
-        """Le format n'est demandé que s'il faut lire ou écrire une date, et il est deviné dans les données."""
-        colonne, type_, w = champs["colonne"], champs["type"], champs["format"]
+        """Le format n'est demandé que s'il faut lire ou écrire une date, les remplacements que pour lire un nombre. Tout est deviné dans les données."""
+        colonne, type_, w, remplacer = champs["colonne"], champs["type"], champs["format"], champs["remplacer"]
 
         def maj(*_):
             nom = colonne.valeur()
             origine = conversion.origine(dict(self.tables.get(self.table, [])).get(nom, ""))
             usage = conversion.usage_format(type_.valeur(), origine)
             w.set_visible(bool(usage))
+            nombre_lu = conversion.accepte_remplacements(type_.valeur(), origine)
+            remplacer.montrer(type_.valeur()) if nombre_lu else remplacer.set_visible(False)
+            remplacer.exemple.set_visible(False)
+
+            def nombres(r):
+                if colonne.valeur() != nom or "echec" in r or not remplacer.get_visible():
+                    return
+                if r["exemples"]:
+                    remplacer.exemple.set_label("Écrit ainsi dans ce champ : " + "   ".join(f"« {x[:30]} »" for x in r["exemples"]))
+                    remplacer.exemple.set_visible(True)
+                remplacer.proposer(r["remplacer"])
+
+            if nombre_lu and self.format_date:
+                self.format_date(nom, nombres)
             if usage == "ecrire":
                 w.set_title("Écrire la date sous la forme")
                 if w.libre:
@@ -651,7 +749,7 @@ class Formulaire(FenetreOutil):
                     self.format_date(nom, recu)
 
         def autre_colonne(*_):
-            w.libre = True
+            w.libre = remplacer.libre = True
             maj()
 
         colonne.connect("notify::selected", autre_colonne)
@@ -672,6 +770,24 @@ class Formulaire(FenetreOutil):
         parent.remove(ancien)
         parent.insert_child_after(nouveau, avant)
         self.widgets["cles"] = nouveau
+        self.changer()
+
+    def _autre_source(self, table):
+        """Une autre table est choisie dans un module : proposer ses champs."""
+        for champ in self.op.champs:
+            if champ.source != table:
+                continue
+            ancien = self.widgets[champ.nom]
+            neuf = self.widgets[champ.nom] = self._widget(champ, None)
+            parent = ancien.get_parent()
+            if isinstance(ancien, Gtk.ListBoxRow):
+                place = ancien.get_index()
+                parent.remove(ancien)
+                parent.insert(neuf, place)
+            else:
+                avant = ancien.get_prev_sibling()
+                parent.remove(ancien)
+                parent.insert_child_after(neuf, avant)
         self.changer()
 
     # -- ramener une valeur --

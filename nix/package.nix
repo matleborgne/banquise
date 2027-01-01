@@ -5,12 +5,12 @@
 
 python3Packages.buildPythonApplication {
   pname = "banquise";
-  version = "1.0.0b9";
+  version = "1.0.0b10";
   pyproject = true;
 
   src = lib.fileset.toSource {
     root = ../.;
-    fileset = lib.fileset.unions [ ../pyproject.toml ../README.md ../LICENSE ../banquise ../data ../tests ];
+    fileset = lib.fileset.unions [ ../pyproject.toml ../README.md ../LICENSE ../banquise ../data ../demo ../tests ];
   };
 
   build-system = [ python3Packages.setuptools ];

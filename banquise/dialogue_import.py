@@ -9,6 +9,7 @@ from gi.repository import Adw, GLib, Gtk
 
 from . import conversion, importer, sources
 from .affichage import numerique, taille
+from .choix import elargir
 from .decoupe import Decoupe
 from .formulaires import FormatDate, _combo
 from .importer import IGNORER
@@ -78,7 +79,7 @@ class DialogueImport(FenetreOutil):
         self.encodage = _combo("Encodage", ENCODAGES_DBF if genre == "dbf" else importer.ENCODAGES, None, lambda: self._relire("encodage"))
         self.separateur = _combo("Séparateur", importer.SEPARATEURS, None, lambda: self._relire("separateur"))
         self.virgule = _combo("Décimales", [(True, "Virgule : 1,5"), (False, "Point : 1.5")], None, lambda: self._relire("virgule"))
-        self.choix = Adw.ComboRow(title=CHOIX.get(genre, ("", ""))[1])
+        self.choix = elargir(Adw.ComboRow(title=CHOIX.get(genre, ("", ""))[1]))
         self.choix.connect("notify::selected", lambda *_: self._relire("choix"))
         self.choix_cles: list = []
         self.sauter = _spin("Lignes à sauter", "Avant les titres", lambda: self._relire("sauter"))

@@ -36,7 +36,7 @@ class Pas:
 
 
 def _pas(e: script.Etape, table: str, texte: str) -> Pas:
-    if e.genre != "operation" or e.table != table or e.cible != table:
+    if e.genre != "operation" or e.operation.startswith("module:") or e.table != table or e.cible != table:
         return Pas(e)
     p, op = e.params, e.operation
     if " ".join(texte.split()) != " ".join(OPERATIONS[op].ecrire(table, p).split()):

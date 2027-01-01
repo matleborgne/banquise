@@ -6,7 +6,7 @@ import polars as pl
 import pytest
 
 pytest.importorskip("gi")
-from banquise import script  # noqa: E402
+from banquise import actions, menu_valeur, script  # noqa: E402
 from banquise.menu_valeur import filtres, libelle, totaux  # noqa: E402
 from banquise.moteur import _valeur  # noqa: E402
 from banquise.operations import OPERATIONS  # noqa: E402
@@ -64,7 +64,35 @@ def test_valeurs_sans_filtre():
     assert libelle("x" * 50, "String") == "« " + "x" * 27 + "… »"
 
 
+COLONNES = [["k", "Int64"], ["a", "Int64"], ["t", "String"], ["b", "Float64"]]
+
+
 def test_totaux():
-    m = totaux(["k"], [["k", "Int64"], ["a", "Int64"], ["t", "String"], ["b", "Float64"]])
-    s = m.get_item_link(0, "section")
-    assert s.get_n_items() == 2
+    titres = [e.titre for e in totaux(["k"], COLONNES).entrees()]
+    assert titres == ["Nombre de lignes", "Somme de tous les nombres", "Somme de a", "Somme de b", "Choisir les calculs…"]
+
+
+def _menus():
+    champ = menu_valeur.colonne("a", "Int64", True, False, True, COLONNES)
+    yield champ
+    yield menu_valeur.colonne("t", "String", False, True, False, COLONNES)
+    yield menu_valeur.construire("a", "Int64", 3, COLONNES, champ)
+    yield menu_valeur.construire("t", "String", None, COLONNES, champ, True)
+    yield menu_valeur.construire("l", "List(Int64)", "[1]", COLONNES, champ)
+    yield menu_valeur.selection(["a", "b"], COLONNES, [])
+    yield menu_valeur.selection(["t", "a", "b"], COLONNES, ["t", "a", "b"])
+
+
+def test_clic_droit_range_comme_les_menus_du_haut():
+    """Chaque entrée est dans le groupe, donc la couleur, de la même action en haut de la fenêtre."""
+    for menu in _menus():
+        assert len({e.titre for e in menu.entrees()}) == len(menu.entrees())
+        for groupe in menu.groupes:
+            assert groupe and all(entrees for _, entrees, *_ in groupe)
+            for famille, entrees, *_ in groupe:
+                assert famille in actions.FAMILLES
+                for e in entrees:
+                    ident = actions.PAREILLES.get(e.cible[0], e.cible[0])
+                    fiche = actions.trouver(ident)[1]
+                    if fiche and e.titre != "Regrouper":
+                        assert actions.trouver(ident)[0] == famille, e

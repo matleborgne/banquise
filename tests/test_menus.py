@@ -22,7 +22,7 @@ def test_toutes_les_operations_ont_une_place():
 
 def test_familles_connues():
     familles = {famille for menu in (actions.FICHIERS, actions.TABLE, actions.CHAMP) for colonne in menu for famille, _ in colonne}
-    assert familles == set(actions.FAMILLES)
+    assert familles | {"modules"} == set(actions.FAMILLES)  # le menu « Modules » se remplit tout seul
 
 
 def test_chaque_action_retrouve_sa_couleur():

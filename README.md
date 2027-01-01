@@ -43,7 +43,11 @@ Ces versions servent à essayer. Les composants viennent de conda-forge et de Py
 
 ## Utiliser
 
-Trois menus, en haut à gauche, rangent les actions selon ce sur quoi elles agissent. Chaque action n'est que dans un seul d'entre eux.
+Le premier bouton, en haut à gauche, change de type de travail : **Traitement de données** (Ctrl+1) ou **Assemblage de fichiers** (Ctrl+2). Rien n'est fermé : chaque travail se retrouve comme vous l'avez laissé, et un message prévient quand un assemblage se termine pendant que vous êtes ailleurs.
+
+![Le bouton qui change de type de travail](images/bascule.png)
+
+Dans le traitement de données, trois menus rangent les actions selon ce sur quoi elles agissent. Chaque action n'est que dans un seul d'entre eux.
 
 ![Le menu Table : une couleur et un intitulé par type d'action](images/menu_table.png)
 
@@ -51,7 +55,7 @@ Trois menus, en haut à gauche, rangent les actions selon ce sur quoi elles agis
 - **Table** : ce qui agit sur les lignes ou sur toute la table. Filtrer, trier, supprimer les doublons, regrouper, tableau croisé, joindre, empiler, choisir les champs…
 - **Champ** : ce qui agit sur un ou plusieurs champs. Cliquez d'abord sur leur titre, et le menu rappelle sur lesquels il agit. Ajouter un champ, ramener une valeur, changer le type, remplir les vides, renommer, supprimer, statistiques, format, figer, masquer.
 
-La couleur d'un groupe indique le type d'action : bleu pour trier et filtrer, orange pour nettoyer, vert pour calculer et résumer, violet pour combiner des tables, rose pour organiser les champs, gris pour ce qui ne change pas les données. Chaque étape, à droite, porte la couleur de son action. La fenêtre qui s'ouvre aussi. Le bas du menu explique l'action survolée.
+La couleur d'un groupe indique le type d'action : bleu pour trier et filtrer, orange pour nettoyer, vert pour calculer et résumer, violet pour combiner des tables, rose pour organiser les champs, gris pour ce qui ne change pas les données. Chaque étape, à droite, porte la couleur de son action. La fenêtre qui s'ouvre aussi, et le clic droit range ses actions de la même façon. Le bas du menu explique l'action survolée.
 
 Dans ces fenêtres, « Choisir » ouvre une liste à cocher, avec une recherche. Les champs choisis s'affichent en étiquettes, que l'on glisse pour changer leur ordre. Chaque étape est essayée avant d'être ajoutée : si l'opération est impossible, un décimal multiplié par un texte par exemple, le message dit pourquoi et la table ne change pas.
 
@@ -64,18 +68,21 @@ Dans ces fenêtres, « Choisir » ouvre une liste à cocher, avec une recherche.
 - **×**, sur un onglet, ferme la table et retire ses étapes du script. Si une autre table s'en sert, seul l'onglet se ferme, et le bouton « 1 fermée » permet de le rouvrir. Le fichier n'est jamais touché.
 - **Onglets** : glissez un onglet pour le déplacer. Double clic, ou clic droit puis « Renommer », pour changer le nom de la table : le script suit partout. Un nom n'a que des lettres sans accent, des chiffres et `_`.
 - **+**, après le dernier champ, propose un champ calculé, ou une valeur ramenée d'une autre table comme avec RECHERCHEV. Le premier ouvre la barre « nom = formule » (directement : Ctrl+=). Pendant la saisie, **un clic sur un titre de champ l'ajoute à la formule** : cliquez sur `ht`, tapez `+`, cliquez sur `tva`, puis Entrée. Échap abandonne.
-- **+ dans une totalisation** propose en plus « Ajouter depuis la source… » : cochez d'autres champs de la table de départ, le TTC par exemple, et ils sont totalisés avec les autres.
+- **+ dans une table regroupée** propose en plus « Ajouter depuis la source… » : cochez d'autres champs de la table de départ, le TTC par exemple, et ils sont totalisés avec les autres.
 - **Champ calculé** (marqué *ƒx*) : cliquez sur son titre pour revoir son calcul et le modifier.
-- **Titres de champs** : un clic choisit le champ. Ctrl+clic, Maj+clic ou glisser en choisissent plusieurs. Un clic droit ouvre les actions : trier, filtrer, totaliser, masquer, figer, renommer, format d'affichage, etc.
+- **Titres de champs** : un clic choisit le champ. Ctrl+clic, Maj+clic ou glisser en choisissent plusieurs. Un clic droit ouvre les actions : trier, filtrer, nettoyer, regrouper, renommer, masquer, figer, etc. Ils ont les mêmes groupes, les mêmes noms et les mêmes couleurs que les menus du haut. Les flèches du clavier passent d'une action à l'autre.
 - **Flèche d'un titre** (ou Alt+↓ dans le champ) : trier, ou filtrer en cochant les valeurs à garder, comme dans Excel. Une recherche suivie de « Appliquer » ne garde que ses résultats. Au-delà de 5 000 valeurs, la liste est partielle, mais la recherche porte sur toute la table.
-- **Changer le type** : choisissez seulement le type voulu, « Date » ou « Décimal » par exemple. Pour une date, le format est deviné et reste libre : `JJ/MM/AAAA`, `AAAAMMJJ`, `AAAA-MM-JJ hh:mm`… Une date redevient un texte dans le format de votre choix.
+- **Changer le type** : choisissez seulement le type voulu, « Date » ou « Décimal » par exemple. Pour une date, le format est deviné et reste libre : `JJ/MM/AAAA`, `AAAAMMJJ`, `AAAA-MM-JJ hh:mm`… Une date redevient un texte dans le format de votre choix. Pour un nombre, « 20 % » devient 0,2. Les unités (« 12 kg ») et les points de milliers (« 1.234,56 ») sont repérés, et le remplacement proposé. Vous pouvez en ajouter d'autres, appliqués dans l'ordre avant la lecture.
 - **Filtres actifs** : les champs filtrés sont en jaune avec un entonnoir, et chaque filtre est rappelé au-dessus de la table, à modifier ou à retirer.
 - **Figer** : clic droit sur une cellule, un titre ou un numéro de ligne. Les champs figés passent à gauche.
 - **Chercher un champ**, avec la loupe au-dessus des numéros de ligne (Ctrl+K) : tapez « Date » et seuls `DateCompta`, `DatePiece`, etc. restent à l'écran. Les accents et les majuscules ne comptent pas, plusieurs mots doivent tous être présents, et une virgule sépare plusieurs recherches. Ctrl+A dans la table choisit ensuite tous les champs visibles, pour changer leur type d'un coup. La loupe reste colorée tant que des champs sont écartés. La table et ses calculs ne changent pas, mais « Statistiques » et « Exporter en Excel » suivent ce qui est à l'écran.
 - **Masquer** ne change que la vue : le champ reste dans la table et dans les calculs. « 2 masqués », sous la table, les fait revenir.
 - **Double clic** sur une cellule : ne garde que les lignes qui ont cette valeur. Un second double clic sur cette valeur retire le filtre.
-- **Double clic dans un tableau croisé ou une totalisation** : ouvre l'onglet des données de départ, filtré sur ce que vous avez choisi. Une étiquette ou un titre de champ filtre sur sa valeur ; un résultat montre les lignes qui l'ont produit. Le tableau croisé ne change pas, et le détail suivant remplace le précédent.
-- **Clic droit** sur une cellule : garder ou retirer cette valeur, plus grand, plus petit, même mois ou même année, totaliser d'autres champs, remplacer la valeur, et tout ce que propose le titre du champ.
+- **Double clic dans un tableau croisé ou une table regroupée** : ouvre l'onglet des données de départ, filtré sur ce que vous avez choisi. Une étiquette ou un titre de champ filtre sur sa valeur ; un résultat montre les lignes qui l'ont produit. Le tableau croisé ne change pas, et le détail suivant remplace le précédent.
+- **Clic droit** sur une cellule : garder ou retirer cette valeur, plus grand, plus petit, même mois ou même année, remplacer la valeur, regrouper, et toutes les actions du champ dans le même menu.
+
+![Le clic droit sur une valeur](images/clic-droit.png)
+
 - **Statistiques** et **Exporter en Excel**, sous la table, portent sur toute la vue actuelle, pas seulement sur les lignes affichées, et sans les champs masqués. Les statistiques s'ouvrent dans un onglet.
 - **Sous la table** : le nombre total de lignes, ou de lignes filtrées, et de champs. Cliquez sur un titre pour ajouter le nombre de vides du champ, avec la somme et la moyenne d'un nombre, ou la première et la dernière date. « Afficher » règle combien de lignes sont montrées (200 au départ).
 - Les fenêtres se déplacent, s'agrandissent et gardent leur taille. Pendant qu'une formule y est écrite, les titres de la table restent cliquables derrière.
@@ -110,7 +117,7 @@ Dans ces fenêtres, « Choisir » ouvre une liste à cocher, avec une recherche.
 
 ### Assembler des fichiers
 
-« Fichiers », puis « Assembler des fichiers… », réunit des milliers de fichiers présentés différemment en une seule table Parquet.
+« Assemblage de fichiers », par le premier bouton en haut à gauche, réunit des milliers de fichiers présentés différemment en une seule table Parquet.
 
 1. **Choisissez un dossier** (ou des fichiers). Les formats peuvent être mélangés. Pour chaque fichier, l'encodage, le séparateur, la ligne de titres, les colonnes décalées et le genre de chaque champ sont devinés.
 2. **Confirmez les correspondances.** « Mt HT », « MontantHT » et « Net Amount » sont réunis d'après leur nom et leur contenu. Deux titres présents dans un même fichier ne le sont jamais. Seules les propositions incertaines portent un triangle : confirmez-les ou déplacez-les. L'onglet « Fichiers » regroupe les fichiers qui ont les mêmes titres et permet une correction pour eux seuls.
@@ -129,12 +136,66 @@ Dans ces fenêtres, « Choisir » ouvre une liste à cocher, avec une recherche.
 Exemple : la table `ventes` n'a que le code TVA, et `codes_tva` donne le taux de chaque code.
 
 1. Ouvrez les deux tables et allez sur `ventes`.
-2. « Joindre », puis « Ramener une valeur », ou clic droit sur le titre `code_tva`.
+2. « Champ », puis « Ramener une valeur », ou clic droit sur le titre `code_tva`.
 3. Choisissez la référence et la valeur dans la table de correspondance, puis la même référence dans votre table.
 
 ![Ramener le taux de TVA depuis son code](images/correspondance.png)
 
 Seul le champ choisi est ajouté, et le nombre de lignes ne change pas. La fenêtre signale les lignes sans correspondance et les références qui ont plusieurs valeurs (la première est alors gardée).
+
+### Modules : ajouter ses propres outils
+
+Le menu « Modules » contient ce que vous ajoutez. Il y en a de trois sortes.
+
+| Sorte | Ce que c'est | Se partage en |
+| --- | --- | --- |
+| Script | Un traitement en une étape, avec ses réglages. Exemple : vérifier les taux de TVA. | un fichier `.py` |
+| Modèle | Des étapes prêtes à l'emploi, à poser sur une table. Chacune reste modifiable. | un fichier `.py` |
+| Module complet | Une fonction en plus, avec sa propre vue. | un `.zip`, ou son dossier |
+
+![Le menu Modules](images/modules.png)
+
+- **Ajouter un module reçu** : par le menu, ou en glissant le fichier dans la fenêtre. Un module est un programme, il peut donc agir sur vos fichiers. L'application montre son code et ce qu'elle y repère (accès aux fichiers, à internet, à d'autres programmes) avant de l'ajouter, et ne lance rien sans votre accord. Ce repérage n'est pas une garantie : n'ajoutez que des modules de personnes en qui vous avez confiance. Si le fichier change ensuite, l'accord est redemandé.
+- **Transformer un script Python** : un script qui ouvre un fichier avec Polars, le travaille et enregistre le résultat devient un script du menu. L'ouverture est remplacée par la table affichée, et ses constantes et ses champs deviennent des réglages. Un script écrit avec pandas doit d'abord être réécrit avec Polars.
+- **Faire un modèle** garde les étapes de l'onglet, sans aucune donnée. Sur une table dont les champs portent d'autres noms, l'application propose les correspondances.
+- **Gérer et partager** : créer le fichier à envoyer, modifier, retirer.
+
+Une étape faite avec un script en garde une copie dans le travail : il se rejoue ailleurs, même sans le module, et une nouvelle version ne change pas un ancien travail. Les modules sont dans `~/.local/share/banquise/modules` sous Linux, et à côté des réglages sous Windows.
+
+#### Écrire un module
+
+Un script est une fonction qui reçoit une table Polars et en rend une. Ses autres paramètres sont les réglages. La fiche `BANQUISE` est facultative :
+
+```python
+import polars as pl
+
+BANQUISE = {
+    "genre": "script",                 # ou "modele", "complet"
+    "titre": "Calculer la TVA",
+    "aide": "Ajoute le montant de TVA",
+    "resultat": "même table",          # ou "nouvelle table"
+    "reglages": {
+        "ht": {"titre": "Montant hors taxe", "genre": "champ"},
+        "taux": {"titre": "Taux, en %", "genre": "nombre"},
+    },
+}
+
+
+def calculer(table, ht, taux=20):
+    return table.with_columns((pl.col(ht) * taux / 100).round(2).alias("tva"))
+```
+
+Genres de réglages : `champ`, `champs`, `nombre`, `nombres`, `texte`, `textes`, `oui_non`, `choix` (avec sa liste `"choix"`) et `table` (un champ de cette table s'indique avec `"dans"`). La table reçue est un `LazyFrame` ; annotez-la `pl.DataFrame` pour la recevoir entière.
+
+Un module complet est un dossier. `module.py` contient la fiche et une fonction `vue(banquise)`, qui rend un widget GTK. `calculs.py` contient des fonctions comme ci-dessus, lancées à part de l'interface. `demo/modules/controle_tva` en est un exemple.
+
+| `banquise.` | Effet |
+| --- | --- |
+| `tables()`, `table_active()` | les tables ouvertes et leurs champs, et celle qui est affichée |
+| `calculer(fonction, table, rappel, **reglages)` | lance une fonction de `calculs.py` ; `rappel` reçoit `colonnes`, `lignes` et `erreur` |
+| `ajouter_table(fonction, table, nom, **reglages)` | ouvre son résultat dans un onglet |
+| `ouvrir(chemin)`, `dire(texte)`, `suivre(fonction)` | ouvre un fichier, affiche un message, prévient quand les tables changent |
+| `tableau()`, `choix_champs(champs, rappel)` | une grille, et de quoi choisir une table et ses champs |
 
 ### Tableau croisé
 
@@ -216,7 +277,7 @@ Chaque fichier est copié une fois en Parquet dans `~/.cache/banquise` (dossier 
 | `moteur.py` | processus de calcul : exécution, cache Parquet, export |
 | `remonter.py` | double clic : filtre posé ou retiré, retour d'un total à ses lignes |
 | `client.py` | lien entre la fenêtre et ce processus |
-| `fenetre.py`, `menus.py`, `outils.py`, `formulaires.py`, `dialogue_import.py`, `dialogue_assemblage.py`, `decoupe.py`, `dialogue_format.py`, `barre_formule.py`, `menu_valeur.py`, `filtre_colonne.py`, `croise.py`, `ajout_source.py`, `onglets.py`, `statistiques.py`, `tableau.py` | interface |
+| `fenetre.py`, `travaux.py`, `menus.py`, `outils.py`, `formulaires.py`, `dialogue_import.py`, `dialogue_assemblage.py`, `decoupe.py`, `dialogue_format.py`, `barre_formule.py`, `menu_valeur.py`, `filtre_colonne.py`, `croise.py`, `ajout_source.py`, `onglets.py`, `statistiques.py`, `tableau.py` | interface |
 | `plateforme.py`, `glisser.py` | ce qui diffère sous Windows |
 | `nix/windows/` | archives pour Windows, portable et light |
 | `demo/` | données fictives et démonstration en six étapes |

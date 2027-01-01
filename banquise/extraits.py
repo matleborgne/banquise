@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
-from . import script
+from . import modules, script
 from .operations import identifiant
 
 GENERIQUE = "lf"
@@ -57,7 +57,7 @@ def _proprietaires(liste: list[Bloc], tables) -> list[set[str] | None]:
     tables = set(tables)
     siens = []
     for b in liste:
-        siens.append((b.ecrits & tables or b.lus & tables) if b.etape.genre != "preparation" or b.ecrits <= set(script.AIDES) and b.ecrits else None)
+        siens.append((b.ecrits & tables or b.lus & tables) if b.etape.genre != "preparation" or b.ecrits and (b.ecrits <= set(script.AIDES) or next(iter(b.ecrits)).startswith(modules.PREFIXE)) else None)
     # Une fonction ou une valeur utile à plusieurs tables se montre avec chacune.
     for _ in liste:
         change = False
@@ -265,7 +265,10 @@ def coller(texte: str, debut: int, fin: int, colle: str) -> tuple[str, str] | No
     ouvertures = _departs(colles)
     if not ouvertures or not _departs(siens):
         return None
-    retirees = {n for b in (*ouvertures, *(b for b in colles if b.etape.genre == "preparation")) for n in range(b.etape.debut - 1, b.etape.fin)}
+    # Un module recopié vient avec les étapes collées, sauf si l'onglet l'a déjà.
+    connus = set().union(*(b.ecrits for b in siens))
+    inutiles = [b for b in colles if b.etape.genre == "preparation" and not (b.etape.fin > b.etape.debut and any(n.startswith(modules.PREFIXE) for n in b.ecrits - connus))]
+    retirees = {n for b in (*ouvertures, *inutiles) for n in range(b.etape.debut - 1, b.etape.fin)}
     reste = "".join(x for n, x in enumerate(script._avec_fin(colle).splitlines(keepends=True)) if n not in retirees)
     # Le début de l'onglet, s'il était dans la sélection, est gardé.
     lignes = texte.splitlines(keepends=True)

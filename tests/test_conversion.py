@@ -58,6 +58,33 @@ def test_convertir(valeurs, type_, format_, attendu, tolerer):
     assert op.ecrire("t", e.params) == code
 
 
+@pytest.mark.parametrize("valeurs, type_, paires, attendu", [
+    (["20%", "5,5 %", "-3\u202f%", "0,2", None, ""], "Float64", [["%", "e-2"]], [0.2, 0.055, -0.03, 0.2, None, None]),
+    (["1.234,56", "12.345.678,9"], "Float64", [[".", ""]], [1234.56, 12345678.9]),
+    (["1,234.56", "0.5"], "Float64", [[",", ""]], [1234.56, 0.5]),
+    (["12 kg", "1 500 kg"], "Int64", [["kg", ""]], [12, 1500]),
+    (["1'234.5", "−7"], "Float64", [["−", "-"], ["'", ""]], [1234.5, -7.0]),
+    (["1,5", "1.234"], "Float64", [], [1.5, 1.234]),
+])
+def test_remplacements_devines(valeurs, type_, paires, attendu):
+    assert conversion.deviner_remplacements([v for v in valeurs if v is not None]) == paires
+    op = OPERATIONS["convertir"]
+    code = op.ecrire("t", {"types": [{"colonne": "a", "type": type_, "origine": "texte", "remplacer": paires}]})
+    ns = {"pl": pl, "t": pl.LazyFrame({"a": valeurs})}
+    exec(code, ns)
+    assert ns["t"].collect()["a"].to_list() == attendu
+    lu = script.etapes(f"import polars as pl\nt = pl.scan_csv('a')\n{code}")[-1].params
+    assert lu["types"][0].get("remplacer", []) == paires and op.ecrire("t", lu) == code
+
+
+def test_remplacement_litteral():
+    """Ni « . », ni « $ », ni les guillemets n'ont de sens caché."""
+    code = OPERATIONS["convertir"].ecrire("t", {"types": [{"colonne": "a", "type": "Float64", "origine": "texte", "remplacer": [['"', ""], ["x$1", "$"], ["(", "-"], [")", ""]]}]})
+    ns = {"pl": pl, "t": pl.LazyFrame({"a": ['"12"', "3x$1", "(4,5)"]})}
+    exec(code, ns)
+    assert ns["t"].collect()["a"].to_list() == [12.0, 3.0, -4.5]
+
+
 def test_valeurs_impossibles():
     ns = {"pl": pl, "t": pl.LazyFrame({"a": ["2024-02-30", "x", "2024-02-03"], "n": ["abc", "1", "2,5"], "b": ["peut-être", "oui", None]})}
     types = [("a", "Date", "AAAA-MM-JJ"), ("n", "Float64", ""), ("b", "Boolean", "")]

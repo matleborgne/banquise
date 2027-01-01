@@ -1,11 +1,12 @@
-"""Catalogue des menus « Fichiers », « Table » et « Champ » : chaque action à un seul endroit.
+"""Catalogue des menus « Fichiers », « Table » et « Champ » : chaque action à un seul endroit. Les menus du clic droit s'en servent aussi.
 
 Une couleur et un intitulé disent le type de chaque action. La liste des étapes reprend la même couleur.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 
 from .operations import OPERATIONS
 
@@ -19,6 +20,7 @@ FAMILLES = {
     "voir": "Consulter, sans rien changer",
     "donnees": "Données",
     "travail": "Travail en cours",
+    "modules": "Modules",
 }
 
 
@@ -30,6 +32,31 @@ class Action:
     aide: str
     touche: str = ""
     choix: bool = False  # demande une colonne déjà choisie
+
+
+@dataclass(frozen=True)
+class Entree:
+    """Une ligne d'un menu du clic droit : une action de la fenêtre et sa cible, une fonction, ou un autre menu."""
+
+    titre: str
+    icone: str
+    action: str = ""
+    cible: tuple[str, str] = ("", "")
+    detail: str = ""
+    faire: Callable | None = None
+    sous: Menu | None = None
+
+
+@dataclass(frozen=True)
+class Menu:
+    """`groupes` : des colonnes de (type d'action, entrées), ou (type, entrées, intitulé) ; `pied` : entrées hors des groupes."""
+
+    titre: str
+    groupes: list = field(default_factory=list)
+    pied: list = field(default_factory=list)
+
+    def entrees(self) -> list[Entree]:
+        return [e for colonne in self.groupes for _, entrees, *_ in colonne for e in entrees] + list(self.pied)
 
 
 def _op(ident, aide, titre="", touche=""):
@@ -116,3 +143,18 @@ def trouver(ident: str) -> tuple[str, Action | None]:
                     if a.id == ident:
                         return famille, a
     return FAMILLE_DE.get(ident, "voir"), None
+
+
+# Actions d'un clic droit qui n'ont pas besoin de fenêtre, et n'ont donc pas d'entrée en haut.
+ICONES = {
+    "asc": "view-sort-ascending-symbolic", "desc": "view-sort-descending-symbolic", "defiltrer": "edit-clear-all-symbolic",
+    "regrouper": "view-grid-symbolic", "demasquer": "view-reveal-symbolic", "isoler": "view-conceal-symbolic", "copier": "edit-copy-symbolic", "excel": "x-office-spreadsheet-symbolic",
+}
+# Même action qu'une entrée du haut, sous le nom que lui donne le clic droit.
+PAREILLES = {"formule": "colonne", "somme": "colonne", "moyenne": "colonne", "assembler": "colonne", "doublons": "dedoublonner", "pleines": "retirer_vides", "long": "vers_long", "liberer": "figer", "figer-jusqu": "figer", "remplacer": "remplir"}
+
+
+def entree(ident: str, argument: str = "", titre: str = "", action: str = "win.entete", sous: Menu | None = None) -> Entree:
+    """Entrée de clic droit : le nom et l'icône viennent des menus du haut, sauf un titre plus précis."""
+    fiche = trouver(PAREILLES.get(ident, ident))[1]
+    return Entree(titre or fiche.titre, ICONES.get(ident) or fiche.icone, action, (ident, argument), sous=sous)

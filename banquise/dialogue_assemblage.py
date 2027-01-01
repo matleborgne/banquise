@@ -1,6 +1,6 @@
 """Assembler des fichiers : choisir un dossier, confirmer ce qui a été deviné, obtenir une table Parquet.
 
-`ouvrir(fenetre, a_la_fin)` montre la fenêtre ; `a_la_fin(chemin)` reçoit la table Parquet à ouvrir. Aucune table n'a besoin d'être ouverte.
+`VueAssemblage` est un type de travail de la fenêtre (voir travaux.py). Quitter cette vue n'arrête rien.
 """
 
 from __future__ import annotations
@@ -15,8 +15,8 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from . import config
 from .affichage import cellule, nombre, taille
+from .choix import elargir
 from .client import Client
-from .outils import FenetreOutil, teinter
 from .plateforme import chemin_simple
 from .rapprocher import IGNORE, Plan
 from .tableau import Tableau
@@ -70,11 +70,12 @@ def _defilant(enfant, **plus) -> Gtk.ScrolledWindow:
     return Gtk.ScrolledWindow(child=enfant, hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False, **plus)
 
 
-class FenetreAssemblage(FenetreOutil):
-    def __init__(self, a_la_fin):
-        super().__init__("Assembler des fichiers", 1280, 840, "assemblage")
-        teinter(self, "donnees")
-        self.a_la_fin = a_la_fin
+class VueAssemblage(Adw.Bin):
+    """`fenetre.ouvrir(chemin)` reçoit la table obtenue. Les boutons vont dans `barre`, la barre de titre de la vue."""
+
+    def __init__(self, fenetre, barre):
+        super().__init__()
+        self.fenetre, self.barre = fenetre, barre
         self.client = ClientAssemblage(sur_mots=self._avancement)
         self.chemins: list[str] = []
         self.analyse: dict | None = None
@@ -90,8 +91,7 @@ class FenetreAssemblage(FenetreOutil):
 
         self.pile = Gtk.Stack()
         self.toasts = Adw.ToastOverlay(child=self.pile)
-        self.titre = Adw.WindowTitle(title="Assembler des fichiers")
-        barre = self.barre = Adw.HeaderBar(title_widget=self.titre)
+        self.titre = barre.get_title_widget()
         self.bouton_annuler = Gtk.Button(icon_name="edit-undo-symbolic", tooltip_text="Annuler la dernière correction (Ctrl+Z)", visible=False, sensitive=False)
         self.bouton_annuler.connect("clicked", lambda *_: self._annuler())
         barre.pack_start(self.bouton_annuler)
@@ -115,9 +115,8 @@ class FenetreAssemblage(FenetreOutil):
         touches.connect("key-pressed", self._touche)
         self.add_controller(touches)
 
-        vue = Adw.ToolbarView(content=self.toasts)
-        vue.add_top_bar(barre)
-        self.set_content(vue)
+        self.set_child(self.toasts)
+        barre.insert_action_group("assemblage", actions)
         self.pile.add_named(self._page_choix(), "choix")
         self.pile.add_named(self._page_attente(), "attente")
         self.pile.add_named(self._page_revue(), "revue")
@@ -127,7 +126,6 @@ class FenetreAssemblage(FenetreOutil):
         depot.connect("drop", lambda _d, v, _x, _y: self._analyser([f.get_path() for f in v.get_files() if f.get_path()]) or True)
         self.pile.get_child_by_name("choix").add_controller(depot)
         self._montrer("choix")
-        self.connect("close-request", self._fermer)
 
     # -- pages --------------------------------------------------------------------
 
@@ -219,7 +217,7 @@ class FenetreAssemblage(FenetreOutil):
         self.barre.set_title_widget(self.commutateur if revue else self.titre)
 
     def _touche(self, _c, touche, _code, etat):
-        if touche in (Gdk.KEY_z, Gdk.KEY_Z) and etat & Gdk.ModifierType.CONTROL_MASK and not isinstance(self.get_focus(), Gtk.Text) and self.avant:
+        if touche in (Gdk.KEY_z, Gdk.KEY_Z) and etat & Gdk.ModifierType.CONTROL_MASK and not isinstance(self.fenetre.get_focus(), Gtk.Text) and self.avant:
             self._annuler()
             return True
         return False
@@ -231,7 +229,20 @@ class FenetreAssemblage(FenetreOutil):
             t.connect("button-clicked", lambda *_: action())
         self.toasts.add_toast(t)
 
-    def _fermer(self, *_):
+    def etat(self) -> str:
+        page = self.pile.get_visible_child_name()
+        if page == "attente":
+            return f"{self.etape.get_label()} en cours…"
+        if page == "revue":
+            return f"{pluriel(len(self.plan.champs), 'champ')} en cours de vérification"
+        return "Assemblage terminé" if page == "bilan" else ""
+
+    def _prevenir(self, texte):
+        """Le calcul s'est fini pendant que l'on travaillait ailleurs."""
+        if not self.get_mapped():
+            self.fenetre.dire(texte, "Voir", lambda: self.fenetre.travaux.montrer("assemblage"))
+
+    def fermer(self):
         for a in (self.attente_apercu, self.attente_brouillon):
             if a:
                 GLib.source_remove(a)
@@ -241,7 +252,6 @@ class FenetreAssemblage(FenetreOutil):
         self.client.oublier()
         self.client.fermer()
         self._oublier_analyse()
-        return False
 
     def _oublier_analyse(self):
         if self.analyse:
@@ -262,7 +272,7 @@ class FenetreAssemblage(FenetreOutil):
             self._analyser([f.get_path() for f in ([r] if dossier else r) if f.get_path()])
 
         d = Gtk.FileDialog(title="Dossier à assembler" if dossier else "Fichiers à assembler")
-        d.select_folder(self, None, choisi) if dossier else d.open_multiple(self, None, choisi)
+        d.select_folder(self.fenetre, None, choisi) if dossier else d.open_multiple(self.fenetre, None, choisi)
 
     def _analyser(self, chemins):
         if not chemins:
@@ -290,6 +300,8 @@ class FenetreAssemblage(FenetreOutil):
         self.detail.set_label(f"{nombre(a['fait'])} sur {pluriel(a['total'], 'fichier')}")
 
     def _analyse(self, r):
+        if not r.get("echec", {}).get("annule"):
+            self._prevenir("La lecture des fichiers à assembler est finie")
         if "echec" in r:
             self.erreur.set_label(r["echec"]["message"])
             self.erreur.set_visible(not r["echec"].get("annule"))
@@ -356,7 +368,7 @@ class FenetreAssemblage(FenetreOutil):
             except (OSError, ValueError) as e:
                 self.dire(str(e) if "modèle" in str(e) else "Ce fichier n'est pas un modèle d'assemblage de Banquise")
 
-        Gtk.FileDialog(title="Reprendre un modèle", filters=self._filtre_modele()).open(self, None, choisi)
+        Gtk.FileDialog(title="Reprendre un modèle", filters=self._filtre_modele()).open(self.fenetre, None, choisi)
 
     def _enregistrer_modele(self):
         def choisi(d, res):
@@ -371,7 +383,7 @@ class FenetreAssemblage(FenetreOutil):
             except OSError as e:
                 self.dire(f"Le modèle n'a pas pu être enregistré : {e.strerror}")
 
-        Gtk.FileDialog(title="Enregistrer le modèle", initial_name="assemblage.modele.json", filters=self._filtre_modele()).save(self, None, choisi)
+        Gtk.FileDialog(title="Enregistrer le modèle", initial_name="assemblage.modele.json", filters=self._filtre_modele()).save(self.fenetre, None, choisi)
 
     def _repartir(self):
         if self.plan:
@@ -577,7 +589,7 @@ class FenetreAssemblage(FenetreOutil):
 
         nom.connect("apply", nommer)
         reglages.append(nom)
-        genre = Adw.ComboRow(title="Type", model=Gtk.StringList.new([t for _, t in TYPES]), selected=[t for t, _ in TYPES].index(c["type"]))
+        genre = elargir(Adw.ComboRow(title="Type", model=Gtk.StringList.new([t for _, t in TYPES]), selected=[t for t, _ in TYPES].index(c["type"])))
         genre.connect("notify::selected", lambda g, _p: self._changer(lambda: self.plan.champ(ident).update(type=TYPES[g.get_selected()][0]), tout=False))
         reglages.append(genre)
         self.fiche.append(reglages)
@@ -727,7 +739,7 @@ class FenetreAssemblage(FenetreOutil):
         s.connect("notify::active", lambda s, _p: self._changer(lambda: self.plan.exclus.discard(cle) if s.get_active() else self.plan.exclus.add(cle)))
         reglages.append(s)
         if any(self.plan.infos[t]["famille"] == "date" for t in p["titres"]):
-            sens = Adw.ComboRow(title="Ordre des dates", model=Gtk.StringList.new([x for _, x in SENS]), selected=[x for x, _ in SENS].index(self.plan.sens.get(cle, "")))
+            sens = elargir(Adw.ComboRow(title="Ordre des dates", model=Gtk.StringList.new([x for _, x in SENS]), selected=[x for x, _ in SENS].index(self.plan.sens.get(cle, ""))))
 
             def choisir(ligne, _p):
                 v = SENS[ligne.get_selected()][0]
@@ -842,7 +854,7 @@ class FenetreAssemblage(FenetreOutil):
             self._assembler(chemin)
 
         nom = os.path.basename(os.path.normpath(dossier)) or "table"
-        Gtk.FileDialog(title="Enregistrer la table", initial_name=f"{nom}.parquet", initial_folder=Gio.File.new_for_path(os.path.dirname(os.path.normpath(dossier)) or dossier), filters=filtres).save(self, None, choisi)
+        Gtk.FileDialog(title="Enregistrer la table", initial_name=f"{nom}.parquet", initial_folder=Gio.File.new_for_path(os.path.dirname(os.path.normpath(dossier)) or dossier), filters=filtres).save(self.fenetre, None, choisi)
 
     def _assembler(self, chemin):
         self.etape.set_label("Assemblage")
@@ -857,6 +869,7 @@ class FenetreAssemblage(FenetreOutil):
             self._montrer("revue")
             self._demander_apercu()
             if not r["echec"].get("annule"):
+                self._prevenir("L'assemblage a échoué")
                 d = Adw.AlertDialog(heading="L'assemblage a échoué", body=r["echec"]["message"])
                 d.add_response("ok", "Fermer")
                 d.present(self)
@@ -864,6 +877,7 @@ class FenetreAssemblage(FenetreOutil):
         self.bilan = r
         self._montrer_bilan(r)
         self._montrer("bilan")
+        self._prevenir("L'assemblage est terminé")
 
     def _montrer_bilan(self, r):
         b = self.page_bilan
@@ -877,6 +891,9 @@ class FenetreAssemblage(FenetreOutil):
         corriger.connect("clicked", lambda *_: (self._montrer("revue"), self._demander_apercu()))
         boutons.append(ouvrir)
         boutons.append(corriger)
+        autres = Gtk.Button(label="Assembler d'autres fichiers", css_classes=["pill"])
+        autres.connect("clicked", lambda *_: self._recommencer())
+        boutons.append(autres)
         b.append(boutons)
         points = _liste()
 
@@ -918,16 +935,14 @@ class FenetreAssemblage(FenetreOutil):
         if r["controle"]:
             l = _ligne("Fichier de contrôle", f"{os.path.basename(r['controle'])} : chaque ligne écartée et chaque valeur illisible, avec son fichier et son numéro de ligne")
             voir = Gtk.Button(label="Ouvrir", valign=Gtk.Align.CENTER)
-            voir.connect("clicked", lambda *_: _ouvrir_dehors(r["controle"], self))
+            voir.connect("clicked", lambda *_: _ouvrir_dehors(r["controle"], self.fenetre))
             l.add_suffix(voir)
             liste.append(l)
         liste.append(_ligne("Modèle", f"{os.path.basename(os.path.splitext(r['chemin'])[0])}.modele.json : vos choix, à reprendre pour les prochains fichiers"))
         b.append(liste)
 
     def _finir(self):
-        chemin = chemin_simple(self.bilan["chemin"])
-        self.close()
-        self.a_la_fin(chemin)
+        self.fenetre.ouvrir(chemin_simple(self.bilan["chemin"]))
 
 
 def _ouvrir_dehors(chemin, fenetre):
@@ -942,10 +957,3 @@ def _sans_erreur(f, r):
         f(r)
     except GLib.Error:
         pass
-
-
-def ouvrir(fenetre, a_la_fin) -> FenetreAssemblage:
-    """Montre l'assemblage au-dessus de `fenetre`. `a_la_fin(chemin)` est appelé quand l'utilisateur ouvre la table obtenue."""
-    f = FenetreAssemblage(a_la_fin)
-    f.ouvrir_sur(fenetre)
-    return f

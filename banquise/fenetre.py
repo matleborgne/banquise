@@ -8,7 +8,8 @@ import shutil
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, GtkSource
 
-from . import actions, config, dialogue_assemblage, extraits, formats, glisser, importer, menu_valeur, menus, remonter, script, sources
+from . import actions, config, dialogue_assemblage, extraits, formats, glisser, importer, menu_modules, menu_valeur, menus, modules, remonter, script, sources
+from .actions import Entree, Menu, trouver
 from .affichage import cellule, correspond, duree, nombre, taille, tsv
 from .ajout_source import AjoutSource
 from .barre_formule import BarreFormule
@@ -26,14 +27,19 @@ from .pied import dire_colonnes, dire_lignes, pluriel
 from .plateforme import WINDOWS, chemin_simple
 from .statistiques import COLONNES, PageStatistiques, StatistiquesColonne
 from .tableau import Tableau
+from .travaux import Travail, Travaux
 
 LIGNES = 200  # lignes affichées au départ
 RACCOURCIS_OPS = {**OPERATIONS, "remplir": RemplirVides()}
 
 
+# Actions qui gardent un sens hors du traitement de données ; `travail-1`… `travail-9` suivent l'ordre du menu.
+PARTOUT = {"ouvrir", "assembler", "preferences", "travail", *(f"travail-{i}" for i in range(1, 10))}
+
+
 class Fenetre(Adw.ApplicationWindow):
     def __init__(self, **kw):
-        super().__init__(title="Banquise", default_width=1280, default_height=820, width_request=780, height_request=480, **kw)
+        super().__init__(title="Banquise", default_width=1280, default_height=820, width_request=900, height_request=480, **kw)
         self.client = Client(self._activite, self._mots)
         # Les totaux du pied sont comptés à part, quand rien d'autre ne calcule : ils ne ralentissent aucune action.
         self.compteur = Client()
@@ -69,11 +75,13 @@ class Fenetre(Adw.ApplicationWindow):
         self.erreur: dict | None = None
         self.engagee = None  # (script d'avant, script d'après, table) tant que l'étape ajoutée n'est pas calculée
         self.exports: list[Tache] = []
+        self.modules = menu_modules.Modules(self)
         self._actions()
         self._construire()
+        self.modules.relire()
         self.connect("close-request", self._fermer)
         depot = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
-        depot.connect("drop", lambda _d, v, _x, _y: not self.outils and [self.ouvrir(f.get_path()) for f in v.get_files()] and True)
+        depot.connect("drop", lambda _d, v, _x, _y: not self.outils and self.travaux.courant == "donnees" and [self.ouvrir(f.get_path()) for f in v.get_files()] and True)
         self.add_controller(depot)
         GLib.timeout_add(500, self._progression)
 
@@ -109,9 +117,26 @@ class Fenetre(Adw.ApplicationWindow):
         action("vue", self._action_vue, "(ss)")
         action("nouveau", self.nouveau)
         action("chercher-colonne", self.chercher_colonne)
+        action("travail", lambda ident: self.travaux.montrer(ident), "s")
+        for i in range(1, 10):
+            action(f"travail-{i}", lambda i=i: self.travaux.montrer(dict(enumerate(self.travaux.connus, 1)).get(i)))
+        self.modules.declarer(action)
 
     def _construire(self):
-        entete = Adw.HeaderBar()
+        """Une vue par type de travail. Les modules peuvent en ajouter d'autres par `self.travaux.ajouter`."""
+        self.travaux = Travaux(self, lambda: (self.toasts.dismiss_all(), self._appliquer_verrou()))
+        self.travaux.ajouter(Travail(
+            "donnees", "Traitement de données", "view-column-symbolic", "Filtrer, calculer, résumer et exporter des tables", "travail", lambda _f, barre: self._construire_donnees(barre),
+        ))
+        self.travaux.ajouter(Travail(
+            "assemblage", "Assemblage de fichiers", "view-continuous-symbolic", "Réunir de nombreux fichiers, même présentés différemment, en une seule table", "donnees",
+            dialogue_assemblage.VueAssemblage,
+        ))
+        self.toasts = Adw.ToastOverlay(child=self.travaux)
+        self.travaux.montrer("donnees")
+        self.set_content(self.toasts)
+
+    def _construire_donnees(self, entete) -> Gtk.Widget:
         self.titre = Adw.WindowTitle(title="Banquise")
         entete.set_title_widget(self.titre)
         self.menu_fichiers = menus.MenuActions("Fichiers", actions.FICHIERS, tooltip_text="Ouvrir ou assembler des fichiers, enregistrer le script")
@@ -122,6 +147,7 @@ class Fenetre(Adw.ApplicationWindow):
         self.barre.append(self.menu_table)
         self.barre.append(self.menu_champ)
         entete.pack_start(self.barre)
+        entete.pack_start(self.modules.bouton)
         entete.pack_start(Gtk.Button(icon_name="edit-undo-symbolic", action_name="win.annuler", tooltip_text="Annuler (Ctrl+Z)"))
         entete.pack_start(Gtk.Button(icon_name="edit-redo-symbolic", action_name="win.retablir", tooltip_text="Rétablir (Ctrl+Maj+Z)"))
         menu = Gio.Menu()
@@ -280,20 +306,21 @@ class Fenetre(Adw.ApplicationWindow):
         self.pile.add_named(self.travail, "travail")
 
         self.avancement = Gtk.ProgressBar(css_classes=["osd"], visible=False)
-        self.toasts = Adw.ToastOverlay(child=self.pile)
-        vue = Adw.ToolbarView(content=self.toasts)
-        vue.add_top_bar(entete)
-        vue.add_top_bar(self.banniere)
-        vue.add_top_bar(self.avancement)
-        self.set_content(vue)
-        etroit = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 1050px"))
-        etroit.add_setter(self.formule.types, "visible", False)
-        etroit.add_setter(self.titre_combien, "visible", False)
-        self.add_breakpoint(etroit)
+        vue = VueDonnees(self)
+        for w in (self.banniere, self.avancement, self.pile):
+            vue.append(w)
+        for largeur, etroites in ((1200, ()), (1050, (self.formule.types, self.titre_combien, self.titre))):
+            seuil = Adw.Breakpoint.new(Adw.BreakpointCondition.parse(f"max-width: {largeur}px"))
+            seuil.connect("apply", lambda *_: self.travaux.serrer(True))
+            seuil.connect("unapply", lambda *_: self.travaux.serrer(False))
+            for w in etroites:
+                seuil.add_setter(w, "visible", False)
+            self.add_breakpoint(seuil)
         style = Adw.StyleManager.get_default()
         style.connect("notify::dark", self._theme)
         self._theme(style)
         self.barre.set_sensitive(False)
+        return vue
 
     def _theme(self, style, *_):
         nom = "Adwaita-dark" if style.get_dark() else "Adwaita"
@@ -421,8 +448,10 @@ class Fenetre(Adw.ApplicationWindow):
 
     def _appliquer_verrou(self):
         libre = not self.outils
+        donnees = self.travaux.courant == "donnees"  # ailleurs, Ctrl+Z et les autres touches sont à la vue affichée
         for nom in self.list_actions():
-            self.lookup_action(nom).set_enabled(libre)
+            self.lookup_action(nom).set_enabled(libre and (donnees or nom in PARTOUT))
+        self.travaux.verrouiller(libre)
         for w in (self.onglets, self.formule, self.filtres, self.vue, *self.commandes_vue):
             w.set_sensitive(libre)
         table = libre and not self.page and self.table in self.tables  # ni une page de statistiques, ni une table en erreur
@@ -431,12 +460,17 @@ class Fenetre(Adw.ApplicationWindow):
         self.panneau.set_sensitive(libre and not self.suspendu)
         self.cote.set_sensitive(libre)
         self.menu_fichiers.set_sensitive(libre)
+        self.modules.bouton.set_sensitive(libre)
         self.barre.set_sensitive(libre and self.table in self.tables)
         self.menu_export.set_sensitive(libre and (bool(self.page) or self.table in self.tables))
         self.bouton_refactoriser.set_sensitive(table and not self.suspendu)
 
-    def dire(self, texte):
-        self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(texte)))
+    def dire(self, texte, bouton=None, action=None):
+        t = Adw.Toast(title=GLib.markup_escape_text(texte))
+        if bouton:
+            t.set_button_label(bouton)
+            t.connect("button-clicked", lambda *_: action())
+        self.toasts.add_toast(t)
 
     # -- script -------------------------------------------------------------
 
@@ -694,6 +728,7 @@ class Fenetre(Adw.ApplicationWindow):
             self.table_montree = None
             self.pied.set_label("Cette table n'a pas pu être calculée" if self.table else "Ouvrez une table avec le « + » en haut")
         self._convertir(r["sources"])
+        self.modules.changement()
 
     def _vue_etape(self, r):
         if "echec" in r or not r["apercu"]:
@@ -982,7 +1017,7 @@ class Fenetre(Adw.ApplicationWindow):
                 ligne.add_css_class("etape-liee")
                 ligne.set_tooltip_text(f"Cette étape de {e.cible or 'une autre table'} se sert de {table}. Cliquer pour la voir dans son onglet.")
             ligne.indice = i
-            famille = "donnees" if e.genre == "source" else actions.FAMILLE_DE.get(e.operation)
+            famille = "donnees" if e.genre == "source" else "modules" if e.operation.startswith("module:") else actions.FAMILLE_DE.get(e.operation)
             if famille:
                 ligne.add_css_class(f"famille-{famille}")  # la couleur de l'action dans les menus
             boite = Gtk.Box(spacing=6, margin_top=4, margin_bottom=4)
@@ -1180,7 +1215,8 @@ class Fenetre(Adw.ApplicationWindow):
             if e.table not in tables:
                 self.dire("La table de départ de cette étape n'est pas disponible")
                 return
-            self._formulaire(OPERATIONS[e.operation], e.table, tables, e.params, e)
+            op = OPERATIONS.get(e.operation) or modules.operation_de(self.code, e.operation)
+            self._formulaire(op, e.table, tables, e.params, e)
 
         self.client.demander({"op": "executer", "code": self.code, "jusqua": e.debut - 1, "limite": 0}, pret)
 
@@ -1330,7 +1366,7 @@ class Fenetre(Adw.ApplicationWindow):
                     if table in script.noms(ast.parse(self._texte_etape(e)))[0]:
                         continue  # du code libre qui repart de la table elle-même
                     return None
-                if e.genre == "source" or e.table != e.cible:
+                if e.genre == "source" or e.table != e.cible or e.operation.startswith("module:"):
                     return None
         return None
 
@@ -1339,21 +1375,11 @@ class Fenetre(Adw.ApplicationWindow):
         if self.outils or self.suspendu:
             return
         i = self._totalisation()
-        choix = [
-            ("Créer un champ calculé", "Une formule sur les champs de cette table", self.nouvelle_formule),
-            ("Ramener une valeur d'une autre table…", "Retrouvée par une référence commune, comme RECHERCHEV", lambda: self.operation("correspondance")),
-        ]
+        calculer = [Entree("Ajouter un champ calculé", trouver("colonne")[1].icone, detail="Une formule sur les champs de cette table", faire=self.nouvelle_formule)]
         if i is not None:
-            choix.insert(0, ("Ajouter depuis la source…", f"Un autre champ de {self.etapes[i].table}, totalisé de la même façon", self.ajouter_depuis_source))
-        boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        bulle = Gtk.Popover(child=boite, css_classes=["menu-plus"])
-        for texte, detail, f in choix:
-            textes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-            textes.append(Gtk.Label(label=texte, xalign=0))
-            textes.append(Gtk.Label(label=detail, xalign=0, css_classes=["dim-label", "caption"]))
-            b = Gtk.Button(child=textes, css_classes=["flat"])
-            b.connect("clicked", lambda _b, f=f: (bulle.popdown(), f()))
-            boite.append(b)
+            calculer.insert(0, Entree("Ajouter depuis la source…", trouver("regrouper")[1].icone, detail=f"Un autre champ de {self.etapes[i].table}, calculé de la même façon", faire=self.ajouter_depuis_source))
+        combiner = [Entree(trouver("correspondance")[1].titre, trouver("correspondance")[1].icone, detail="Prise dans une autre table, comme RECHERCHEV", faire=lambda: self.operation("correspondance"))]
+        bulle = menus.MenuContextuel(Menu("Ajouter un champ", [[("calculer", calculer), ("combiner", combiner)]]))
         g = self.tableau.grille
         g.montrer_bulle(bulle, g._x_plus() + 17, g.entete)
 
@@ -1461,24 +1487,24 @@ class Fenetre(Adw.ApplicationWindow):
 
     def _menu_colonne(self, nom, dtype):
         if self.outils or self.suspendu:
-            return Gio.Menu()
-        self._ecrire_pied()  # le clic droit choisit aussi la colonne
+            return None
+        self.choisies = [nom]
+        self._ecrire_pied()  # le clic droit choisit aussi le champ
         vue = self._reglages()
-        return menu_valeur.colonne(nom, dtype, nom in self.tableau.grille.filtrees, nom in vue["figer"], bool(vue["masquer"]))
+        return menu_valeur.colonne(nom, dtype, nom in self.tableau.grille.filtrees, nom in vue["figer"], bool(vue["masquer"]), self.tableau.colonnes)
 
     def _menu_selection(self, noms):
         if self.outils or self.suspendu:
-            return Gio.Menu()
+            return None
         self.choisies = noms
         return menu_valeur.selection(noms, self.tableau.colonnes, self._reglages()["figer"])
 
     def _menu_ligne(self, n):
-        menu = Gio.Menu()
-        if not self.outils and not self.suspendu:
-            self.tableau.grille.case = (n, 0)
-            vue = self._reglages()
-            menu_valeur.figer(menu, False, bool(vue["lignes"] or vue["figer"]))
-        return menu
+        if self.outils or self.suspendu:
+            return None
+        self.tableau.grille.case = (n, 0)
+        vue = self._reglages()
+        return menu_valeur.figer(False, bool(vue["lignes"] or vue["figer"]))
 
     def _changer_vue(self, **reglages):
         self._ecrire_script(script.changer_vue(self.code, self.table_montree, **reglages))
@@ -1988,9 +2014,12 @@ class Fenetre(Adw.ApplicationWindow):
 
     def assembler(self):
         """De nombreux fichiers des mêmes données deviennent un seul Parquet, ouvert comme une table ordinaire."""
-        dialogue_assemblage.ouvrir(self, self.ouvrir)
+        self.travaux.montrer("assemblage")
 
     def ouvrir(self, chemin: str | None):
+        if chemin and self.modules.prendre(chemin):
+            return
+        self.travaux.montrer("donnees")
         if not chemin or not os.path.isfile(chemin):
             self.dire("Ce fichier n'est pas accessible")
             return
@@ -2375,6 +2404,8 @@ class Fenetre(Adw.ApplicationWindow):
         def quitter():
             self.client.fermer()
             self.compteur.fermer()
+            self.travaux.fermer()
+            self.modules.fermer()
             for t in (*self.conversions.values(), *self.exports):
                 t.client.fermer()
             self.tampon.set_modified(False)
@@ -2385,3 +2416,15 @@ class Fenetre(Adw.ApplicationWindow):
             return True
         quitter()
         return True
+
+
+class VueDonnees(Gtk.Box):
+    """Le traitement de données, vu par le bouton qui change de type de travail."""
+
+    def __init__(self, fenetre):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL)
+        self.fenetre = fenetre
+
+    def etat(self) -> str:
+        n = len(self.fenetre.tables)
+        return f"{pluriel(n, 'table')} ouverte{'s' if n > 1 else ''}" if n else ""

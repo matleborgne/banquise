@@ -14,7 +14,7 @@ import re
 import tokenize
 from dataclasses import dataclass, field
 
-from . import sources
+from . import modules, sources
 from .operations import decomposer, reconnaitre
 
 ENTETE = "import polars as pl\n"
@@ -72,13 +72,13 @@ def analyser_python(source: str) -> ast.Module:
         raise ScriptErreur(str(e), 1) from None
 
 
-def _etape(noeud: ast.stmt, commentaire: str, texte: str) -> Etape:
+def _etape(noeud: ast.stmt, commentaire: str, texte: str, recopies=()) -> Etape:
     pos = (noeud.lineno, noeud.end_lineno)
     if isinstance(noeud, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and noeud.decorator_list:
         pos = (min(d.lineno for d in noeud.decorator_list), noeud.end_lineno)
-    if isinstance(noeud, (ast.Import, ast.ImportFrom)) or (isinstance(noeud, ast.FunctionDef) and noeud.name in AIDES):
+    if isinstance(noeud, (ast.Import, ast.ImportFrom)) or (isinstance(noeud, ast.FunctionDef) and (noeud.name in AIDES or noeud.name in recopies)):
         return Etape("preparation", "Préparation", "", *pos)
-    trouve = reconnaitre(noeud, commentaire)
+    trouve = reconnaitre(noeud, commentaire) or recopies and modules.reconnaitre(noeud, recopies)
     if trouve:
         op, table, cible, p = trouve
         return Etape("operation", op.titre, op.resume(p), *pos, cible=cible, table=table, operation=op.id, params=p, icone=op.icone)
@@ -116,7 +116,8 @@ def etapes(source: str) -> list[Etape]:
     """Étapes du script, dans l'ordre. Lève ScriptErreur si la syntaxe est fausse."""
     arbre = analyser_python(source)
     commentaires = _commentaires(source)
-    sortie = [_etape(n, commentaires.get(n.end_lineno, ""), source) for n in arbre.body]
+    recopies = modules.definitions(arbre)
+    sortie = [_etape(n, commentaires.get(n.end_lineno, ""), source, recopies) for n in arbre.body]
     lignes = source.splitlines()
     i = 0
     while i < len(lignes):
@@ -135,7 +136,7 @@ def etapes(source: str) -> list[Etape]:
                     break
             try:
                 noeud = ast.parse(bloc).body[0]
-                e = _etape(noeud, _commentaires(bloc).get(noeud.end_lineno, ""), bloc)
+                e = _etape(noeud, _commentaires(bloc).get(noeud.end_lineno, ""), bloc, recopies)
             except (SyntaxError, IndexError):
                 e = Etape("libre", "Code libre", bloc.strip(), 1, 1)
             e.debut, e.fin, e.active = debut + 1, i, False
@@ -170,7 +171,7 @@ def ajouter(source: str, code: str, apres: int | None = None) -> str:
 
 def avec_aides(source: str, code: str) -> str:
     """Le script, avec les fonctions d'aide dont ce code a besoin."""
-    for nom, texte in AIDES.items():
+    for nom, texte in (AIDES | modules.A_RECOPIER).items():
         if f"{nom}(" in code and f"def {nom}(" not in source:
             source = source.replace(ENTETE, ENTETE + "\n\n" + texte + "\n\n", 1)
     return source
@@ -184,7 +185,7 @@ def remplacer(source: str, etape: Etape, code: str) -> str:
 
 
 def supprimer(source: str, etape: Etape) -> str:
-    return remplacer(source, etape, "")
+    return modules.nettoyer(remplacer(source, etape, ""))
 
 
 def fermer(source: str, table: str) -> tuple[str, list[str]]:
@@ -214,7 +215,7 @@ def fermer(source: str, table: str) -> tuple[str, list[str]]:
     retirees = {n for e in propres for n in range(e.debut - 1, e.fin)}
     garder = [x for i, x in enumerate(lignes) if i not in retirees]
     garder = [x for x in garder if not any((m := r.match(x)) and m[1] == table for r in (_LIGNE_FORMAT, _LIGNE_VUE))]
-    source = "".join(garder)
+    source = modules.nettoyer("".join(garder))
     rangs = ordre(source)
     return (changer_ordre(source, [x for x in rangs if x != table]) if table in rangs else source), []
 
@@ -254,7 +255,9 @@ _PORTEES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ListComp, ast
 
 def _locaux(noeud: ast.AST) -> set[str]:
     """Noms propres à une fonction ou à une boucle entre crochets : ce ne sont pas des tables du script."""
-    return {n.arg for n in ast.walk(noeud) if isinstance(n, ast.arg)} | {n.id for n in ast.walk(noeud) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    prives = {n.arg for n in ast.walk(noeud) if isinstance(n, ast.arg)} | {n.id for n in ast.walk(noeud) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    prives |= {n.name for n in ast.walk(noeud) if n is not noeud and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    return prives | {(a.asname or a.name).split(".")[0] for n in ast.walk(noeud) if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names}
 
 
 def noms(noeud: ast.AST) -> tuple[set[str], set[str]]:

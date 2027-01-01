@@ -8,6 +8,7 @@ from gi.repository import Gdk, GLib, Gtk
 
 from . import formats, glisser, script
 from .affichage import cellule, numerique
+from .choix import elargir
 from .filtre_colonne import FiltreColonne
 from .formule import FormuleErreur, traduire
 from .menu_valeur import formule_choix
@@ -348,7 +349,7 @@ class VoletCroise(Gtk.Box):
             fonctions = OP.FONCTIONS if numerique(self.types[c]) else [f for f in OP.FONCTIONS if f[0] not in ("sum", "mean", "median", "std")]
             cles = [f[0] for f in fonctions]
             boite.append(Gtk.Label(label="Résumer par", xalign=0, css_classes=["caption", "dim-label"]))
-            fonction = Gtk.DropDown.new_from_strings([f[1] for f in fonctions])
+            fonction = elargir(Gtk.DropDown.new_from_strings([f[1] for f in fonctions]))
             fonction.set_selected(cles.index(v["fonction"]) if v["fonction"] in cles else 0)
             boite.append(fonction)
             boite.append(Gtk.Label(label="Nom", xalign=0, css_classes=["caption", "dim-label"], margin_top=4))

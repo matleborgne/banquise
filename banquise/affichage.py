@@ -18,6 +18,7 @@ def cellule(v, dtype: str) -> str:
             return "NaN"
         if math.isinf(v):
             return "∞" if v > 0 else "-∞"
+        v += 0.0  # « -0 », laissé par un arrondi, s'écrit « 0 »
         texte = f"{v:.15g}"
         if "e" not in texte and "." in texte and len(texte.split(".")[1]) > 6 and abs(v) >= 0.001:
             texte = f"{v:.6f}".rstrip("0").rstrip(".")

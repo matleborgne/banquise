@@ -36,10 +36,10 @@ CSS = """
 .panneau-croise list { background: transparent; }
 .panneau-croise list > row { padding: 0 6px; min-height: 28px; }
 .vide-croise { background: var(--view-bg-color); }
-.menu-croise button, .menu-plus button { font-weight: normal; padding: 4px 8px; }
+.menu-croise button { font-weight: normal; padding: 4px 8px; }
 .etapes { background: transparent; }
 .etapes > row { background: var(--view-bg-color); margin: 2px 4px; padding: 0 4px; }
-.etapes > row.famille-donnees, .etapes > row.famille-lignes, .etapes > row.famille-nettoyer, .etapes > row.famille-calculer, .etapes > row.famille-combiner, .etapes > row.famille-organiser { box-shadow: inset 4px 0 0 0 var(--famille); }
+.etapes > row.famille-donnees, .etapes > row.famille-lignes, .etapes > row.famille-nettoyer, .etapes > row.famille-calculer, .etapes > row.famille-combiner, .etapes > row.famille-organiser, .etapes > row.famille-modules { box-shadow: inset 4px 0 0 0 var(--famille); }
 .etapes > row:hover { background: color-mix(in srgb, var(--view-bg-color), var(--view-fg-color) 6%); }
 .etapes > row:selected { background: color-mix(in srgb, var(--view-bg-color), var(--accent-bg-color) 25%); }
 .onglet.depot-avant { box-shadow: -3px 0 0 0 var(--accent-bg-color); }
@@ -58,9 +58,14 @@ CSS = """
 .famille-organiser { --famille: var(--accent-pink); }
 .famille-voir, .famille-travail { --famille: var(--accent-slate); }
 .famille-donnees { --famille: var(--accent-teal); }
+.famille-modules { --famille: var(--accent-yellow); }
+.menu-modules .vide { padding: 2px 10px 4px 10px; }
+.etiquette-etat { border-radius: 99px; padding: 1px 8px; font-size: 0.82em; background: color-mix(in srgb, var(--card-bg-color), var(--warning-bg-color) 35%); }
+.code-module { font-size: 0.92em; }
 .menu-actions > contents { padding: 8px; }
 .aide-menu { padding: 0 6px; min-height: 2.8em; }
 .cible-menu { padding: 2px 6px; }
+.retour-menu { padding: 3px 6px; min-height: 26px; }
 .famille { background: color-mix(in srgb, var(--popover-bg-color), var(--famille) 13%); border-radius: 9px; padding: 5px; box-shadow: inset 4px 0 0 0 var(--famille); }
 .titre-famille { font-weight: bold; font-size: 0.88em; padding: 2px 8px 3px 10px; color: color-mix(in srgb, var(--famille), var(--popover-fg-color) 45%); }
 .famille button { font-weight: normal; padding: 4px 8px; margin-left: 4px; min-height: 24px; }
@@ -70,6 +75,10 @@ CSS = """
 .teinte { --accent-bg-color: var(--famille); --accent-color: color-mix(in srgb, var(--famille), var(--window-fg-color) 25%); }
 .teinte headerbar { background: color-mix(in srgb, var(--headerbar-bg-color), var(--famille) 24%); }
 .barre-formule.teinte, .panneau-croise.teinte { box-shadow: inset 4px 0 0 0 var(--famille); }
+.bascule > button { background: color-mix(in srgb, var(--headerbar-bg-color), var(--famille) 24%); }
+.bascule > button:hover, .bascule > button:checked { background: color-mix(in srgb, var(--headerbar-bg-color), var(--famille) 38%); }
+.bascule > button image:first-child { color: color-mix(in srgb, var(--famille), var(--headerbar-fg-color) 25%); }
+.famille button image.pastille { color: white; }
 .bandeau { background: color-mix(in srgb, var(--window-bg-color), var(--famille) 13%); border-radius: 12px; padding: 12px; box-shadow: inset 4px 0 0 0 var(--famille); }
 .pastille { background: var(--famille); color: white; border-radius: 9px; padding: 8px; }
 .ligne-repetee { padding: 8px; }
@@ -97,7 +106,7 @@ RACCOURCIS = {
     "win.ouvrir": ["<Control>o"], "win.enregistrer": ["<Control>s"], "win.exporter": ["<Control>e"],
     "win.annuler": ["<Control>z"], "win.retablir": ["<Control><Shift>z"], "win.executer": ["F5"],
     "win.operation::filtrer": ["<Control>f"], "win.formule": ["<Control>plus", "<Control>equal"],
-    "win.copier": ["<Control><Shift>c"], "win.nouveau": ["<Control>n"], "win.chercher-colonne": ["<Control>k"], "app.quitter": ["<Control>q"],
+    "win.copier": ["<Control><Shift>c"], "win.nouveau": ["<Control>n"], "win.chercher-colonne": ["<Control>k"], **{f"win.travail-{i}": [f"<Control>{i}"] for i in range(1, 10)}, "app.quitter": ["<Control>q"],
 }
 
 

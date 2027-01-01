@@ -12,3 +12,9 @@ def test_recherche_de_colonnes():
     assert garde("LIBELLE") == ["Libellé"] and garde("code cli") == ["CodeClient"]
     assert garde("date, montant") == ["DateCompta", "date_piece", "Montant"]
     assert garde("") == garde(" ; ") == noms and garde("zzz") == []
+
+
+def test_zero_negatif_s_ecrit_zero():
+    from banquise.affichage import cellule
+
+    assert cellule(-0.0, "Float64") == cellule(0.0, "Float64") == "0"

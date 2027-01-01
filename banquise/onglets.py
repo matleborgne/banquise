@@ -5,6 +5,8 @@ from __future__ import annotations
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 from . import glisser
+from .actions import Entree, Menu, trouver
+from .menus import MenuContextuel
 
 
 class Onglets(Gtk.Box):
@@ -130,19 +132,12 @@ class Onglets(Gtk.Box):
     def _menu(self, boite, cle):
         tables = [c for c, *_ in self.contenu if not c.startswith("stats:")]
         i = tables.index(cle)
-        menu = Gio.Menu()
-        for section in (
-            [("renommer", "Renommer…")],
-            [*([("gauche", "Déplacer à gauche")] if i else []), *([("droite", "Déplacer à droite")] if i < len(tables) - 1 else [])],
-            [("fermer", "Fermer")],
-        ):
-            s = Gio.Menu()
-            for action, texte in section:
-                item = Gio.MenuItem.new(texte, None)
-                item.set_action_and_target_value("win.onglet", GLib.Variant("(ss)", (action, cle)))
-                s.append_item(item)
-            menu.append_section(None, s)
-        self._ouvrir_bulle(Gtk.PopoverMenu(menu_model=menu, has_arrow=False), boite)
+        entrees = [
+            ("renommer", "Renommer…", trouver("renommer")[1].icone), *([("gauche", "Déplacer à gauche", "go-previous-symbolic")] if i else []),
+            *([("droite", "Déplacer à droite", "go-next-symbolic")] if i < len(tables) - 1 else []), ("fermer", "Fermer", "window-close-symbolic"),
+        ]
+        menu = Menu(f"Table {cle}", [[("travail", [Entree(texte, icone, "win.onglet", (action, cle)) for action, texte, icone in entrees], "Onglet")]])
+        self._ouvrir_bulle(MenuContextuel(menu, has_arrow=False), boite)
 
     def agir(self, action, cle):
         """Choix fait dans le menu d'un onglet."""

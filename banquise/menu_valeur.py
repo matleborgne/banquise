@@ -1,12 +1,14 @@
-"""Actions proposées par un clic droit sur une valeur."""
+"""Actions proposées par un clic droit : sur une valeur, sur un titre, sur plusieurs champs choisis.
+
+Mêmes groupes, mêmes noms et mêmes couleurs que les menus du haut. `menus.MenuContextuel` les affiche.
+"""
 
 from __future__ import annotations
 
 import datetime as dt
 
-from gi.repository import Gio, GLib
-
 from . import formats
+from .actions import Entree, Menu, entree, trouver
 from .affichage import cellule, numerique
 from .formule import FormuleErreur, crochets, valeur
 from .operations import libelle_type
@@ -88,119 +90,109 @@ def libelle(v, dtype: str) -> str:
     return texte if v is None or numerique(dtype) or dtype.startswith("Date") else f"« {texte} »"
 
 
-def _item(menu, texte, cle, argument):
-    item = Gio.MenuItem.new(texte.replace("_", "__"), None)
-    item.set_action_and_target_value("win.valeur", GLib.Variant("(ss)", (cle, argument)))
-    menu.append_item(item)
-
-
-def totaux(cles: list[str], colonnes: list) -> Gio.Menu:
-    """Sous-menu « Totaliser par … » : chaque colonne de nombres, toutes, ou un choix libre."""
+def totaux(cles: list[str], colonnes: list) -> Menu:
+    """Menu « Regrouper par … » : la somme d'un champ, de tous, ou un choix libre."""
     nombres = [c for c, t in colonnes if numerique(t) and c not in cles]
-    menu, s = Gio.Menu(), Gio.Menu()
-    for c in nombres[:COLONNES_MAX]:
-        _item(s, f"Somme de {c}", "somme", c)
-    menu.append_section(None, s)
-    s = Gio.Menu()
+    calculs = [Entree("Nombre de lignes", "view-list-ordered-symbolic", "win.valeur", ("nombre", ""))]
     if len(nombres) > 1:
-        _item(s, "Tous les champs de nombres", "sommes", "")
-    _item(s, "Nombre de lignes", "nombre", "")
-    _item(s, "Choisir les calculs…", "regrouper", "")
-    menu.append_section(None, s)
-    return menu
+        calculs.append(Entree("Somme de tous les nombres", "accessories-calculator-symbolic", "win.valeur", ("sommes", "")))
+    calculs += [Entree(f"Somme de {c}", "accessories-calculator-symbolic", "win.valeur", ("somme", c)) for c in nombres[:COLONNES_MAX]]
+    calculs.append(Entree("Choisir les calculs…", trouver("regrouper")[1].icone, "win.valeur", ("regrouper", "")))
+    return Menu(f"Regrouper par {cles[0]}" if len(cles) == 1 else f"Regrouper par ces {len(cles)} champs", [[("calculer", calculs)]])
 
 
-def construire(colonne: str, dtype: str, v, colonnes: list, menu_colonne: Gio.Menu, figee: bool = False) -> Gio.Menu:
-    menu = Gio.Menu()
-    for section in filtres(colonne, dtype, v):
-        s = Gio.Menu()
-        for cle, texte, formule in section:
-            _item(s, texte, cle, formule)
-        menu.append_section(None, s)
-    s = Gio.Menu()
-    nom = colonne.replace("_", "__")
-    if filtres(colonne, dtype, v):
-        _item(s, f"Totaux des lignes où {colonne} = {libelle(v, dtype)}" if v is not None else f"Totaux des lignes où {colonne} est vide", "stats", "")
-    s.append_submenu(f"Totaliser par {nom}", totaux([colonne], colonnes))
-    menu.append_section(None, s)
-    s = Gio.Menu()
-    if filtres(colonne, dtype, v):
-        _item(s, "Remplacer cette valeur…" if v is not None else "Remplir les vides…", "remplacer", "")
-    _item(s, "Copier la valeur", "copier", "")
-    menu.append_section(None, s)
-    figer(menu, True, figee)
-    s = Gio.Menu()
-    s.append_submenu(f"Champ {nom}", menu_colonne)
-    menu.append_section(None, s)
-    return menu
+ICONES_FILTRES = {"Garder": "object-select-symbolic", "Retirer": "list-remove-symbolic"}
 
 
-# --- Titres : une ou plusieurs colonnes --------------------------------------
+def construire(colonne: str, dtype: str, v, colonnes: list, menu_colonne: Menu, figee: bool = False) -> Menu:
+    """Clic droit sur une valeur : les filtres à gauche, le reste à droite, puis tout ce que l'on peut faire du champ."""
+    sections = filtres(colonne, dtype, v)
+    lignes = [
+        Entree(texte, ICONES_FILTRES.get(texte.split()[0], "funnel-symbolic"), "win.valeur", (cle, formule))
+        for section in sections for cle, texte, formule in section
+    ]
+    nettoyer = [entree("remplacer", titre="Remplacer cette valeur…" if v is not None else "Remplir les vides…", action="win.valeur")] if sections else []
+    regrouper = totaux([colonne], colonnes)
+    voir = [entree("stats", titre="Statistiques de ces lignes", action="win.valeur")] if sections else []
+    voir += [entree("copier", titre="Copier la valeur", action="win.valeur"), entree("figer", titre="Figer jusqu'ici", sous=figer(True, figee))]
+    return Menu(
+        f"{colonne} : {libelle(v, dtype)}",
+        _utiles([[("lignes", lignes)], [("nettoyer", nettoyer), ("calculer", [entree("regrouper", titre=regrouper.titre, sous=regrouper)]), ("voir", voir)]]),
+        [Entree(f"Autres actions sur le champ {colonne}", "view-column-symbolic", sous=menu_colonne)],
+    )
 
 
-def _section(menu, action, choix, argument):
-    s = Gio.Menu()
-    for cle, texte in choix:
-        item = Gio.MenuItem.new(texte.replace("_", "__"), None)
-        item.set_action_and_target_value(action, GLib.Variant("(ss)", (cle, argument)))
-        s.append_item(item)
-    if choix:
-        menu.append_section(None, s)
+def _utiles(groupes):
+    """Sans les groupes vides."""
+    return [g for g in ([bloc for bloc in groupe if bloc[1]] for groupe in groupes) if g]
 
 
-def colonne(nom: str, dtype: str, filtree: bool, figee: bool, masquees: bool) -> Gio.Menu:
-    menu = Gio.Menu()
-    for choix in (
-        [("asc", "Trier par ordre croissant"), ("desc", "Trier par ordre décroissant")],
-        [("filtrer", "Filtrer…"), *([("defiltrer", "Retirer le filtre de ce champ")] if filtree else []),
-         ("pleines", "Retirer les lignes où il est vide"), ("doublons", "Supprimer les doublons sur ce champ")],
-        [("formule", "Nouveau champ à partir de lui"), ("renommer", "Renommer…"), ("convertir", "Changer le type…"), ("remplir", "Remplir les vides…"),
-         ("correspondance", "Ramener une valeur d'une autre table…")],
-        [("regrouper", "Totaliser par ce champ…"), ("stats", "Statistiques"), *([("format", "Format d'affichage…")] if formats.genre(dtype) else [])],
-        [("masquer", "Masquer"), *([("demasquer", "Afficher les champs masqués")] if masquees else []),
-         ("liberer", "Ne plus figer") if figee else ("figer", "Figer ce champ"), ("figer-jusqu", "Figer jusqu'à ce champ")],
-        [("supprimer", "Supprimer le champ")],
-    ):
-        _section(menu, "win.entete", choix, nom)
-    return menu
+# --- Titres : un ou plusieurs champs -----------------------------------------
 
 
-def selection(noms: list[str], colonnes: list, figees: list[str]) -> Gio.Menu:
-    """Actions sur plusieurs colonnes, dans l'ordre où elles ont été choisies."""
+def colonne(nom: str, dtype: str, filtree: bool, figee: bool, masquees: bool, colonnes: list) -> Menu:
+    def e(ident, titre=""):
+        return entree(ident, nom, titre)
+
+    regrouper = totaux([nom], colonnes)
+    return Menu(f"Champ {nom}", [
+        [
+            ("lignes", [
+                e("asc", "Trier par ordre croissant"), e("desc", "Trier par ordre décroissant"), e("filtrer"), *([e("defiltrer", "Retirer le filtre")] if filtree else []),
+            ]),
+            ("nettoyer", [
+                e("convertir"), e("remplir"), e("doublons", "Supprimer les doublons sur ce champ"), e("pleines", "Supprimer les lignes où il est vide"),
+            ]),
+            ("calculer", [entree("regrouper", titre="Regrouper par ce champ", sous=regrouper), e("formule", "Ajouter un champ à partir de lui…")]),
+        ],
+        [
+            ("combiner", [e("correspondance")]),
+            ("organiser", [e("renommer"), e("supprimer", "Supprimer")]),
+            ("voir", [
+                e("stats"), *([e("format")] if formats.genre(dtype) else []), e("liberer", "Ne plus figer") if figee else e("figer"), e("figer-jusqu", "Figer jusqu'à ce champ"),
+                e("masquer"), *([e("demasquer", "Afficher les champs masqués")] if masquees else []),
+            ]),
+        ],
+    ])
+
+
+def selection(noms: list[str], colonnes: list, figees: list[str]) -> Menu:
+    """Actions sur plusieurs champs, dans l'ordre où ils ont été choisis."""
     types = dict(colonnes)
     nombres = [c for c in noms if numerique(types[c])]
     n = len(noms)
-    menu = Gio.Menu()
-    s = Gio.Menu()
-    s.append_submenu(f"Totaliser par ces {n} champs", totaux(noms, colonnes))
-    menu.append_section(f"{n} champs choisis", s)
-    _section(menu, "win.selection", [
-        *([("croise", "Tableau croisé…")] if n >= 2 else []), ("long", "Mettre ces champs en lignes…"), ("stats", "Statistiques de ces champs"),
-    ], "")
-    calculs = [("somme", "Additionner dans un nouveau champ"), ("moyenne", "Moyenne dans un nouveau champ")] if len(nombres) > 1 else []
-    _section(menu, "win.selection", [*calculs, ("assembler", "Assembler les textes dans un nouveau champ")], "")
-    _section(menu, "win.selection", [
-        ("asc", "Trier par ordre croissant"), ("desc", "Trier par ordre décroissant"), ("doublons", "Supprimer les doublons sur ces champs"),
-        ("pleines", "Retirer les lignes où l'un est vide"),
-    ], "")
-    _section(menu, "win.selection", [
-        ("masquer", "Masquer"), ("isoler", "Masquer les autres"), ("liberer", "Ne plus figer") if set(noms) <= set(figees) else ("figer", "Figer ces champs"),
-        *([("format", "Format d'affichage…")] if len({formats.genre(types[c]) for c in noms}) == 1 and formats.genre(types[noms[0]]) else []),
-    ], "")
-    _section(menu, "win.selection", [("renommer", "Renommer…"), ("convertir", "Changer le type…"), ("copier", "Copier, pour coller dans un tableur"), ("excel", "Exporter en Excel…")], "")
-    _section(menu, "win.selection", [("garder", "Garder seulement ces champs"), ("supprimer", "Supprimer ces champs")], "")
-    return menu
+    genres = {formats.genre(types[c]) for c in noms}
+
+    def e(ident, titre=""):
+        return entree(ident, titre=titre, action="win.selection")
+
+    regrouper = totaux(noms, colonnes)
+    return Menu(f"{n} champs choisis", [
+        [
+            ("lignes", [e("asc", "Trier par ordre croissant"), e("desc", "Trier par ordre décroissant")]),
+            ("nettoyer", [e("convertir"), e("doublons", "Supprimer les doublons sur ces champs"), e("pleines", "Supprimer les lignes où l'un est vide")]),
+            ("calculer", [
+                entree("regrouper", titre=regrouper.titre, sous=regrouper), *([e("croise", "Tableau croisé…")] if n >= 2 else []),
+                *([e("somme", "Additionner dans un nouveau champ"), e("moyenne", "Moyenne dans un nouveau champ")] if len(nombres) > 1 else []),
+                e("assembler", "Réunir les textes dans un nouveau champ"),
+            ]),
+        ],
+        [
+            ("organiser", [e("renommer"), e("garder", "Garder seulement ces champs"), e("supprimer", "Supprimer ces champs"), e("long", "Mettre ces champs en lignes…")]),
+            ("voir", [
+                e("stats"), *([e("format")] if len(genres) == 1 and None not in genres else []), e("liberer", "Ne plus figer") if set(noms) <= set(figees) else e("figer"),
+                e("masquer"), e("isoler", "Masquer les autres"),
+            ]),
+            ("donnees", [e("copier", "Copier, pour coller dans un tableur"), e("excel", "Exporter en Excel…")], "Copier et exporter"),
+        ],
+    ])
 
 
-def figer(menu, avec_colonnes: bool, figee: bool):
-    """Sous-menu « Figer », comme les volets d'Excel."""
+def figer(avec_colonnes: bool, figee: bool) -> Menu:
+    """Comme les volets d'Excel."""
     choix = [("figer-lignes", "Les lignes jusqu'à celle-ci")]
     if avec_colonnes:
         choix += [("figer-colonnes", "Les colonnes jusqu'à celle-ci"), ("figer-deux", "Lignes et colonnes jusqu'ici")]
     if figee:
         choix.append(("liberer", "Tout libérer"))
-    sous = Gio.Menu()
-    _section(sous, "win.valeur", choix, "")
-    s = Gio.Menu()
-    s.append_submenu("Figer", sous)
-    menu.append_section(None, s)
+    return Menu("Figer", [[("voir", [Entree(texte, trouver("figer")[1].icone, "win.valeur", (cle, "")) for cle, texte in choix])]])

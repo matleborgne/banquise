@@ -5,6 +5,7 @@ from __future__ import annotations
 from gi.repository import Adw, GLib, Gtk
 
 from .affichage import numerique
+from .choix import elargir
 from .operations import FONCTIONS_GROUPE, libelle_type
 from .outils import FenetreOutil, barre_choix, teinter
 from .script import nom_libre
@@ -38,7 +39,7 @@ class AjoutSource(FenetreOutil):
             ligne = Adw.ActionRow(title=GLib.markup_escape_text(c), subtitle=detail, activatable_widget=coche)
             ligne.nom = c
             possibles = FONCTIONS if numerique(t) else [f for f in FONCTIONS if f[0] in ("first", "count", "n_unique", "min", "max")]
-            fonction = Gtk.DropDown.new_from_strings([x[1] for x in possibles])
+            fonction = elargir(Gtk.DropDown.new_from_strings([x[1] for x in possibles]))
             fonction.set_valign(Gtk.Align.CENTER)
             fonction.set_sensitive(False)
             cles = [f[0] for f in possibles]

@@ -25,6 +25,7 @@ import traceback
 from collections import OrderedDict
 from decimal import Decimal
 from functools import cache
+from types import FunctionType
 from urllib.parse import quote
 
 from .plateforme import WINDOWS, vivant
@@ -60,8 +61,8 @@ def _regler_polars():
 _regler_polars()
 import polars as pl  # noqa: E402
 
-from . import importer, sources  # noqa: E402
-from .conversion import deviner  # noqa: E402
+from . import importer, modules, sources  # noqa: E402
+from .conversion import deviner, deviner_remplacements  # noqa: E402
 from .script import AIDES  # noqa: E402
 
 # --- Copie Parquet des fichiers sources -------------------------------------
@@ -298,6 +299,24 @@ def _ligne(e: BaseException) -> int | None:
 # --- Exécution -------------------------------------------------------------
 
 
+def _recopie(nom: str, ns: dict) -> bool:
+    """Fonction d'un module : elle ne reçoit que des tables paresseuses, qu'elle ne peut pas modifier."""
+    return nom.startswith(modules.PREFIXE) and isinstance(ns.get(nom), FunctionType)
+
+
+def _expliquer_module(e: BaseException, noeud: ast.stmt, arbre: ast.Module) -> dict:
+    """Une erreur dans un module se dit à la ligne de l'étape qui s'en sert, avec le titre du module."""
+    r = expliquer(e)
+    appeles = {n.func.id for n in ast.walk(noeud) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id.startswith(modules.PREFIXE)}
+    if isinstance(noeud, ast.FunctionDef) or not appeles:
+        return r | {"ligne": _ligne(e) or noeud.lineno}
+    fiche = modules.definitions(arbre).get(sorted(appeles)[0])
+    message = r["message"]
+    if isinstance(e, AttributeError) and message.endswith("has no attribute 'lazy'"):
+        message = "sa fonction doit finir par « return » suivi de la table"
+    return r | {"ligne": noeud.lineno, "message": f"Module « {fiche.titre if fiche else sorted(appeles)[0]} » : {message}", "lecture": False}
+
+
 def _pure(noeud: ast.stmt, ns: dict) -> bool:
     """Vrai si l'instruction ne peut pas modifier un objet déjà calculé."""
     if not (isinstance(noeud, ast.Assign) and isinstance(noeud.targets[0], ast.Name)):
@@ -305,7 +324,7 @@ def _pure(noeud: ast.stmt, ns: dict) -> bool:
     for n in ast.walk(noeud.value):
         if isinstance(n, (ast.Lambda, ast.NamedExpr, ast.Await, ast.Yield, ast.ListComp, ast.DictComp, ast.SetComp, ast.GeneratorExp)):
             return False
-        if isinstance(n, ast.Name) and n.id != "pl" and not isinstance(ns.get(n.id), pl.LazyFrame):
+        if isinstance(n, ast.Name) and n.id != "pl" and not isinstance(ns.get(n.id), pl.LazyFrame) and not _recopie(n.id, ns):
             return False
         if isinstance(n, ast.Attribute) and n.attr.startswith(("map_", "pipe", "collect", "sink")):
             return False
@@ -384,7 +403,7 @@ class Session:
             try:
                 self._instruction(nouveau, ns, sortie)
             except (Exception, SystemExit) as e:
-                erreur = expliquer(e) | {"ligne": _ligne(e) or noeud.lineno}
+                erreur = _expliquer_module(e, noeud, arbre)
                 if not pure:
                     self.etats.clear()
                 break
@@ -583,14 +602,14 @@ def op_combinaisons(q):
 
 
 def op_format_date(q):
-    """Format de date le plus probable d'une colonne de textes ou de nombres, d'après ses premières valeurs."""
+    """Comment lire une colonne de textes ou de nombres, d'après ses premières valeurs : format de date, et caractères à remplacer avant un nombre."""
     c = pl.col(q["colonne"])
     lf = _table(q).select(c).filter(c.is_not_null()).head(2000)
     if lf.collect_schema()[q["colonne"]].is_float():
         entiers = _calculer(lf.select((c == c.round()).all())).item()
         lf = lf.select(c.cast(pl.Int64, strict=False)) if entiers else lf
     valeurs = _calculer(lf.select(c.cast(pl.String))).to_series().to_list()
-    return {"format": deviner(valeurs), "exemples": valeurs[:3]}
+    return {"format": deviner(valeurs), "remplacer": deviner_remplacements(valeurs), "exemples": valeurs[:3]}
 
 
 DIFFERENTES_MAX = 1_000_000  # au-delà, regrouper demanderait trop de mémoire

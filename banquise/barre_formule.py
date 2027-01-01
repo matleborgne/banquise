@@ -7,6 +7,7 @@ import re
 from gi.repository import Gdk, GLib, Gtk
 
 from .affichage import cellule
+from .choix import elargir
 from .formulaires import AGREGATS, fiches_fonctions, menu_recherche
 from .formule import FormuleErreur, crochets
 from .operations import OPERATIONS, TYPES, SaisieErreur, libelle_type
@@ -34,7 +35,7 @@ class BarreFormule(Gtk.Box):
         self.dernier = None  # (position, texte) de la dernière colonne ajoutée par un clic
         self.nom = Gtk.Entry(placeholder_text="nouveau champ", width_chars=12, max_width_chars=18, tooltip_text="Nom du champ à créer ou à remplacer")
         self.formule = Gtk.Entry(placeholder_text="formule, par exemple  [montant] * 1,2", css_classes=["monospace"], hexpand=True, width_chars=14)
-        self.types = Gtk.DropDown.new_from_strings(["Type automatique", *(t for _, t in TYPES)])
+        self.types = elargir(Gtk.DropDown.new_from_strings(["Type automatique", *(t for _, t in TYPES)]))
         self.types.set_tooltip_text("Type du nouveau champ")
         self.types.connect("notify::selected", self._modifie)
         ok = Gtk.Button(icon_name="object-select-symbolic", tooltip_text="Valider (Entrée)", css_classes=["suggested-action"])

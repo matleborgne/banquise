@@ -12,6 +12,7 @@ from gi.repository import Adw, Gdk, GLib, GObject, Graphene, Gtk, Pango
 
 from . import formats
 from .affichage import cellule, numerique
+from .menus import MenuContextuel
 from .operations import libelle_type
 from .outils import annoncer
 
@@ -652,15 +653,8 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
                 self.montrer_menu(menu, x, y)
 
     def montrer_menu(self, menu, x, y):
-        self._fermer_menu()
-        self.popover = Gtk.PopoverMenu.new_from_model_full(menu, Gtk.PopoverMenuFlags.NESTED)
-        self.popover.set_parent(self)
-        self.popover.set_has_arrow(False)
-        self.popover.set_halign(Gtk.Align.START)
-        r = Gdk.Rectangle()
-        r.x, r.y, r.width, r.height = int(x), int(y), 1, 1
-        self.popover.set_pointing_to(r)
-        self.popover.popup()
+        if menu:
+            self.montrer_bulle(MenuContextuel(menu, has_arrow=False, halign=Gtk.Align.START), x, y)
 
     def ouvrir_filtre(self, i):
         """Filtre à cases à cocher sous le titre d'une colonne."""
@@ -754,7 +748,7 @@ class Tableau(Gtk.ScrolledWindow):
 
     `sur_double_clic(colonne, type, valeur)`, `sur_plus()` et `sur_selection(colonnes)`
     sont des rappels. `menu(colonne, type)`, `menu_valeur(colonne, type, valeur)`,
-    `menu_selection(colonnes)` et `menu_ligne(n)` donnent les menus.
+    `menu_selection(colonnes)` et `menu_ligne(n)` donnent un `actions.Menu`, ou None.
 
     Tant que `capture` contient une fonction, un clic sur un titre l'appelle avec
     le nom de la colonne au lieu de la choisir.

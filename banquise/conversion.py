@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+from collections import Counter
 
-from .formule import format_date
+from .formule import chaine, format_date
 
 NUMERO_EXCEL = "Numéro Excel"  # 45325 pour le 03/02/2024
 MODELES_DATE = [
@@ -17,6 +18,7 @@ MODELES_DATE = [
 ]
 MODELES_HEURE = ["", " hh:mm", " hh:mm:ss", "Thh:mm", "Thh:mm:ss"]
 
+POURCENT = ["%", "e-2"]  # « 20e-2 » se lit 0,2, sans division ni arrondi
 NOMBRE = r""".str.replace_all(r"[\s€$£]", "").str.replace(",", ".", literal=True).replace("", None)"""
 VRAI_FAUX = '{"vrai": True, "oui": True, "true": True, "1": True, "faux": False, "non": False, "false": False, "0": False}'
 ORIGINES = ("autre", "texte", "entier", "decimal", "date", "heure", "ancien")
@@ -41,6 +43,10 @@ def usage_format(type_: str, origine_: str) -> str:
     if type_ in ("Date", "Datetime") and origine_ in ("texte", "entier", "decimal"):
         return "lire"
     return "ecrire" if type_ in ("String", "Int64") and origine_ in ("date", "heure") else ""
+
+
+def accepte_remplacements(type_: str, origine_: str) -> bool:
+    return origine_ == "texte" and type_ in ("Float64", "Int64")
 
 
 def format_propose(type_: str, origine_: str) -> str:
@@ -79,8 +85,11 @@ def modele(code: str) -> str:
     return code if "%" in lisible else lisible
 
 
-def ecrire(colonne: str, type_: str, origine_: str = "autre", format_: str = "", tolerer: bool = False) -> str:
-    """Expression Polars qui convertit la colonne `colonne`, déjà entre guillemets."""
+def ecrire(colonne: str, type_: str, origine_: str = "autre", format_: str = "", tolerer: bool = False, remplacer: list | None = None) -> str:
+    """Expression Polars qui convertit la colonne `colonne`, déjà entre guillemets.
+
+    `remplacer` : paires (texte, remplaçant) appliquées, dans l'ordre, avant de lire un nombre.
+    """
     col, strict = f"pl.col({colonne})", ", strict=False" if tolerer else ""
     temporel = origine_ in ("date", "heure")
     if temporel and type_ in ("Float64", "Boolean"):
@@ -109,6 +118,8 @@ def ecrire(colonne: str, type_: str, origine_: str = "autre", format_: str = "",
             return f'{col}.str.to_date("{code}"{strict})'
         return f'{col}.str.to_datetime("{code}"{strict})' + (".cast(pl.Date)" if type_ == "Date" else "")
     if origine_ == "texte":
+        if accepte_remplacements(type_, origine_):
+            col += "".join(f".str.replace_all({chaine(a)}, {chaine(b)}, literal=True)" for a, b in remplacer or [] if a)
         if type_ == "Float64":
             return f"{col}{NOMBRE}.cast(pl.Float64{strict})"
         if type_ == "Int64":  # Decimal garde tous les chiffres des grands nombres, et accepte « 12,0 »
@@ -160,3 +171,33 @@ def deviner(valeurs: list[str]) -> str:
     if not meilleur and valeurs and all(re.fullmatch(r"\d{4,5}([.,]\d+)?", v) and 3000 < float(v.replace(",", ".")) < 80000 for v in valeurs):
         return NUMERO_EXCEL
     return meilleur
+
+
+# --- Deviner ce qui gêne la lecture d'un nombre ---------------------------------
+
+
+def deviner_remplacements(valeurs: list[str]) -> list[list[str]]:
+    """Remplacements qui font lire ces textes comme des nombres : pourcentage, séparateur de milliers, unité."""
+    valeurs = [re.sub(r"[\s€$£]", "", v) for v in valeurs if v and v.strip()]
+    if not valeurs:
+        return []
+    paires, moitie = [], len(valeurs) / 2
+    if any(re.fullmatch(r"[-+−–]?[\d.,'’]+%", v) for v in valeurs):
+        paires.append(POURCENT)
+    nus = [v.removesuffix("%") for v in valeurs]
+    unites = Counter(m[1] for v in nus if (m := re.fullmatch(r"[-+−–]?\d[\d.,'’]*([^\d.,'’]{1,12})", v)))
+    if unites:
+        unite, n = unites.most_common(1)[0]
+        if n > moitie:
+            paires.append([unite, ""])
+            nus = [v.removesuffix(unite) for v in nus]
+    for tiret in "−–":
+        if any(re.match(tiret + r"\d", v) for v in nus):
+            paires.append([tiret, "-"])
+    for sep, decimale in ((".", ","), (",", "."), ("'", ".,"), ("’", ".,")):
+        milliers = rf"[-+−–]?\d{{1,3}}({re.escape(sep)}\d{{3}})+"
+        # « 1.234 » seul peut être un décimal : il faut une valeur où le doute n'existe pas.
+        sur = milliers + (rf"([{decimale}]\d+)?" if sep in "'’" else rf"([{decimale}]\d+|{re.escape(sep)}\d{{3}})")
+        if any(re.fullmatch(sur, v) for v in nus):
+            paires.append([sep, ""])
+    return paires

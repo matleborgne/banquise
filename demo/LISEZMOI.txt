@@ -10,6 +10,11 @@ comptes.txt     les mêmes écritures en largeur fixe, sans séparateur
 ventes.json     les mêmes écritures en JSON
 ventes.xml      les mêmes écritures en XML, avec moins de colonnes
 commandes.csv   899 commandes avec des dates écrites de deux façons, des montants en « € » et des oui/non
+tva_ventes.csv      400 factures avec HT, TVA et taux, dont 14 ont une TVA fausse
+tva_ecritures.csv   journal comptable où la vente et sa TVA sont sur deux lignes
+releve_brut.csv     80 lignes de relevé, à préformater avec un modèle
+script_a_transformer.py   un script Python ordinaire, à transformer en module
+modules/        quatre modules d'essai pour le menu « Modules »
 factures/       26 fichiers de factures dans 11 présentations : CSV, texte, Excel, largeur fixe,
                 page web, titres en colonne…
 
@@ -35,3 +40,15 @@ POUR MONTRER L'ASSEMBLAGE
 Menu « Fichiers », puis « Assembler des fichiers… » : choisissez le dossier
 factures. L'application propose 9 champs, avec 3 titres à confirmer, et
 réunit 533 lignes.
+
+POUR MONTRER LES MODULES
+1. Menu « Modules », puis « Ajouter un dossier de modules… » : choisissez
+   demo/modules. Le code de chacun s'affiche avant l'ajout.
+2. Ouvrez tva_ventes.csv, puis « Modules », « Vérifier les taux de TVA » :
+   14 lignes sont à vérifier. « Contrôle de TVA » les montre dans sa propre vue.
+3. Ouvrez tva_ecritures.csv, puis « Taux de TVA sur deux lignes » : 165 ventes,
+   157 correctes, 5 sans TVA et 3 à vérifier.
+4. Ouvrez releve_brut.csv, puis « Préformater un relevé » : ses champs ont
+   d'autres noms, et l'application propose les correspondances.
+5. Ouvrez ventes.csv, puis « Transformer un script Python… » : choisissez
+   script_a_transformer.py, et enregistrez.

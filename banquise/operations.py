@@ -348,6 +348,7 @@ class Convertir(Operation):
             Champ("colonne", "Champ", "colonne"),
             Champ("type", "Nouveau type", "choix", "String", TYPES, mot="devient"),
             Champ("format", "Format de la date", "format_date", ""),
+            Champ("remplacer", "Caractères à remplacer", "remplacements", []),
         ]),
         Champ("tolerer", "Vider les valeurs impossibles à convertir", "bool", False),
     ]
@@ -364,7 +365,7 @@ class Convertir(Operation):
         exiger(len(set(noms)) == len(noms), "Le même champ est choisi deux fois")
         try:
             morceaux = [
-                conversion.ecrire(chaine(t["colonne"]), t["type"], t.get("origine", "autre"), t.get("format", ""), p.get("tolerer", False)) for t in p["types"]
+                conversion.ecrire(chaine(t["colonne"]), t["type"], t.get("origine", "autre"), t.get("format", ""), p.get("tolerer", False), t.get("remplacer")) for t in p["types"]
             ]
         except conversion.ConversionErreur as e:
             raise SaisieErreur(str(e)) from None
@@ -388,15 +389,21 @@ class Convertir(Operation):
         format_ = next((conversion.modele(a[0]) for m, a, _ in appels if m in ("to_date", "to_datetime", "to_string") and a), "")
         if any(m == "sub" for m, _, _ in appels):
             format_ = conversion.NUMERO_EXCEL
+        remplacer = []
+        for m, a, k in appels:
+            if m != "replace_all" or not k.get("literal"):
+                break
+            remplacer.append(a)
+        plus = {"remplacer": remplacer} if remplacer else {}
         for origine in conversion.ORIGINES:
             for type_, _ in TYPES:
                 for tolerer in (False, True):
                     try:
-                        code = conversion.ecrire(chaine(nom), type_, origine, format_, tolerer)
+                        code = conversion.ecrire(chaine(nom), type_, origine, format_, tolerer, remplacer)
                     except conversion.ConversionErreur:
                         continue
                     if ast.dump(ast.parse(code, mode="eval").body) == attendu:
-                        return {"colonne": nom, "type": type_, "format": format_, "origine": origine, "tolerer": tolerer}
+                        return {"colonne": nom, "type": type_, "format": format_, "origine": origine, "tolerer": tolerer} | plus
         return None
 
     def resume(self, p):
