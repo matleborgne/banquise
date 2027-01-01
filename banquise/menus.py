@@ -157,8 +157,9 @@ class MenuActions(Gtk.MenuButton):
             ligne.append(texte)
             if a.touche:
                 ligne.append(Gtk.Label(label=a.touche, css_classes=["dim-label", "caption"]))
-            b = Gtk.Button(child=ligne, css_classes=["flat"], action_name=action or a.id)
-            if action:
+            directe = a.id.startswith("win.")
+            b = Gtk.Button(child=ligne, css_classes=["flat"], action_name=a.id if directe else action)
+            if not directe:
                 b.set_action_target_value(GLib.Variant("s", a.id))
             b.connect("clicked", lambda *_: self.bulle.popdown())
             b.update_property([Gtk.AccessibleProperty.DESCRIPTION], [a.aide])

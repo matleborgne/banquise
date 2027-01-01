@@ -30,7 +30,7 @@ UNE DÉMONSTRATION EN SIX ÉTAPES
    Retirez ensuite le filtre.
 5. Menu « Table », puis « Tableau croisé » : client en lignes, code_tva en
    colonnes, ht en valeurs. Pour Durand : I 42 096, N 183 084,80, R 54 589,50.
-6. Montrez les étapes à droite et le script en bas : tout y est écrit.
+6. Montrez les étapes à droite et la trace en bas : tout y est écrit.
 
 POUR MONTRER L'IMPORTATION
 Ouvrez journal.csv, puis comptes.txt : l'application propose elle-même les

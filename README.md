@@ -1,6 +1,6 @@
 # Banquise
 
-Application GNOME (GTK4, libadwaita) pour traiter de très grosses tables (CSV, Excel, largeur fixe, JSON, XML, Parquet…) comme dans un tableur, sans écrire de code. Tout ce qui est fait à la souris s'écrit en Python Polars dans un script visible, modifiable et rejouable sans l'application.
+Application GNOME (GTK4, libadwaita) pour traiter de très grosses tables (CSV, Excel, largeur fixe, JSON, XML, Parquet…) comme dans un tableur, sans écrire de code. Tout ce qui est fait à la souris s'écrit en Python Polars dans une trace visible, modifiable et rejouable sans l'application.
 
 ![Une table de ventes filtrée, avec un champ calculé](images/apercu.png)
 
@@ -43,15 +43,15 @@ Ces versions servent à essayer. Les composants viennent de conda-forge et de Py
 
 ## Utiliser
 
-Le premier bouton, en haut à gauche, change de type de travail : **Traitement de données** (Ctrl+1) ou **Assemblage de fichiers** (Ctrl+2). Rien n'est fermé : chaque travail se retrouve comme vous l'avez laissé, et un message prévient quand un assemblage se termine pendant que vous êtes ailleurs.
+Le premier bouton, **Mode**, change de type de travail : **Traitement de données** (Ctrl+1) ou **Assemblage de fichiers** (Ctrl+2). Rien n'est fermé : chaque travail se retrouve comme vous l'avez laissé, et un message prévient quand un assemblage se termine pendant que vous êtes ailleurs.
 
-![Le bouton qui change de type de travail](images/bascule.png)
+![Le menu Mode, qui change de type de travail](images/bascule.png)
 
 Dans le traitement de données, trois menus rangent les actions selon ce sur quoi elles agissent. Chaque action n'est que dans un seul d'entre eux.
 
 ![Le menu Table : une couleur et un intitulé par type d'action](images/menu_table.png)
 
-- **Fichiers** : ouvrir, assembler de nombreux fichiers en une table, enregistrer le script.
+- **Fichiers** : ouvrir, assembler de nombreux fichiers en une table, enregistrer la trace.
 - **Table** : ce qui agit sur les lignes ou sur toute la table. Filtrer, trier, supprimer les doublons, regrouper, tableau croisé, joindre, empiler, choisir les champs…
 - **Champ** : ce qui agit sur un ou plusieurs champs. Cliquez d'abord sur leur titre, et le menu rappelle sur lesquels il agit. Ajouter un champ, ramener une valeur, changer le type, remplir les vides, renommer, supprimer, statistiques, format, figer, masquer.
 
@@ -65,15 +65,19 @@ Dans ces fenêtres, « Choisir » ouvre une liste à cocher, avec une recherche.
 
 - **Ouvrir** un fichier (Ctrl+O) : le format, l'encodage, les lignes et colonnes à sauter et les types sont proposés, puis modifiables.
 - **+**, dans la rangée d'onglets, ouvre une autre table. À l'import, « Tout en texte » laisse choisir les types plus tard.
-- **×**, sur un onglet, ferme la table et retire ses étapes du script. Si une autre table s'en sert, seul l'onglet se ferme, et le bouton « 1 fermée » permet de le rouvrir. Le fichier n'est jamais touché.
-- **Onglets** : glissez un onglet pour le déplacer. Double clic, ou clic droit puis « Renommer », pour changer le nom de la table : le script suit partout. Un nom n'a que des lettres sans accent, des chiffres et `_`.
+- **×**, sur un onglet, ferme la table et retire ses étapes de la trace. Si une autre table s'en sert, seul l'onglet se ferme, et le bouton « 1 fermée » permet de le rouvrir. Le fichier n'est jamais touché.
+- **Onglets** : glissez un onglet pour le déplacer. Double clic, ou clic droit puis « Renommer », pour changer le nom de la table : la trace suit partout. Un nom n'a que des lettres sans accent, des chiffres et `_`.
 - **+**, après le dernier champ, propose un champ calculé, ou une valeur ramenée d'une autre table comme avec RECHERCHEV. Le premier ouvre la barre « nom = formule » (directement : Ctrl+=). Pendant la saisie, **un clic sur un titre de champ l'ajoute à la formule** : cliquez sur `ht`, tapez `+`, cliquez sur `tva`, puis Entrée. Échap abandonne.
 - **+ dans une table regroupée** propose en plus « Ajouter depuis la source… » : cochez d'autres champs de la table de départ, le TTC par exemple, et ils sont totalisés avec les autres.
 - **Champ calculé** (marqué *ƒx*) : cliquez sur son titre pour revoir son calcul et le modifier.
 - **Titres de champs** : un clic choisit le champ. Ctrl+clic, Maj+clic ou glisser en choisissent plusieurs. Un clic droit ouvre les actions : trier, filtrer, nettoyer, regrouper, renommer, masquer, figer, etc. Ils ont les mêmes groupes, les mêmes noms et les mêmes couleurs que les menus du haut. Les flèches du clavier passent d'une action à l'autre.
 - **Flèche d'un titre** (ou Alt+↓ dans le champ) : trier, ou filtrer en cochant les valeurs à garder, comme dans Excel. Une recherche suivie de « Appliquer » ne garde que ses résultats. Au-delà de 5 000 valeurs, la liste est partielle, mais la recherche porte sur toute la table.
 - **Changer le type** : choisissez seulement le type voulu, « Date » ou « Décimal » par exemple. Pour une date, le format est deviné et reste libre : `JJ/MM/AAAA`, `AAAAMMJJ`, `AAAA-MM-JJ hh:mm`… Une date redevient un texte dans le format de votre choix. Pour un nombre, « 20 % » devient 0,2. Les unités (« 12 kg ») et les points de milliers (« 1.234,56 ») sont repérés, et le remplacement proposé. Vous pouvez en ajouter d'autres, appliqués dans l'ordre avant la lecture.
-- **Filtres actifs** : les champs filtrés sont en jaune avec un entonnoir, et chaque filtre est rappelé au-dessus de la table, à modifier ou à retirer.
+- **Filtrer par une formule** (Ctrl+Maj+F, le menu Table ou le clic droit sur un titre) ouvre une ligne semblable au-dessus de la table : cliquez sur le titre `MntTTC`, tapez `> 0`, puis Entrée, et seules les valeurs positives restent. Toutes les formules y servent : `ET([MntTTC] > 0; [region] = "Bretagne")`.
+- **Filtres actifs** : les champs filtrés sont en jaune avec un entonnoir, et chaque filtre est rappelé au-dessus de la table, à modifier d'un clic dans cette même ligne ou à retirer.
+
+![La ligne de filtre, au-dessus de la table](images/filtrer-formule.png)
+
 - **Figer** : clic droit sur une cellule, un titre ou un numéro de ligne. Les champs figés passent à gauche.
 - **Chercher un champ**, avec la loupe au-dessus des numéros de ligne (Ctrl+K) : tapez « Date » et seuls `DateCompta`, `DatePiece`, etc. restent à l'écran. Les accents et les majuscules ne comptent pas, plusieurs mots doivent tous être présents, et une virgule sépare plusieurs recherches. Ctrl+A dans la table choisit ensuite tous les champs visibles, pour changer leur type d'un coup. La loupe reste colorée tant que des champs sont écartés. La table et ses calculs ne changent pas, mais « Statistiques » et « Exporter en Excel » suivent ce qui est à l'écran.
 - **Masquer** ne change que la vue : le champ reste dans la table et dans les calculs. « 2 masqués », sous la table, les fait revenir.
@@ -88,12 +92,12 @@ Dans ces fenêtres, « Choisir » ouvre une liste à cocher, avec une recherche.
 - Les fenêtres se déplacent, s'agrandissent et gardent leur taille. Pendant qu'une formule y est écrite, les titres de la table restent cliquables derrière.
 - Au clavier dans la table : flèches, Page, Début, Fin (avec Ctrl pour aller au bout), Ctrl+C pour copier la cellule, touche Menu pour les actions.
 - **Étapes**, à droite : celles de l'onglet affiché. Une jointure se voit dans les deux onglets : en italique dans celui de la table qui sert de référence. Glisser pour changer l'ordre (ou Alt+↑ et Alt+↓), désactiver, modifier, supprimer, ou cliquer pour revoir la table à ce moment-là.
-- **Script**, en bas : celui de l'onglet affiché, où la table s'appelle toujours `lf`. Tout code Python Polars est accepté. Toute table créée y obtient un onglet.
-- **Refaire le même travail sur une autre table** : copiez le script d'un onglet (Ctrl+A, Ctrl+C) et collez-le dans un autre. Les étapes, les formats et les champs masqués ou figés sont repris, mais chaque table garde son propre fichier.
-- **Refactoriser**, au-dessus du script : réunit les étapes répétées (filtres d'un même champ, tris, renommages, changements de type, suppressions) et retire celles qui ne servent plus. Les champs et les premières lignes sont comparés avant et après : si quelque chose diffère, rien ne change. Le code écrit à la main n'est pas touché.
-- **Enregistrer le script** (Ctrl+S) écrit le script de toutes les tables, avec leurs vrais noms.
+- **Trace**, en bas : le code Python de l'onglet affiché, où la table s'appelle toujours `lf`. Elle n'occupe que quelques lignes au départ : tirez son bord du haut pour l'agrandir, ou masquez-la avec le bouton de la barre du haut. Tout code Python Polars y est accepté. Toute table créée y obtient un onglet.
+- **Refaire le même travail sur une autre table** : copiez la trace d'un onglet (Ctrl+A, Ctrl+C) et collez-la dans un autre. Les étapes, les formats et les champs masqués ou figés sont repris, mais chaque table garde son propre fichier.
+- **Refactoriser**, au-dessus de la trace : réunit les étapes répétées (filtres d'un même champ, tris, renommages, changements de type, suppressions) et retire celles qui ne servent plus. Les champs et les premières lignes sont comparés avant et après : si quelque chose diffère, rien ne change. Le code écrit à la main n'est pas touché.
+- **Enregistrer la trace** (Ctrl+S) écrit dans un fichier `.py` la trace de toutes les tables, avec leurs vrais noms.
 - **Exporter** (Ctrl+E) : la table affichée en Excel, CSV ou Parquet, seulement les lignes affichées, ou plusieurs tables dans un classeur Excel. « Copier » permet de coller dans un tableur (Ctrl+Maj+C).
-- Ctrl+Z annule n'importe quelle action, car tout est dans le script. Si elle concerne une autre table, son onglet s'affiche.
+- Ctrl+Z annule n'importe quelle action, car tout est dans la trace. Si elle concerne une autre table, son onglet s'affiche.
 
 ### Ouvrir un fichier
 
@@ -205,7 +209,7 @@ Un module complet est un dossier. `module.py` contient la fiche et une fonction 
 
 Le menu des champs reste à droite, sous les étapes, tant que vous êtes dans l'onglet du tableau croisé. Comme dans Excel, cochez les champs ou faites-les glisser entre les zones Filtres, Colonnes, Lignes et Valeurs : le tableau se met à jour à chaque changement, et Ctrl+Z annule. Chaque zone accepte plusieurs champs. Un clic sur un champ placé permet de choisir ses valeurs, son calcul ou son nom.
 
-- **Actualiser** reprend les données de départ. Les valeurs mises en colonnes sont fixées dans le script : c'est ce bouton qui ajoute les nouvelles. Il fait aussi suivre les étapes ajoutées depuis à la table de départ, un champ calculé par exemple ; un message le rappelle quand c'est utile.
+- **Actualiser** reprend les données de départ. Les valeurs mises en colonnes sont fixées dans la trace : c'est ce bouton qui ajoute les nouvelles. Il fait aussi suivre les étapes ajoutées depuis à la table de départ, un champ calculé par exemple ; un message le rappelle quand c'est utile.
 - **Différer** attend « Actualiser » pour recalculer, ce qui aide sur une très grosse table.
 - Un nombre peut aussi aller en colonnes, un taux par exemple, avec 200 valeurs différentes au plus.
 - La croix masque le menu, et le bouton en forme de grille, en haut à droite, le fait revenir.
@@ -250,7 +254,7 @@ Un format change l'affichage, jamais la valeur ni les calculs. Les fichiers Exce
 | `jj/mm/aaaa` | 03/02/2026 |
 | `jjjj j mmmm aaaa` | mardi 3 février 2026 |
 
-Ils sont gardés en tête du script, dans des commentaires : `#: ventes[montant] = # ##0,00 €` (`#: lf[montant] = …` dans l'onglet). Une table tirée d'une autre reprend le format des champs de même nom. Les champs masqués et figés y sont aussi notés.
+Ils sont gardés en tête de la trace, dans des commentaires : `#: ventes[montant] = # ##0,00 €` (`#: lf[montant] = …` dans l'onglet). Une table tirée d'une autre reprend le format des champs de même nom. Les champs masqués et figés y sont aussi notés.
 
 ## Très gros fichiers
 
@@ -266,8 +270,8 @@ Chaque fichier est copié une fois en Parquet dans `~/.cache/banquise` (dossier 
 | `operations.py` | catalogue des opérations : écrire et relire leur ligne de Python |
 | `actions.py` | menus du haut : place, type et aide de chaque action |
 | `choix.py` | listes déroulantes, à choix simple ou multiple |
-| `script.py` | découpage du script en étapes, modifications |
-| `extraits.py` | script vu depuis un onglet, sous le nom `lf`, et retour dans le script entier |
+| `script.py` | découpage de la trace en étapes, modifications |
+| `extraits.py` | trace vue depuis un onglet, sous le nom `lf`, et retour dans la trace entière |
 | `refactoriser.py` | règles qui simplifient les étapes sans changer le résultat |
 | `formats.py` | formats d'affichage à la manière d'Excel |
 | `importer.py` | analyse des CSV par extraits, types d'après les noms |

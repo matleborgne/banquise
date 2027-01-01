@@ -101,6 +101,7 @@ class Fenetre(Adw.ApplicationWindow):
         action("exporter-classeur", self.exporter_classeur)
         action("copier", lambda: self.copier())
         action("formule", lambda: self.nouvelle_formule())
+        action("filtre", lambda: self.nouveau_filtre())
         action("etape", lambda p: self._action_etape(*p), "(si)")
         action("annuler", self.annuler)
         action("retablir", lambda: self.annuler(True))
@@ -139,7 +140,7 @@ class Fenetre(Adw.ApplicationWindow):
     def _construire_donnees(self, entete) -> Gtk.Widget:
         self.titre = Adw.WindowTitle(title="Banquise")
         entete.set_title_widget(self.titre)
-        self.menu_fichiers = menus.MenuActions("Fichiers", actions.FICHIERS, tooltip_text="Ouvrir ou assembler des fichiers, enregistrer le script")
+        self.menu_fichiers = menus.MenuActions("Fichiers", actions.FICHIERS, tooltip_text="Ouvrir ou assembler des fichiers, enregistrer la trace")
         self.menu_table = menus.MenuActions("Table", actions.TABLE, "win.operation", lambda: f"Agit sur toute la table « {self.table} »", tooltip_text="Actions sur toute la table")
         self.menu_champ = menus.MenuActions("Champ", actions.CHAMP, "win.champ", self._cible_champ, self._etat_champ, tooltip_text="Actions sur un ou plusieurs champs")
         entete.pack_start(self.menu_fichiers)
@@ -155,7 +156,7 @@ class Fenetre(Adw.ApplicationWindow):
         menu.append("Préférences", "win.preferences")
         menu.append("À propos de Banquise", "app.apropos")
         entete.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, tooltip_text="Menu principal", primary=True))
-        self.voir_script = Gtk.ToggleButton(icon_name="utilities-terminal-symbolic", active=True, tooltip_text="Afficher le script")
+        self.voir_script = Gtk.ToggleButton(icon_name="utilities-terminal-symbolic", active=True, tooltip_text="Afficher la trace : chaque étape, écrite en Python")
         self.voir_etapes = Gtk.ToggleButton(icon_name="view-list-symbolic", active=True, tooltip_text="Afficher les étapes")
         self.voir_champs = Gtk.ToggleButton(icon_name="view-grid-symbolic", active=True, visible=False, tooltip_text="Afficher les champs du tableau croisé")
         self.voir_champs.connect("toggled", lambda *_: self._suivre_croise())
@@ -243,7 +244,7 @@ class Fenetre(Adw.ApplicationWindow):
         self.panneau.append(Gtk.ScrolledWindow(child=self.liste, vexpand=True, overlay_scrolling=False, hscrollbar_policy=Gtk.PolicyType.NEVER))
         haut = self.haut = Gtk.Paned(start_child=zone, end_child=self.panneau, resize_end_child=False, shrink_end_child=False, shrink_start_child=False)
 
-        # Script
+        # Trace : le script, tel qu'il est montré. Sa hauteur au départ est la plus petite, sans `position` : l'utilisateur l'agrandit s'il le veut.
         self.tampon = Gtk.TextBuffer()
         self.tampon.connect("changed", self._script_modifie)
         self.extrait = GtkSource.Buffer(language=GtkSource.LanguageManager.get_default().get_language("python3"))
@@ -281,7 +282,7 @@ class Fenetre(Adw.ApplicationWindow):
         bloc.append(self.zone_message)
         bloc.append(self.zone_sortie)
         self.paned = Gtk.Paned(
-            orientation=Gtk.Orientation.VERTICAL, start_child=haut, end_child=bloc, position=520, resize_end_child=False, shrink_end_child=False, shrink_start_child=False
+            orientation=Gtk.Orientation.VERTICAL, start_child=haut, end_child=bloc, resize_end_child=False, shrink_end_child=False, shrink_start_child=False
         )
         # Dans un tableau croisé, les étapes et son menu, dessous, prennent toute la hauteur de la fenêtre.
         self.cote = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL, visible=False, position=170, resize_start_child=False, shrink_start_child=False, shrink_end_child=False)
@@ -294,7 +295,7 @@ class Fenetre(Adw.ApplicationWindow):
             description="CSV, Excel, texte à largeur fixe, JSON, XML, Parquet…\nVous pouvez aussi déposer un fichier ici.",
         )
         b = Gtk.Button(label="Ouvrir un fichier", action_name="win.ouvrir", halign=Gtk.Align.CENTER, css_classes=["pill", "suggested-action"])
-        ou = Gtk.Button(label="Écrire un script", halign=Gtk.Align.CENTER, css_classes=["pill"])
+        ou = Gtk.Button(label="Écrire en Python", halign=Gtk.Align.CENTER, css_classes=["pill"])
         ou.connect("clicked", lambda *_: (self._ecrire_script(script.ENTETE), self.pile.set_visible_child_name("travail"), self.vue.grab_focus()))
         boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         boite.append(b)
@@ -309,13 +310,10 @@ class Fenetre(Adw.ApplicationWindow):
         vue = VueDonnees(self)
         for w in (self.banniere, self.avancement, self.pile):
             vue.append(w)
-        for largeur, etroites in ((1200, ()), (1050, (self.formule.types, self.titre_combien, self.titre))):
-            seuil = Adw.Breakpoint.new(Adw.BreakpointCondition.parse(f"max-width: {largeur}px"))
-            seuil.connect("apply", lambda *_: self.travaux.serrer(True))
-            seuil.connect("unapply", lambda *_: self.travaux.serrer(False))
-            for w in etroites:
-                seuil.add_setter(w, "visible", False)
-            self.add_breakpoint(seuil)
+        seuil = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 1050px"))
+        for w in (self.formule.types, self.titre_combien, self.titre):
+            seuil.add_setter(w, "visible", False)
+        self.add_breakpoint(seuil)
         style = Adw.StyleManager.get_default()
         style.connect("notify::dark", self._theme)
         self._theme(style)
@@ -514,7 +512,7 @@ class Fenetre(Adw.ApplicationWindow):
         """Rien ne remplace un texte en cours de frappe que Python ne comprend pas encore."""
         if self._reporter():
             return False
-        self.dire("Corrigez d'abord l'erreur dans le script, ou annulez-la avec Ctrl+Z")
+        self.dire("Corrigez d'abord l'erreur dans la trace, ou annulez-la avec Ctrl+Z")
         return True
 
     def _projeter(self):
@@ -535,7 +533,7 @@ class Fenetre(Adw.ApplicationWindow):
         self.projection = False
         self.saisi = False
         self.vue.set_editable(not self.suspendu)
-        self.titre_script.set_label(f"Script de {table}, qui s'y appelle « {extraits.GENERIQUE} »" if table else "Script entier" if entier.strip() else "Script")
+        self.titre_script.set_label(f"Trace de {table}, qui s'y appelle « {extraits.GENERIQUE} »" if table else "Trace entière" if entier.strip() else "Trace")
 
     def _extrait_modifie(self, *_):
         if self.projection:
@@ -610,9 +608,9 @@ class Fenetre(Adw.ApplicationWindow):
             if "echec" in r:
                 self.dire(r["echec"]["message"])
             elif self.code != avant:
-                self.dire("Le script a changé entre-temps, recommencez")
+                self.dire("La trace a changé entre-temps, recommencez")
             elif r["code"] == avant:
-                self.dire("Ce script est déjà aussi simple que possible")
+                self.dire("Cette trace est déjà aussi simple que possible")
             else:
                 self._quitter_page()
                 self._fin_vue()
@@ -920,7 +918,7 @@ class Fenetre(Adw.ApplicationWindow):
         for i in filtres:
             boite = Gtk.Box(css_classes=["filtre"])
             texte = Gtk.Button(child=Gtk.Label(label=self._dire_filtre(i), ellipsize=3, max_width_chars=60), css_classes=["flat"], tooltip_text="Modifier ce filtre")
-            texte.connect("clicked", lambda _b, i=i: self.modifier(i))
+            texte.connect("clicked", lambda _b, i=i: self._modifier_filtre(i))
             x = Gtk.Button(icon_name="window-close-symbolic", css_classes=["flat", "circular", "fermer"], valign=Gtk.Align.CENTER, tooltip_text="Retirer ce filtre")
             x.connect("clicked", lambda _b, i=i: self._action_etape("supprimer", i))
             boite.append(texte)
@@ -1350,6 +1348,20 @@ class Fenetre(Adw.ApplicationWindow):
             self._quitter_page()
             self.formule.commencer(nom, formule)
 
+    def nouveau_filtre(self, formule="", etape=None):
+        """La ligne de filtre : une condition écrite au-dessus de la table, comme le calcul d'un champ."""
+        if self.table in self.tables and not self.outils and not self.suspendu and not self._refuser_brouillon():
+            self._quitter_page()
+            self.formule.filtrer(formule, etape)
+
+    def _modifier_filtre(self, i):
+        """Un filtre de cette table se corrige dans la ligne ; les autres ont leur fenêtre."""
+        e = self.etapes[i]
+        if e.operation == "filtrer" and e.table == e.cible == self.table and self.etape_vue is None:
+            self.nouveau_filtre(e.params["formule"], (i, self._texte_etape(e)))
+        else:
+            self.modifier(i)
+
     # -- bouton « + » après la dernière colonne ---------------------------------
 
     def _totalisation(self, table=None, jusqua=None) -> int | None:
@@ -1401,7 +1413,7 @@ class Fenetre(Adw.ApplicationWindow):
 
             def ajouter(calculs):
                 if self.code != avant:
-                    self.dire("Le script a changé entre-temps, recommencez")
+                    self.dire("La trace a changé entre-temps, recommencez")
                     return
                 params = e.params | {"calculs": e.params["calculs"] + calculs}
                 try:
@@ -1445,7 +1457,7 @@ class Fenetre(Adw.ApplicationWindow):
         if edition:
             e = self._etape_formule(edition)
             if not e:
-                rappel({"erreur": {"message": "Le script a changé entre-temps. Fermez la barre et choisissez de nouveau le champ."}})
+                rappel({"erreur": {"message": "La trace a changé entre-temps. Fermez la barre et choisissez de nouveau le champ."}})
                 return
             q |= {"code": script.remplacer(self.code, e, code), "jusqua": e.debut + code.count("\n")}
         else:
@@ -1457,7 +1469,7 @@ class Fenetre(Adw.ApplicationWindow):
         return self.limite if self.limite <= 1000 else LIGNES
 
     def _formule_validee(self, nom, code, edition=None):
-        self.tableau.viser = nom
+        self.tableau.viser = nom or None
         if edition:
             if e := self._etape_formule(edition):
                 self._engager(script.remplacer(self.code, e, code), self.table)
@@ -1635,6 +1647,8 @@ class Fenetre(Adw.ApplicationWindow):
             self.operation(*fenetres[action])
         elif action == "formule":
             self.nouvelle_formule(formule=crochets(c))
+        elif action == "filtre":
+            self.nouveau_filtre(crochets(c))
         elif action == "defiltrer":
             self._defiltrer(c)
         elif action == "masquer":
@@ -1705,7 +1719,7 @@ class Fenetre(Adw.ApplicationWindow):
 
         def appliquer(mode, valeurs, vides):
             if self.code != avant:
-                self.dire("Le script a changé entre-temps, rouvrez le filtre")
+                self.dire("La trace a changé entre-temps, rouvrez le filtre")
                 return
             if mode == "tout":
                 if siens:
@@ -1912,7 +1926,7 @@ class Fenetre(Adw.ApplicationWindow):
     def _renommer_table(self, ancien, texte) -> str | None:
         """Rend un message si le nom ne convient pas."""
         if self.outils or self.suspendu or self._en_saisie() or ancien not in self._connues():
-            return "Le script vient de changer, réessayez dans un instant"
+            return "La trace vient de changer, réessayez dans un instant"
         if not texte.strip():
             return "Écrivez un nom"
         nouveau = identifiant(texte)
@@ -1946,7 +1960,7 @@ class Fenetre(Adw.ApplicationWindow):
     def _fermer_table(self, table):
         """Retire la table et ses étapes, ou ferme seulement son onglet si d'autres tables s'en servent."""
         if self.outils or self.suspendu or self._en_saisie() or table not in self._connues():
-            self.dire("Le script vient de changer ou contient une erreur, réessayez ensuite" if self._en_saisie() else "Impossible de fermer une table pour le moment")
+            self.dire("La trace vient de changer ou contient une erreur, réessayez ensuite" if self._en_saisie() else "Impossible de fermer une table pour le moment")
             return
         try:
             nouveau, dependants = script.fermer(self.code, table)
@@ -1961,7 +1975,7 @@ class Fenetre(Adw.ApplicationWindow):
                 self.dire(f"{table} sert encore à calculer {', '.join(dependants)} : rouvrez d'abord un autre onglet")
                 return
             nouveau = script.changer_vue(self.code, table, ferme=True)
-            texte = f"Onglet fermé. {table} reste dans le script, car elle sert à {', '.join(dependants[:3])}"
+            texte = f"Onglet fermé. {table} reste dans la trace, car elle sert à {', '.join(dependants[:3])}"
         else:
             texte = f"Table {table} fermée, avec ses étapes. Le fichier n'est pas touché"
             for cle in [k for k, p in self.pages.items() if p.table == table]:
@@ -1993,7 +2007,7 @@ class Fenetre(Adw.ApplicationWindow):
     # -- fichiers -----------------------------------------------------------
 
     def choisir_fichier(self):
-        filtre = Gtk.FileFilter(name="Données et scripts")
+        filtre = Gtk.FileFilter(name="Données et traces")
         for s in (*sources.TEXTES, *sources.GENRES, *sources.DIRECTS, ".py"):
             filtre.add_suffix(s[1:])
         tout = Gtk.FileFilter(name="Tous les fichiers")
@@ -2026,7 +2040,7 @@ class Fenetre(Adw.ApplicationWindow):
         chemin = chemin_simple(chemin)
         genre = os.path.splitext(chemin)[1].lower()
         if self.suspendu and genre != ".py":
-            self.dire("Acceptez ou fermez d'abord le script ouvert")
+            self.dire("Acceptez ou fermez d'abord la trace ouverte")
             return
         if genre == ".py":
             self._ouvrir_script(chemin)
@@ -2076,7 +2090,7 @@ class Fenetre(Adw.ApplicationWindow):
             self.fichier = chemin
             self.titre.set_subtitle(os.path.basename(chemin))
             self.pile.set_visible_child_name("travail")
-            self._dire_banniere("Un script peut agir sur tous vos fichiers. Lisez-le avant de l'exécuter.", "Exécuter", self._accepter)
+            self._dire_banniere("Une trace peut agir sur tous vos fichiers. Lisez-la avant de l'exécuter.", "Exécuter", self._accepter)
 
         self._proteger(faire)
 
@@ -2125,7 +2139,7 @@ class Fenetre(Adw.ApplicationWindow):
             self.fichier = chemin
             self.tampon.set_modified(False)
             self.titre.set_subtitle(os.path.basename(chemin))
-            self.dire("Script enregistré")
+            self.dire("Trace enregistrée")
             if ensuite:
                 ensuite()
 
@@ -2139,7 +2153,7 @@ class Fenetre(Adw.ApplicationWindow):
             except GLib.Error:
                 pass
 
-        Gtk.FileDialog(title="Enregistrer le script", initial_name=f"{self.table or 'script'}.py").save(self, None, choisi)
+        Gtk.FileDialog(title="Enregistrer la trace", initial_name=f"{self.table or 'trace'}.py").save(self, None, choisi)
 
     def _reste_a_enregistrer(self) -> bool:
         self._reporter()
@@ -2150,7 +2164,7 @@ class Fenetre(Adw.ApplicationWindow):
         if not self._reste_a_enregistrer():
             faire()
             return
-        d = Adw.AlertDialog(heading="Enregistrer le script ?", body="Le travail non enregistré sera perdu.")
+        d = Adw.AlertDialog(heading="Enregistrer la trace ?", body="Le travail non enregistré sera perdu.")
         d.add_response("annuler", "Annuler")
         d.add_response("perdre", "Ne pas enregistrer")
         d.add_response("garder", "Enregistrer")
@@ -2249,7 +2263,7 @@ class Fenetre(Adw.ApplicationWindow):
     def exporter_vers(self, chemin, requete):
         lus = [s for s in (script.chemin_source(n) for n in script.analyser_python(self.code).body) if s]
         if any(os.path.exists(s) and os.path.exists(chemin) and os.path.samefile(s, chemin) for s in lus):
-            self.dire("Ce fichier est une source du script : choisissez un autre nom")
+            self.dire("Ce fichier est une source de la trace : choisissez un autre nom")
             return
 
         def fini(r):

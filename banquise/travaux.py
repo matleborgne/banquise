@@ -1,6 +1,6 @@
 """Types de travail : le traitement de données, l'assemblage de fichiers, et les vues qu'ajoutent des modules.
 
-Chaque travail a sa vue, avec sa propre barre de titre. Un même bouton, en haut à gauche, passe de l'un à l'autre
+Chaque travail a sa vue, avec sa propre barre de titre. Un même bouton « Mode », en haut à gauche, passe de l'un à l'autre
 sans rien fermer : chacun se retrouve comme on l'a laissé.
 """
 
@@ -38,7 +38,6 @@ class Travaux(Gtk.Stack):
         self.connus: dict[str, Travail] = {}
         self.vues: dict[str, Gtk.Widget] = {}
         self.boutons: dict[str, Gtk.MenuButton] = {}
-        self.etroit = False
         self.courant: str | None = None
 
     def ajouter(self, travail: Travail):
@@ -80,12 +79,6 @@ class Travaux(Gtk.Stack):
         for vue in self.vues.values():
             _appeler(vue, "fermer")
 
-    def serrer(self, etroit: bool):
-        """Dans une fenêtre étroite, le bouton ne garde que son icône."""
-        self.etroit = etroit
-        for b in self.boutons.values():
-            b.nom.set_visible(not etroit)
-
     def verrouiller(self, libre: bool):
         for b in self.boutons.values():
             b.set_sensitive(libre)
@@ -93,13 +86,8 @@ class Travaux(Gtk.Stack):
     # -- bouton ---------------------------------------------------------------
 
     def _bouton(self, t: Travail) -> Gtk.MenuButton:
-        contenu = Gtk.Box(spacing=7)
-        contenu.append(Gtk.Image(icon_name=t.icone))
-        nom = Gtk.Label(label=t.titre, visible=not self.etroit)
-        contenu.append(nom)
-        b = Gtk.MenuButton(child=contenu, always_show_arrow=True, css_classes=["bascule", f"famille-{t.famille}"], tooltip_text="Passer à un autre type de travail. Rien n'est fermé.")
-        b.update_property([Gtk.AccessibleProperty.LABEL], [f"Type de travail : {t.titre}"])
-        b.nom = nom
+        b = Gtk.MenuButton(label="Mode", always_show_arrow=True, tooltip_text=f"{t.titre}. Passer à un autre type de travail, sans rien fermer.")
+        b.update_property([Gtk.AccessibleProperty.LABEL], [f"Mode : {t.titre}"])
         b.bulle = Gtk.Popover(css_classes=["menu-actions"])
         b.set_popover(b.bulle)
         suivre_fleches(b.bulle)
@@ -114,8 +102,9 @@ class Travaux(Gtk.Stack):
             ligne.append(Gtk.Image(icon_name=t.icone, pixel_size=20, valign=Gtk.Align.CENTER, css_classes=["pastille"]))
             textes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True, valign=Gtk.Align.CENTER)
             textes.append(Gtk.Label(label=t.titre, xalign=0, css_classes=["heading"]))
-            etat = _appeler(self.vues.get(t.ident), "etat") or t.aide
-            textes.append(Gtk.Label(label=etat, xalign=0, wrap=True, max_width_chars=42, css_classes=["caption", "dim-label"]))
+            textes.append(Gtk.Label(label=t.aide, xalign=0, wrap=True, max_width_chars=42, css_classes=["caption", "dim-label"]))
+            if etat := _appeler(self.vues.get(t.ident), "etat"):
+                textes.append(Gtk.Label(label=etat, xalign=0, css_classes=["caption"]))
             ligne.append(textes)
             if i <= 9:
                 ligne.append(Gtk.Label(label=f"Ctrl+{i}", css_classes=["dim-label", "caption"]))

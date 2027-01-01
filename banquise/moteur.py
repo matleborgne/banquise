@@ -282,6 +282,8 @@ def expliquer(e: BaseException) -> dict:
         r["message"] = "Une ligne du fichier a plus de colonnes que l'en-tête. Vérifiez le séparateur."
     elif isinstance(e, pl.exceptions.DuplicateError):
         r["message"] = f"Deux champs porteraient le même nom : {premiere}"
+    elif premiere.startswith("filter predicate must be"):
+        r["message"] = "Un filtre demande une condition, vraie ou fausse pour chaque ligne : ajoutez par exemple « > 0 » ou « = \"Bretagne\" »"
     elif isinstance(e, (pl.exceptions.SchemaError, pl.exceptions.InvalidOperationError)):
         r["message"] = _incompatibles(premiere)
     elif premiere.startswith("cannot compare"):
@@ -961,7 +963,7 @@ def op_refactoriser(q):
         return r
     avant, apres = (op_executer({"code": c, "table": table, "limite": q["limite"], "strict": True}) for c in (code, nouveau))
     if avant["erreur"]:
-        raise ValueError("Corrigez d'abord l'erreur du script")
+        raise ValueError("Corrigez d'abord l'erreur de la trace")
 
     def pareil(quoi):
         return json.dumps(avant[quoi], default=str) == json.dumps(apres[quoi], default=str)
@@ -973,7 +975,7 @@ def op_refactoriser(q):
 
     # Un tri écrit à la main peut ranger autrement les lignes à égalité d'un calcul à l'autre.
     if apres["erreur"] or not pareil("tables") or (not pareil("apercu") and somme(code) != somme(nouveau)):
-        raise ValueError("Le script simplifié ne donnait pas exactement le même résultat : rien n'a été changé")
+        raise ValueError("La trace simplifiée ne donnait pas exactement le même résultat : rien n'a été changé")
     return r
 
 

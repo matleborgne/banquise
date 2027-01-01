@@ -75,9 +75,6 @@ CSS = """
 .teinte { --accent-bg-color: var(--famille); --accent-color: color-mix(in srgb, var(--famille), var(--window-fg-color) 25%); }
 .teinte headerbar { background: color-mix(in srgb, var(--headerbar-bg-color), var(--famille) 24%); }
 .barre-formule.teinte, .panneau-croise.teinte { box-shadow: inset 4px 0 0 0 var(--famille); }
-.bascule > button { background: color-mix(in srgb, var(--headerbar-bg-color), var(--famille) 24%); }
-.bascule > button:hover, .bascule > button:checked { background: color-mix(in srgb, var(--headerbar-bg-color), var(--famille) 38%); }
-.bascule > button image:first-child { color: color-mix(in srgb, var(--famille), var(--headerbar-fg-color) 25%); }
 .famille button image.pastille { color: white; }
 .bandeau { background: color-mix(in srgb, var(--window-bg-color), var(--famille) 13%); border-radius: 12px; padding: 12px; box-shadow: inset 4px 0 0 0 var(--famille); }
 .pastille { background: var(--famille); color: white; border-radius: 9px; padding: 8px; }
@@ -105,7 +102,7 @@ scrolledwindow > scrollbar > range > trough > slider:hover { background-color: c
 RACCOURCIS = {
     "win.ouvrir": ["<Control>o"], "win.enregistrer": ["<Control>s"], "win.exporter": ["<Control>e"],
     "win.annuler": ["<Control>z"], "win.retablir": ["<Control><Shift>z"], "win.executer": ["F5"],
-    "win.operation::filtrer": ["<Control>f"], "win.formule": ["<Control>plus", "<Control>equal"],
+    "win.operation::filtrer": ["<Control>f"], "win.filtre": ["<Control><Shift>f"], "win.formule": ["<Control>plus", "<Control>equal"],
     "win.copier": ["<Control><Shift>c"], "win.nouveau": ["<Control>n"], "win.chercher-colonne": ["<Control>k"], **{f"win.travail-{i}": [f"<Control>{i}"] for i in range(1, 10)}, "app.quitter": ["<Control>q"],
 }
 

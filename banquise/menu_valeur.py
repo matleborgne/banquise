@@ -138,7 +138,7 @@ def colonne(nom: str, dtype: str, filtree: bool, figee: bool, masquees: bool, co
     return Menu(f"Champ {nom}", [
         [
             ("lignes", [
-                e("asc", "Trier par ordre croissant"), e("desc", "Trier par ordre décroissant"), e("filtrer"), *([e("defiltrer", "Retirer le filtre")] if filtree else []),
+                e("asc", "Trier par ordre croissant"), e("desc", "Trier par ordre décroissant"), e("filtrer"), e("filtre"), *([e("defiltrer", "Retirer le filtre")] if filtree else []),
             ]),
             ("nettoyer", [
                 e("convertir"), e("remplir"), e("doublons", "Supprimer les doublons sur ce champ"), e("pleines", "Supprimer les lignes où il est vide"),

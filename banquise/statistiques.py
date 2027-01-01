@@ -70,7 +70,7 @@ class PageStatistiques(Gtk.Box):
         self.resume = Gtk.Label(xalign=0, hexpand=True, wrap=True)
         tete = Gtk.Box(spacing=6, css_classes=["tete-stats"])
         tete.append(self.resume)
-        for texte, f, aide in (("Actualiser", refaire, "Refaire le calcul avec le script actuel"), ("Copier", copier, "Copier ce tableau, pour le coller dans un tableur")):
+        for texte, f, aide in (("Actualiser", refaire, "Refaire le calcul avec la trace actuelle"), ("Copier", copier, "Copier ce tableau, pour le coller dans un tableur")):
             b = Gtk.Button(label=texte, tooltip_text=aide)
             b.connect("clicked", lambda _b, f=f: f())
             tete.append(b)

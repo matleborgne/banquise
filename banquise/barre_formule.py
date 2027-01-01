@@ -1,4 +1,4 @@
-"""Barre « nom = formule » placée au-dessus de la table, comme dans un tableur."""
+"""Barre placée au-dessus de la table, comme dans un tableur : « nom = formule », ou la condition d'un filtre."""
 
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ from .formule import FormuleErreur, crochets
 from .operations import OPERATIONS, TYPES, SaisieErreur, libelle_type
 
 INVITE = "Cliquez sur le titre d'un champ pour l'ajouter à la formule. Entrée pour valider, Échap pour abandonner."
+INVITE_FILTRE = "Seules les lignes qui remplissent la condition seront gardées. Cliquez sur le titre d'un champ pour l'ajouter. Entrée pour valider, Échap pour abandonner."
+EXEMPLES = {False: "formule, par exemple  [montant] * 1,2", True: "condition, par exemple  [montant] > 0"}
 
 
 class BarreFormule(Gtk.Box):
@@ -23,10 +25,13 @@ class BarreFormule(Gtk.Box):
     La barre n'est visible que pour ajouter une colonne, ou pour rappeler et
     modifier le calcul de la colonne choisie. `verifier` et `valider` reçoivent
     alors en plus l'étape modifiée, sinon None.
+
+    Pour un filtre (`filtre` vrai), elle n'a ni nom ni type, et `valider` reçoit un nom vide.
     """
 
     def __init__(self, etat, verifier, valider, sur_saisie):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, css_classes=["barre-formule", "teinte", "famille-calculer"], visible=False)
+        self.filtre = False
         self.edition = None  # (étape, nom, paramètres) du calcul rappelé
         self.etat, self.verifier, self.valider, self.sur_saisie = etat, verifier, valider, sur_saisie
         self.attente = self.tour = 0
@@ -34,7 +39,7 @@ class BarreFormule(Gtk.Box):
         self.focus: list[Gtk.EventControllerFocus] = []
         self.dernier = None  # (position, texte) de la dernière colonne ajoutée par un clic
         self.nom = Gtk.Entry(placeholder_text="nouveau champ", width_chars=12, max_width_chars=18, tooltip_text="Nom du champ à créer ou à remplacer")
-        self.formule = Gtk.Entry(placeholder_text="formule, par exemple  [montant] * 1,2", css_classes=["monospace"], hexpand=True, width_chars=14)
+        self.formule = Gtk.Entry(placeholder_text=EXEMPLES[False], css_classes=["monospace"], hexpand=True, width_chars=14)
         self.types = elargir(Gtk.DropDown.new_from_strings(["Type automatique", *(t for _, t in TYPES)]))
         self.types.set_tooltip_text("Type du nouveau champ")
         self.types.connect("notify::selected", self._modifie)
@@ -44,7 +49,15 @@ class BarreFormule(Gtk.Box):
         fermer = Gtk.Button(icon_name="window-close-symbolic", tooltip_text="Fermer sans rien changer (Échap)", css_classes=["flat"])
         fermer.connect("clicked", lambda *_: self.abandonner())
         ligne = Gtk.Box(spacing=6)
-        for w in (self.nom, Gtk.Label(label="=", css_classes=["heading"]), self.formule, menu_recherche("Fonctions", fiches_fonctions(), self._fonction), self.types, ok, fermer):
+        gauche, droite = Gtk.Box(spacing=6), Gtk.Box()
+        gauche.append(self.nom)
+        gauche.append(Gtk.Label(label="=", css_classes=["heading"]))
+        droite.append(self.types)
+        entonnoir = Gtk.Box(spacing=6, visible=False, margin_start=3)
+        entonnoir.append(Gtk.Image(icon_name="funnel-symbolic"))
+        entonnoir.append(Gtk.Label(label="Garder si", css_classes=["heading"]))
+        self.pour_champ, self.pour_filtre = (gauche, droite), entonnoir
+        for w in (gauche, entonnoir, self.formule, menu_recherche("Fonctions", fiches_fonctions(), self._fonction), droite, ok, fermer):
             ligne.append(w)
         self.append(ligne)
         self.message = Gtk.Label(xalign=0, ellipsize=3, css_classes=["caption"], margin_top=4, margin_start=3)
@@ -70,6 +83,25 @@ class BarreFormule(Gtk.Box):
         self.nom.set_text(nom)
         self.formule.set_text(formule)
         self.nom.grab_focus()
+
+    def _genre(self, filtre: bool):
+        self.filtre = filtre
+        for w in self.pour_champ:
+            w.set_visible(not filtre)
+        self.pour_filtre.set_visible(filtre)
+        self.formule.set_placeholder_text(EXEMPLES[filtre])
+        for famille, oui in (("famille-lignes", filtre), ("famille-calculer", not filtre)):
+            (self.add_css_class if oui else self.remove_css_class)(famille)
+
+    def filtrer(self, formule="", etape=None):
+        """Ouvre la barre pour un filtre, nouveau ou déjà posé (`etape`)."""
+        self.vider()
+        self._genre(True)
+        self.edition = (etape, {"nom": "", "formule": formule}) if etape else None
+        self.set_visible(True)
+        self.formule.set_text(formule)
+        self.formule.grab_focus_without_selecting()
+        self.formule.set_position(-1)
 
     def rappeler(self, etape, params):
         """Montre le calcul d'une colonne existante, prêt à être modifié."""
@@ -104,6 +136,7 @@ class BarreFormule(Gtk.Box):
         self.vider()
 
     def vider(self):
+        self._genre(False)
         self.edition = None
         self.nom.set_text("")
         self.formule.set_text("")
@@ -143,7 +176,7 @@ class BarreFormule(Gtk.Box):
             self.sur_saisie(self.inserer_colonne if actif else None)
 
     def _dire(self, texte, erreur=False):
-        invite = "Calcul de ce champ. Cliquez dedans pour le modifier." if self.edition and not self.actif else INVITE
+        invite = INVITE_FILTRE if self.filtre else "Calcul de ce champ. Cliquez dedans pour le modifier." if self.edition and not self.actif else INVITE
         self.message.set_label(texte or invite)
         self.message.set_tooltip_text(texte or None)
         (self.message.add_css_class if erreur else self.message.remove_css_class)("error")
@@ -177,6 +210,8 @@ class BarreFormule(Gtk.Box):
 
     def _code(self):
         table, _ = self.etat()
+        if self.filtre:
+            return "", OPERATIONS["filtrer"].ecrire(table, {"formule": self.formule.get_text().strip().removeprefix("=")})
         nom, _, suite = self.nom.get_text().partition("=")  # « ttc = … » collé dans le nom
         nom, f = nom.strip().strip("[]"), f"{suite} {self.formule.get_text()}".strip()
         if not nom and (m := re.match(r"\s*\[?([^=<>\[\]\"()]+?)\]?\s*=\s*(.+)", f, re.S)):
@@ -191,6 +226,9 @@ class BarreFormule(Gtk.Box):
         if not table or not self.formule.get_text().strip() or (self.edition and not self.en_cours()):
             self._dire("")
             return GLib.SOURCE_REMOVE
+        if self.filtre and self.formule.get_text().strip() in (crochets(c) for c, _ in colonnes):
+            self._dire(f"Complétez la condition, par exemple  {self.formule.get_text().strip()} > 0")
+            return GLib.SOURCE_REMOVE
         try:
             nom, code = self._code()
         except (FormuleErreur, SaisieErreur) as e:
@@ -198,7 +236,7 @@ class BarreFormule(Gtk.Box):
             return GLib.SOURCE_REMOVE
         tour = self.tour
         # Montrer des valeurs n'est gratuit que si la formule se calcule ligne à ligne.
-        self.verifier(code, 0 if AGREGATS.search(code) else 5, lambda r: self._verifie(r, tour, nom, [c for c, _ in colonnes]), self._etape())
+        self.verifier(code, 0 if self.filtre or AGREGATS.search(code) else 5, lambda r: self._verifie(r, tour, nom, [c for c, _ in colonnes]), self._etape())
         return GLib.SOURCE_REMOVE
 
     def _verifie(self, r, tour, nom, avant):
@@ -207,6 +245,9 @@ class BarreFormule(Gtk.Box):
         erreur = r.get("echec") or r.get("erreur")
         if erreur:
             self._dire(erreur["message"], not erreur.get("annule"))
+            return
+        if self.filtre:
+            self._dire("Condition correcte. Entrée pour garder les lignes qui la remplissent.")
             return
         table, _ = self.etat()
         colonnes = next((t["colonnes"] for t in r["tables"] if t["nom"] == table), [])
@@ -237,7 +278,7 @@ class BarreFormule(Gtk.Box):
             self.formule.add_css_class("error")
             self._dire(str(e), True)
             return
-        if not nom:
+        if not nom and not self.filtre:
             self.nom.add_css_class("error")
             self._dire("Donnez un nom au champ", True)
             self.nom.grab_focus()
@@ -258,7 +299,7 @@ class BarreFormule(Gtk.Box):
 
         def patienter():
             if tour == self.tour and self.message.get_label() == "Vérification…":
-                self._dire("Un autre calcul est en cours. Le champ sera ajouté dès que sa formule aura été vérifiée.")
+                self._dire("Un autre calcul est en cours. " + ("Le filtre sera posé dès que sa condition aura été vérifiée." if self.filtre else "Le champ sera ajouté dès que sa formule aura été vérifiée."))
             return GLib.SOURCE_REMOVE
 
         self._dire("Vérification…")

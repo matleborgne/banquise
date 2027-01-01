@@ -67,18 +67,19 @@ def _op(ident, aide, titre="", touche=""):
 # Un menu : des colonnes de groupes (type d'action, actions).
 FICHIERS = [[
     ("donnees", [
-        Action("win.ouvrir", "Ouvrir…", "document-open-symbolic", "Un fichier de données devient une table. Un script enregistré se rouvre ici aussi.", "Ctrl+O"),
+        Action("win.ouvrir", "Ouvrir…", "document-open-symbolic", "Un fichier de données devient une table. Une trace enregistrée se rouvre ici aussi.", "Ctrl+O"),
         Action("win.assembler", "Assembler des fichiers…", "view-continuous-symbolic", "Réunir de nombreux fichiers des mêmes données, même présentés différemment, en une seule table"),
     ]),
     ("travail", [
         Action("win.nouveau", "Nouveau", "document-new-symbolic", "Repartir de zéro. Les fichiers ne sont pas touchés.", "Ctrl+N"),
-        Action("win.enregistrer", "Enregistrer le script…", "document-save-symbolic", "Garder toutes les étapes, pour les refaire plus tard", "Ctrl+S"),
+        Action("win.enregistrer", "Enregistrer la trace…", "document-save-symbolic", "Garder toutes les étapes, pour les refaire plus tard", "Ctrl+S"),
     ]),
 ]]
 TABLE = [
     [
         ("lignes", [
             _op("filtrer", "Ne garder que les lignes qui remplissent une condition", touche="Ctrl+F"),
+            Action("win.filtre", "Filtrer par une formule", "funnel-symbolic", "Écrire la condition au-dessus de la table, par exemple [montant] > 0", "Ctrl+Maj+F"),
             _op("trier", "Ranger les lignes selon un ou plusieurs champs"),
             _op("limiter", "Ne garder que le début de la table"),
         ]),
@@ -151,7 +152,7 @@ ICONES = {
     "regrouper": "view-grid-symbolic", "demasquer": "view-reveal-symbolic", "isoler": "view-conceal-symbolic", "copier": "edit-copy-symbolic", "excel": "x-office-spreadsheet-symbolic",
 }
 # Même action qu'une entrée du haut, sous le nom que lui donne le clic droit.
-PAREILLES = {"formule": "colonne", "somme": "colonne", "moyenne": "colonne", "assembler": "colonne", "doublons": "dedoublonner", "pleines": "retirer_vides", "long": "vers_long", "liberer": "figer", "figer-jusqu": "figer", "remplacer": "remplir"}
+PAREILLES = {"filtre": "win.filtre", "formule": "colonne", "somme": "colonne", "moyenne": "colonne", "assembler": "colonne", "doublons": "dedoublonner", "pleines": "retirer_vides", "long": "vers_long", "liberer": "figer", "figer-jusqu": "figer", "remplacer": "remplir"}
 
 
 def entree(ident: str, argument: str = "", titre: str = "", action: str = "win.entete", sous: Menu | None = None) -> Entree:

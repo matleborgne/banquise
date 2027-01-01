@@ -327,3 +327,14 @@ def test_essai_avant_ajout(tmp_path, formule, message):
     code = script.ajouter(code, OPERATIONS["colonne"].ecrire("t", {"nom": "z", "formule": formule}))
     r = moteur.op_executer({"code": code, "table": "t", "limite": 0, "strict": True, "essai": 200})
     assert message in r["erreur"]["message"] if message else r["erreur"] is None
+
+
+@pytest.mark.parametrize(("formule", "message"), [("[x] > 2", None), ("[x]", "demande une condition"), ("[x] * 2", "demande une condition"), ("[x] > \"a\"", "deux types différents")])
+def test_un_filtre_demande_une_condition(tmp_path, formule, message):
+    from banquise.operations import OPERATIONS
+
+    pl.DataFrame({"x": [1.5, 2.5]}).write_parquet(tmp_path / "t.parquet")
+    code = script.ajouter("", f't = pl.scan_parquet("{tmp_path / "t.parquet"}")')
+    code = script.ajouter(code, OPERATIONS["filtrer"].ecrire("t", {"formule": formule}))
+    r = moteur.op_executer({"code": code, "table": "t", "limite": 0, "strict": True, "essai": 200})
+    assert message in r["erreur"]["message"] if message else r["erreur"] is None

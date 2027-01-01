@@ -43,7 +43,7 @@ class Modules:
     # -- le menu --
 
     def relire(self):
-        """Relit le dossier, et met les modules complets autorisés dans la bascule."""
+        """Relit le dossier, et met les modules complets autorisés dans le menu « Mode »."""
         self.fiches = modules.installes()
         self.accords = {f.chemin: modules.autorise(f) for f in self.fiches}
         complets = {f"module:{f.ident}": f for f in self.fiches if f.genre == modules.COMPLET and self.accords[f.chemin]}
@@ -167,7 +167,7 @@ class Modules:
         def faire(noms):
             try:
                 if w.code != avant:
-                    raise modules.ModuleErreur("Le script a changé entre-temps, recommencez")
+                    raise modules.ModuleErreur("La trace a changé entre-temps, recommencez")
                 w._engager(modeles.appliquer(avant, table, texte, noms), table)
             except ValueError as e:
                 w.dire(str(e))
