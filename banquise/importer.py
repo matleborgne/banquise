@@ -26,7 +26,7 @@ ENCODAGES = [("utf-8", "UTF-8"), ("cp1252", "Windows (cp1252)"), ("iso-8859-15",
 NULS = ["NA", "N/A", "NULL", "null", "NaN", "nan", "#N/A", "-"]
 ENTIER_MAX = 2**63 - 1
 DOUTE = "que des nombres, gardés en texte dans le doute"
-TYPE_VIDE = "colonne vide dans les extraits"
+TYPE_VIDE = "champ vide dans les extraits"
 IGNORER = "Ignorer"  # type d'une colonne que l'on n'importe pas
 
 # Un identifiant reste en texte, même fait de chiffres : on ne l'additionne pas, et un zéro en tête compte.
@@ -336,7 +336,7 @@ def ecrire(nom: str, l: Lecture) -> str:
 def sans_ignorees(colonnes: list[Colonne]) -> str:
     ignorees = [chaine(c.nom) for c in colonnes if c.type == IGNORER]
     if colonnes and len(ignorees) == len(colonnes):
-        raise ImportErreur("Gardez au moins une colonne")
+        raise ImportErreur("Gardez au moins un champ")
     return f".drop([{', '.join(ignorees)}])" if ignorees else ""
 
 

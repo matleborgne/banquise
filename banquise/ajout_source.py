@@ -6,7 +6,7 @@ from gi.repository import Adw, GLib, Gtk
 
 from .affichage import numerique
 from .operations import FONCTIONS_GROUPE, libelle_type
-from .outils import FenetreOutil, barre_choix
+from .outils import FenetreOutil, barre_choix, teinter
 from .script import nom_libre
 
 FONCTIONS = [f for f in FONCTIONS_GROUPE if f[0] != "len"]
@@ -17,6 +17,7 @@ class AjoutSource(FenetreOutil):
 
     def __init__(self, table, colonnes, pris, calculs, valider):
         super().__init__(f"Ajouter depuis {table}", 560, 620, "ajout_source")
+        teinter(self, "calculer")
         self.pris, self.valider = set(pris), valider
         self.choisies: list[str] = []
         self.lignes = {}
@@ -26,7 +27,7 @@ class AjoutSource(FenetreOutil):
         deja = {c["colonne"] for c in calculs}
         self.bouton = Gtk.Button(label="Ajouter", css_classes=["suggested-action"], sensitive=False)
         self.bouton.connect("clicked", lambda *_: (self.valider(self.calculs()), self.close()))
-        recherche = Gtk.SearchEntry(placeholder_text="Rechercher une colonne")
+        recherche = Gtk.SearchEntry(placeholder_text="Rechercher un champ")
         recherche.connect("search-changed", lambda *_: self.liste.invalidate_filter())
         self.liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list", "dense"], valign=Gtk.Align.START)
         self.liste.set_filter_func(lambda r: recherche.get_text().lower() in r.nom.lower())
@@ -48,7 +49,7 @@ class AjoutSource(FenetreOutil):
             self.lignes[c] = (coche, fonction, cles)
             self.liste.append(ligne)
         corps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9, margin_top=12, margin_bottom=12, margin_start=18, margin_end=18)
-        corps.append(Gtk.Label(label="Cochez les colonnes à ajouter, et choisissez leur calcul.", xalign=0, wrap=True))
+        corps.append(Gtk.Label(label="Cochez les champs à ajouter, et choisissez leur calcul.", xalign=0, wrap=True))
         corps.append(recherche)
         corps.append(Gtk.ScrolledWindow(child=self.liste, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False))
         vue = Adw.ToolbarView(content=corps)

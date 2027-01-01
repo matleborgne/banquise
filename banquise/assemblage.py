@@ -837,7 +837,7 @@ class Assemblage:
         plan = dict(q["plan"])
         plan["champs"] = [c for c in plan["champs"] if c["garder"]]
         if not plan["champs"]:
-            raise ValueError("Gardez au moins une colonne")
+            raise ValueError("Gardez au moins un champ")
         return plan
 
     def apercu(self, q: dict) -> dict:

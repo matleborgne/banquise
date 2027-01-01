@@ -42,6 +42,20 @@ class FenetreOutil(Adw.Window):
         return False
 
 
+def teinter(widget, famille: str):
+    """Donne à une fenêtre ou à un panneau la couleur de son type d'action, la même que dans les menus."""
+    widget.add_css_class("teinte")
+    widget.add_css_class(f"famille-{famille}")
+
+
+def bandeau(icone: str, aide: str) -> Gtk.Box:
+    """En-tête coloré : l'icône de l'action, comme dans le menu, et ce qu'elle fait."""
+    boite = Gtk.Box(spacing=12, css_classes=["bandeau"])
+    boite.append(Gtk.Image(icon_name=icone, pixel_size=22, valign=Gtk.Align.CENTER, css_classes=["pastille"]))
+    boite.append(Gtk.Label(label=aide, xalign=0, wrap=True, hexpand=True))
+    return boite
+
+
 def barre_choix(fenetre, bouton):
     """Barre de titre avec Annuler à gauche et l'action principale à droite."""
     annuler = Gtk.Button(label="Annuler")

@@ -16,7 +16,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 from . import config
 from .affichage import cellule, nombre, taille
 from .client import Client
-from .outils import FenetreOutil
+from .outils import FenetreOutil, teinter
 from .plateforme import chemin_simple
 from .rapprocher import IGNORE, Plan
 from .tableau import Tableau
@@ -73,6 +73,7 @@ def _defilant(enfant, **plus) -> Gtk.ScrolledWindow:
 class FenetreAssemblage(FenetreOutil):
     def __init__(self, a_la_fin):
         super().__init__("Assembler des fichiers", 1280, 840, "assemblage")
+        teinter(self, "donnees")
         self.a_la_fin = a_la_fin
         self.client = ClientAssemblage(sur_mots=self._avancement)
         self.chemins: list[str] = []
@@ -94,7 +95,7 @@ class FenetreAssemblage(FenetreOutil):
         self.bouton_annuler = Gtk.Button(icon_name="edit-undo-symbolic", tooltip_text="Annuler la dernière correction (Ctrl+Z)", visible=False, sensitive=False)
         self.bouton_annuler.connect("clicked", lambda *_: self._annuler())
         barre.pack_start(self.bouton_annuler)
-        self.assembler = Adw.SplitButton(label="Assembler…", css_classes=["suggested-action"], visible=False, popover=self._options(), dropdown_tooltip="Colonnes à ajouter")
+        self.assembler = Adw.SplitButton(label="Assembler…", css_classes=["suggested-action"], visible=False, popover=self._options(), dropdown_tooltip="Champs à ajouter")
         self.assembler.connect("clicked", lambda *_: self._choisir_destination())
         barre.pack_end(self.assembler)
         menu = Gio.Menu()
@@ -134,18 +135,18 @@ class FenetreAssemblage(FenetreOutil):
         boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, width_request=380)
         self.options = {}
         liste = _liste()
-        for cle, titre, detail in (("fichier", "Nom du fichier d'origine", "Une colonne « fichier », pour retrouver d'où vient une ligne"), ("ligne", "Numéro de ligne", "Une colonne « ligne », le rang dans le fichier d'origine")):
+        for cle, titre, detail in (("fichier", "Nom du fichier d'origine", "Un champ « fichier », pour retrouver d'où vient une ligne"), ("ligne", "Numéro de ligne", "Un champ « ligne », le rang dans le fichier d'origine")):
             s = self.options[cle] = Adw.SwitchRow(title=titre, subtitle=detail)
             s.connect("notify::active", self._option_changee, cle)
             liste.append(s)
-        boite.append(_etiquette("Colonnes à ajouter", "heading"))
+        boite.append(_etiquette("Champs à ajouter", "heading"))
         boite.append(liste)
         return Gtk.Popover(child=boite)
 
     def _page_choix(self):
         page = Adw.StatusPage(
             icon_name="folder-open-symbolic", title="Réunissez des fichiers présentés différemment",
-            description="Les titres, l'ordre des colonnes, les dates et les nombres peuvent changer d'un fichier à l'autre. Banquise propose les correspondances, vous les confirmez.",
+            description="Les titres, l'ordre des champs, les dates et les nombres peuvent changer d'un fichier à l'autre. Banquise propose les correspondances, vous les confirmez.",
         )
         boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, halign=Gtk.Align.CENTER)
         dossier = Gtk.Button(label="Choisir un dossier", css_classes=["pill", "suggested-action"], halign=Gtk.Align.CENTER)
@@ -179,7 +180,7 @@ class FenetreAssemblage(FenetreOutil):
         # Colonnes
         self.liste = Gtk.ListBox(css_classes=["navigation-sidebar"])
         self.liste.connect("row-selected", lambda _l, r: r and self._regarder(r.cle))
-        recherche = Gtk.SearchEntry(placeholder_text="Chercher une colonne ou un titre", margin_start=9, margin_end=9, margin_top=9, margin_bottom=3)
+        recherche = Gtk.SearchEntry(placeholder_text="Chercher un champ ou un titre", margin_start=9, margin_end=9, margin_top=9, margin_bottom=3)
         recherche.connect("search-changed", lambda *_: self.liste.invalidate_filter())
         self.liste.set_filter_func(lambda r: recherche.get_text().casefold() in r.mots)
         gauche = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["panneau"], width_request=300)
@@ -194,7 +195,7 @@ class FenetreAssemblage(FenetreOutil):
         self.defil_fiche = _defilant(self.fiche, vexpand=True)
         droite = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL, start_child=self.defil_fiche, end_child=bas, position=440, shrink_start_child=False, shrink_end_child=False)
         colonnes = Gtk.Paned(start_child=gauche, end_child=droite, position=350, resize_start_child=False, shrink_start_child=False, shrink_end_child=False)
-        self.onglets.add_titled_with_icon(colonnes, "colonnes", "Colonnes", "view-column-symbolic")
+        self.onglets.add_titled_with_icon(colonnes, "colonnes", "Champs", "view-column-symbolic")
         # Fichiers
         self.liste_fichiers = Gtk.ListBox(css_classes=["navigation-sidebar"])
         self.liste_fichiers.connect("row-selected", lambda _l, r: r and self._regarder_fichiers(r.cle))
@@ -438,7 +439,7 @@ class FenetreAssemblage(FenetreOutil):
         douteux = self.plan.a_verifier()
         self.banniere.set_revealed(bool(douteux))
         if douteux:
-            self.banniere.set_title(f"{pluriel(len(douteux), 'titre')} à confirmer, dans {pluriel(len({self.plan.titres[t]['champ'] for t in douteux}), 'colonne')}")
+            self.banniere.set_title(f"{pluriel(len(douteux), 'titre')} à confirmer, dans {pluriel(len({self.plan.titres[t]['champ'] for t in douteux}), 'champ')}")
         a = self.analyse
         self.titre.set_subtitle(pluriel(a["fichiers"], "fichier"))
 
@@ -466,7 +467,7 @@ class FenetreAssemblage(FenetreOutil):
         for c in self.plan.champs:
             titres = groupes.get(c["id"], [])
             couverts = self.plan.couverture(c["id"], titres)
-            coche = Gtk.CheckButton(active=c["garder"], valign=Gtk.Align.CENTER, tooltip_text="Garder cette colonne dans la table")
+            coche = Gtk.CheckButton(active=c["garder"], valign=Gtk.Align.CENTER, tooltip_text="Garder ce champ dans la table")
             coche.connect("toggled", self._garder, c["id"])
             textes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
             textes.append(Gtk.Label(label=c["nom"], xalign=0, ellipsize=3, css_classes=[] if c["garder"] else ["dim-label"]))
@@ -530,7 +531,7 @@ class FenetreAssemblage(FenetreOutil):
         def remplir(b):
             bulle = Gtk.Popover()
             liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["navigation-sidebar"])
-            recherche = Gtk.SearchEntry(placeholder_text="Chercher une colonne")
+            recherche = Gtk.SearchEntry(placeholder_text="Chercher un champ")
             boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, width_request=340)
             boite.append(recherche)
             boite.append(_defilant(liste, min_content_height=340))
@@ -563,7 +564,7 @@ class FenetreAssemblage(FenetreOutil):
             return
         ident = c["id"]
         reglages = _liste()
-        nom = Adw.EntryRow(title="Nom de la colonne", text=c["nom"], show_apply_button=True)
+        nom = Adw.EntryRow(title="Nom du champ", text=c["nom"], show_apply_button=True)
 
         def nommer(ligne):
             erreur = []
@@ -598,7 +599,7 @@ class FenetreAssemblage(FenetreOutil):
             boite.append(Gtk.Image(icon_name="dialog-warning-symbolic", css_classes=["warning"], valign=Gtk.Align.START))
             boite.append(_etiquette(a, hexpand=True))
             self.fiche.append(boite)
-        self.fiche.append(_etiquette("Titres réunis dans cette colonne", "heading"))
+        self.fiche.append(_etiquette("Titres réunis dans ce champ", "heading"))
         self._lister_titres(sorted(titres, key=lambda t: t not in douteux))
 
     def _lister_titres(self, titres):
@@ -626,7 +627,7 @@ class FenetreAssemblage(FenetreOutil):
     def _destinations(self, titre):
         actuel = self.plan.titres[titre]["champ"]
         seul = actuel != IGNORE and len(self.plan.titres_de(actuel)) == 1
-        sortie = [] if seul else [("Nouvelle colonne", "Ce titre aura sa propre colonne", None)]
+        sortie = [] if seul else [("Nouveau champ", "Ce titre aura son propre champ", None)]
         if actuel != IGNORE:
             sortie.append(("Écarter", "Ne pas mettre ce contenu dans la table", IGNORE))
         return sortie + self._choix_champs(actuel)
@@ -813,7 +814,7 @@ class FenetreAssemblage(FenetreOutil):
             return
         d = Adw.AlertDialog(
             heading=f"{pluriel(len(douteux), 'titre')} à confirmer",
-            body="Banquise a proposé une colonne sans en être sûre. Vous pouvez assembler quand même, et corriger ensuite si le résultat ne convient pas.",
+            body="Banquise a proposé un champ sans certitude. Vous pouvez assembler quand même, et corriger ensuite si le résultat ne convient pas.",
         )
         d.add_response("voir", "Vérifier d'abord")
         d.add_response("oui", "Assembler quand même")
@@ -868,7 +869,7 @@ class FenetreAssemblage(FenetreOutil):
         b = self.page_bilan
         _vider(b)
         b.append(_etiquette(f"{pluriel(r['lignes'], 'ligne')} réunies" if r["lignes"] > 1 else "1 ligne réunie", "title-1"))
-        b.append(_etiquette(f"{os.path.basename(r['chemin'])} · {pluriel(r['colonnes'], 'colonne')} · {pluriel(r['fichiers'], 'fichier')} · {taille(r['taille'])}", "dim-label"))
+        b.append(_etiquette(f"{os.path.basename(r['chemin'])} · {pluriel(r['colonnes'], 'champ')} · {pluriel(r['fichiers'], 'fichier')} · {taille(r['taille'])}", "dim-label"))
         boutons = Gtk.Box(spacing=9)
         ouvrir = Gtk.Button(label="Ouvrir la table", css_classes=["pill", "suggested-action"])
         ouvrir.connect("clicked", lambda *_: self._finir())
@@ -909,7 +910,7 @@ class FenetreAssemblage(FenetreOutil):
             n = len(a["copies"])
             point(f"{pluriel(n, 'copie')} écartée{'s' if n > 1 else ''}", "\n".join(f"{f} : même contenu que {d}" for f, d, _ in a["copies"][:3]), False)
         if r["decimales"]:
-            point(f"Décimales gardées : {', '.join(r['decimales'])}", "Cette colonne devait être entière, mais des fichiers contiennent des décimales.", False)
+            point(f"Décimales gardées : {', '.join(r['decimales'])}", "Ce champ devait être entier, mais des fichiers contiennent des décimales.", False)
         if not points.get_first_child():
             point("Rien à signaler", "Toutes les lignes et toutes les valeurs ont été reprises.", False)
         b.append(points)

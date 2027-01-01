@@ -338,7 +338,7 @@ def rapprocher(titres: dict[str, dict], ensembles: list[tuple[frozenset, int]], 
     for c, t in titres.items():
         if t.get("sans_titre") and t["famille"] != "vide" and c in sortie and c not in place_modele(modele):
             sortie[c]["confiance"] = "douteux"
-            sortie[c]["raison"] = "colonne sans titre" if len([1 for x in sortie.values() if x["champ"] == sortie[c]["champ"]]) == 1 else "sans titre, " + sortie[c]["raison"]
+            sortie[c]["raison"] = "champ sans titre" if len([1 for x in sortie.values() if x["champ"] == sortie[c]["champ"]]) == 1 else "sans titre, " + sortie[c]["raison"]
     return {"champs": champs, "titres": {c: v for c, v in sortie.items() if titres[c]["fichiers"]}}
 
 
@@ -471,9 +471,9 @@ class Plan:
         """Renomme un champ. Rend l'erreur, s'il y en a une."""
         nom = nom.strip()
         if not nom:
-            return "Donnez un nom à cette colonne"
+            return "Donnez un nom à ce champ"
         if any(c["id"] != ident and c["nom"].casefold() == nom.casefold() for c in self.champs):
-            return "Une autre colonne porte déjà ce nom. Pour les réunir, utilisez « Réunir avec »."
+            return "Un autre champ porte déjà ce nom. Pour les réunir, utilisez « Réunir avec »."
         self.champ(ident)["nom"] = nom
         return None
 

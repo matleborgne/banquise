@@ -23,3 +23,10 @@ def test_toutes_les_operations_ont_une_place():
 def test_familles_connues():
     familles = {famille for menu in (actions.FICHIERS, actions.TABLE, actions.CHAMP) for colonne in menu for famille, _ in colonne}
     assert familles == set(actions.FAMILLES)
+
+
+def test_chaque_action_retrouve_sa_couleur():
+    for ident in _actions(actions.TABLE, actions.CHAMP):
+        famille, action = actions.trouver(ident)
+        assert famille in actions.FAMILLES and action.id == ident
+    assert actions.trouver("vers_large") == ("calculer", None)

@@ -214,13 +214,13 @@ def _agregat(noms, usage, aide, methode, horizontal=None):
     fonction(noms, 1, None if horizontal else 1, usage, aide)(construire)
 
 
-_agregat("SOMME SUM", "SOMME([a]) ou SOMME([a]; [b])", "Total de la colonne, ou de la ligne si plusieurs colonnes", "sum()", "sum_horizontal")
-_agregat("MOYENNE AVERAGE", "MOYENNE([a]) ou MOYENNE([a]; [b])", "Moyenne de la colonne ou de la ligne", "mean()", "mean_horizontal")
+_agregat("SOMME SUM", "SOMME([a]) ou SOMME([a]; [b])", "Total du champ, ou de la ligne si plusieurs champs", "sum()", "sum_horizontal")
+_agregat("MOYENNE AVERAGE", "MOYENNE([a]) ou MOYENNE([a]; [b])", "Moyenne du champ ou de la ligne", "mean()", "mean_horizontal")
 _agregat("MIN", "MIN([a]) ou MIN([a]; [b])", "Plus petite valeur", "min()", "min_horizontal")
 _agregat("MAX", "MAX([a]) ou MAX([a]; [b])", "Plus grande valeur", "max()", "max_horizontal")
-_agregat("MEDIANE MEDIAN", "MEDIANE([a])", "Médiane de la colonne", "median()")
-_agregat("ECARTYPE STDEV", "ECARTYPE([a])", "Écart-type de la colonne", "std()")
-_agregat("VAR", "VAR([a])", "Variance de la colonne", "var()")
+_agregat("MEDIANE MEDIAN", "MEDIANE([a])", "Médiane du champ", "median()")
+_agregat("ECARTYPE STDEV", "ECARTYPE([a])", "Écart-type du champ", "std()")
+_agregat("VAR", "VAR([a])", "Variance du champ", "var()")
 _agregat("NBVAL COUNTA", "NBVAL([a])", "Nombre de valeurs non vides", "count()")
 _agregat("NB.UNIQUE", "NB.UNIQUE([a])", "Nombre de valeurs différentes", "n_unique()")
 
@@ -682,7 +682,7 @@ class _Analyse:
             elif genre == "nom":
                 noms.append(chaine(texte))
             else:
-                raise FormuleErreur(f"{mot} attend une colonne, par exemple {mot} [region]", position)
+                raise FormuleErreur(f"{mot} attend un champ, par exemple {mot} [region]", position)
             if not self.est(","):
                 return noms
             self.avancer()
@@ -703,7 +703,7 @@ def traduire(source: str) -> str:
 
 def crochets(colonne: str) -> str:
     if "[" in colonne or "]" in colonne:
-        raise FormuleErreur(f"La colonne « {colonne} » contient un crochet : renommez-la d'abord")
+        raise FormuleErreur(f"Le champ « {colonne} » contient un crochet : renommez-le d'abord")
     return f"[{colonne}]"
 
 

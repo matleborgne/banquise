@@ -65,7 +65,7 @@ def formule_choix(colonne: str, dtype: str, valeurs: list, exclure: bool, vides:
         f = f"{c} {'<>' if exclure else '='} {textes[0]}"
     elif dtype.startswith("Decimal"):  # Polars ne cherche pas un décimal exact dans une liste
         if len(textes) > 200:
-            raise FormuleErreur("Trop de valeurs pour cette colonne de décimaux exacts : choisissez-en 200 au plus")
+            raise FormuleErreur("Trop de valeurs pour ce champ de décimaux exacts : choisissez-en 200 au plus")
         f = f"{'ET' if exclure else 'OU'}({'; '.join(f'{c} {'<>' if exclure else '='} {t}' for t in textes)})"
     else:
         f = f"DANS({c}; {'; '.join(textes)})"
@@ -103,7 +103,7 @@ def totaux(cles: list[str], colonnes: list) -> Gio.Menu:
     menu.append_section(None, s)
     s = Gio.Menu()
     if len(nombres) > 1:
-        _item(s, "Toutes les colonnes de nombres", "sommes", "")
+        _item(s, "Tous les champs de nombres", "sommes", "")
     _item(s, "Nombre de lignes", "nombre", "")
     _item(s, "Choisir les calculs…", "regrouper", "")
     menu.append_section(None, s)
@@ -130,7 +130,7 @@ def construire(colonne: str, dtype: str, v, colonnes: list, menu_colonne: Gio.Me
     menu.append_section(None, s)
     figer(menu, True, figee)
     s = Gio.Menu()
-    s.append_submenu(f"Colonne {nom}", menu_colonne)
+    s.append_submenu(f"Champ {nom}", menu_colonne)
     menu.append_section(None, s)
     return menu
 
@@ -152,14 +152,14 @@ def colonne(nom: str, dtype: str, filtree: bool, figee: bool, masquees: bool) ->
     menu = Gio.Menu()
     for choix in (
         [("asc", "Trier par ordre croissant"), ("desc", "Trier par ordre décroissant")],
-        [("filtrer", "Filtrer…"), *([("defiltrer", "Retirer le filtre de cette colonne")] if filtree else []),
-         ("pleines", "Retirer les lignes où elle est vide"), ("doublons", "Supprimer les doublons sur cette colonne")],
-        [("formule", "Nouvelle colonne à partir d'elle"), ("renommer", "Renommer…"), ("convertir", "Changer le type…"), ("remplir", "Remplir les vides…"),
+        [("filtrer", "Filtrer…"), *([("defiltrer", "Retirer le filtre de ce champ")] if filtree else []),
+         ("pleines", "Retirer les lignes où il est vide"), ("doublons", "Supprimer les doublons sur ce champ")],
+        [("formule", "Nouveau champ à partir de lui"), ("renommer", "Renommer…"), ("convertir", "Changer le type…"), ("remplir", "Remplir les vides…"),
          ("correspondance", "Ramener une valeur d'une autre table…")],
-        [("regrouper", "Totaliser par cette colonne…"), ("stats", "Statistiques"), *([("format", "Format d'affichage…")] if formats.genre(dtype) else [])],
-        [("masquer", "Masquer"), *([("demasquer", "Afficher les colonnes masquées")] if masquees else []),
-         ("liberer", "Ne plus figer") if figee else ("figer", "Figer cette colonne"), ("figer-jusqu", "Figer jusqu'à cette colonne")],
-        [("supprimer", "Supprimer la colonne")],
+        [("regrouper", "Totaliser par ce champ…"), ("stats", "Statistiques"), *([("format", "Format d'affichage…")] if formats.genre(dtype) else [])],
+        [("masquer", "Masquer"), *([("demasquer", "Afficher les champs masqués")] if masquees else []),
+         ("liberer", "Ne plus figer") if figee else ("figer", "Figer ce champ"), ("figer-jusqu", "Figer jusqu'à ce champ")],
+        [("supprimer", "Supprimer le champ")],
     ):
         _section(menu, "win.entete", choix, nom)
     return menu
@@ -172,23 +172,23 @@ def selection(noms: list[str], colonnes: list, figees: list[str]) -> Gio.Menu:
     n = len(noms)
     menu = Gio.Menu()
     s = Gio.Menu()
-    s.append_submenu(f"Totaliser par ces {n} colonnes", totaux(noms, colonnes))
-    menu.append_section(f"{n} colonnes choisies", s)
+    s.append_submenu(f"Totaliser par ces {n} champs", totaux(noms, colonnes))
+    menu.append_section(f"{n} champs choisis", s)
     _section(menu, "win.selection", [
-        *([("croise", "Tableau croisé…")] if n >= 2 else []), ("long", "Mettre ces colonnes en lignes…"), ("stats", "Statistiques de ces colonnes"),
+        *([("croise", "Tableau croisé…")] if n >= 2 else []), ("long", "Mettre ces champs en lignes…"), ("stats", "Statistiques de ces champs"),
     ], "")
-    calculs = [("somme", "Additionner dans une nouvelle colonne"), ("moyenne", "Moyenne dans une nouvelle colonne")] if len(nombres) > 1 else []
-    _section(menu, "win.selection", [*calculs, ("assembler", "Assembler les textes dans une nouvelle colonne")], "")
+    calculs = [("somme", "Additionner dans un nouveau champ"), ("moyenne", "Moyenne dans un nouveau champ")] if len(nombres) > 1 else []
+    _section(menu, "win.selection", [*calculs, ("assembler", "Assembler les textes dans un nouveau champ")], "")
     _section(menu, "win.selection", [
-        ("asc", "Trier par ordre croissant"), ("desc", "Trier par ordre décroissant"), ("doublons", "Supprimer les doublons sur ces colonnes"),
-        ("pleines", "Retirer les lignes où l'une est vide"),
+        ("asc", "Trier par ordre croissant"), ("desc", "Trier par ordre décroissant"), ("doublons", "Supprimer les doublons sur ces champs"),
+        ("pleines", "Retirer les lignes où l'un est vide"),
     ], "")
     _section(menu, "win.selection", [
-        ("masquer", "Masquer"), ("isoler", "Masquer les autres"), ("liberer", "Ne plus figer") if set(noms) <= set(figees) else ("figer", "Figer ces colonnes"),
+        ("masquer", "Masquer"), ("isoler", "Masquer les autres"), ("liberer", "Ne plus figer") if set(noms) <= set(figees) else ("figer", "Figer ces champs"),
         *([("format", "Format d'affichage…")] if len({formats.genre(types[c]) for c in noms}) == 1 and formats.genre(types[noms[0]]) else []),
     ], "")
     _section(menu, "win.selection", [("renommer", "Renommer…"), ("convertir", "Changer le type…"), ("copier", "Copier, pour coller dans un tableur"), ("excel", "Exporter en Excel…")], "")
-    _section(menu, "win.selection", [("garder", "Garder seulement ces colonnes"), ("supprimer", "Supprimer ces colonnes")], "")
+    _section(menu, "win.selection", [("garder", "Garder seulement ces champs"), ("supprimer", "Supprimer ces champs")], "")
     return menu
 
 

@@ -15,7 +15,7 @@ FAMILLES = {
     "nettoyer": "Nettoyer",
     "calculer": "Calculer et résumer",
     "combiner": "Combiner des tables",
-    "organiser": "Organiser les colonnes",
+    "organiser": "Organiser les champs",
     "voir": "Consulter, sans rien changer",
     "donnees": "Données",
     "travail": "Travail en cours",
@@ -52,7 +52,7 @@ TABLE = [
     [
         ("lignes", [
             _op("filtrer", "Ne garder que les lignes qui remplissent une condition", touche="Ctrl+F"),
-            _op("trier", "Ranger les lignes selon une ou plusieurs colonnes"),
+            _op("trier", "Ranger les lignes selon un ou plusieurs champs"),
             _op("limiter", "Ne garder que le début de la table"),
         ]),
         ("nettoyer", [
@@ -66,18 +66,18 @@ TABLE = [
             _op("croise", "Croiser des lignes et des colonnes, comme un tableau croisé dynamique", titre="Tableau croisé"),
         ]),
         ("combiner", [
-            _op("joindre", "Réunir côte à côte les colonnes de deux tables, d'après une clé commune", titre="Joindre une table…"),
+            _op("joindre", "Réunir côte à côte les champs de deux tables, d'après une clé commune", titre="Joindre une table…"),
             _op("empiler", "Mettre les lignes de plusieurs tables les unes sous les autres"),
         ]),
         ("organiser", [
-            _op("garder", "Garder certaines colonnes, dans l'ordre voulu"),
+            _op("garder", "Garder certains champs, dans l'ordre voulu"),
             _op("vers_long", "Passer de plusieurs colonnes à deux : le nom et la valeur"),
         ]),
     ],
 ]
 CHAMP = [
     [
-        ("calculer", [_op("colonne", "Une nouvelle colonne, calculée par une formule comme dans Excel")]),
+        ("calculer", [_op("colonne", "Un nouveau champ, calculé par une formule comme dans Excel")]),
         ("combiner", [_op("correspondance", "Chercher dans une autre table, comme RECHERCHEV")]),
         ("nettoyer", [
             _op("convertir", "Passer en texte, en nombre, en date…"),
@@ -86,14 +86,14 @@ CHAMP = [
     ],
     [
         ("organiser", [
-            _op("renommer", "Changer le nom d'une ou de plusieurs colonnes", titre="Renommer…"),
-            _op("supprimer", "Retirer des colonnes de la table. Le fichier n'est pas touché.", titre="Supprimer…"),
+            _op("renommer", "Changer le nom d'un ou de plusieurs champs", titre="Renommer…"),
+            _op("supprimer", "Retirer des champs de la table. Le fichier n'est pas touché.", titre="Supprimer…"),
         ]),
         ("voir", [
             Action("stats", "Statistiques", "view-list-ordered-symbolic", "Vides, valeurs distinctes, minimum, maximum, moyenne…", choix=True),
             Action("format", "Format d'affichage…", "font-x-generic-symbolic", "Euros, pourcentages, dates… Les valeurs restent les mêmes.", choix=True),
-            Action("figer", "Figer", "view-pin-symbolic", "Garder la colonne à l'écran, à gauche", choix=True),
-            Action("masquer", "Masquer", "view-conceal-symbolic", "Cacher la colonne. Elle reste dans la table et dans les calculs.", choix=True),
+            Action("figer", "Figer", "view-pin-symbolic", "Garder le champ à l'écran, à gauche", choix=True),
+            Action("masquer", "Masquer", "view-conceal-symbolic", "Cacher le champ. Il reste dans la table et dans les calculs.", choix=True),
         ]),
     ],
 ]
@@ -105,3 +105,14 @@ def _famille_des_etapes() -> dict[str, str]:
 
 # Un ancien tableau croisé s'écrit encore « vers_large ».
 FAMILLE_DE = _famille_des_etapes() | {"vers_large": "calculer"}
+
+
+def trouver(ident: str) -> tuple[str, Action | None]:
+    """Type et fiche d'une action, pour que sa fenêtre ressemble à son entrée de menu."""
+    for menu in (TABLE, CHAMP):
+        for colonne in menu:
+            for famille, actions in colonne:
+                for a in actions:
+                    if a.id == ident:
+                        return famille, a
+    return FAMILLE_DE.get(ident, "voir"), None

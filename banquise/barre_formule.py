@@ -11,7 +11,7 @@ from .formulaires import AGREGATS, fiches_fonctions, menu_recherche
 from .formule import FormuleErreur, crochets
 from .operations import OPERATIONS, TYPES, SaisieErreur, libelle_type
 
-INVITE = "Cliquez sur le titre d'une colonne pour l'ajouter à la formule. Entrée pour valider, Échap pour abandonner."
+INVITE = "Cliquez sur le titre d'un champ pour l'ajouter à la formule. Entrée pour valider, Échap pour abandonner."
 
 
 class BarreFormule(Gtk.Box):
@@ -25,17 +25,17 @@ class BarreFormule(Gtk.Box):
     """
 
     def __init__(self, etat, verifier, valider, sur_saisie):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, css_classes=["barre-formule"], visible=False)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, css_classes=["barre-formule", "teinte", "famille-calculer"], visible=False)
         self.edition = None  # (étape, nom, paramètres) du calcul rappelé
         self.etat, self.verifier, self.valider, self.sur_saisie = etat, verifier, valider, sur_saisie
         self.attente = self.tour = 0
         self.actif = False
         self.focus: list[Gtk.EventControllerFocus] = []
         self.dernier = None  # (position, texte) de la dernière colonne ajoutée par un clic
-        self.nom = Gtk.Entry(placeholder_text="nouvelle colonne", width_chars=12, max_width_chars=18, tooltip_text="Nom de la colonne à créer ou à remplacer")
+        self.nom = Gtk.Entry(placeholder_text="nouveau champ", width_chars=12, max_width_chars=18, tooltip_text="Nom du champ à créer ou à remplacer")
         self.formule = Gtk.Entry(placeholder_text="formule, par exemple  [montant] * 1,2", css_classes=["monospace"], hexpand=True, width_chars=14)
         self.types = Gtk.DropDown.new_from_strings(["Type automatique", *(t for _, t in TYPES)])
-        self.types.set_tooltip_text("Type de la nouvelle colonne")
+        self.types.set_tooltip_text("Type du nouveau champ")
         self.types.connect("notify::selected", self._modifie)
         ok = Gtk.Button(icon_name="object-select-symbolic", tooltip_text="Valider (Entrée)", css_classes=["suggested-action"])
         ok.connect("clicked", self.appliquer)
@@ -142,7 +142,7 @@ class BarreFormule(Gtk.Box):
             self.sur_saisie(self.inserer_colonne if actif else None)
 
     def _dire(self, texte, erreur=False):
-        invite = "Calcul de cette colonne. Cliquez dedans pour le modifier." if self.edition and not self.actif else INVITE
+        invite = "Calcul de ce champ. Cliquez dedans pour le modifier." if self.edition and not self.actif else INVITE
         self.message.set_label(texte or invite)
         self.message.set_tooltip_text(texte or None)
         (self.message.add_css_class if erreur else self.message.remove_css_class)("error")
@@ -216,9 +216,9 @@ class BarreFormule(Gtk.Box):
         if r.get("apercu"):
             texte += "   " + "  ·  ".join(cellule(x[i], colonnes[i][1])[:30] for x in r["apercu"]["lignes"])
         if nom in avant and not (self.edition and nom == self.edition[1]["nom"]):
-            texte = f"Remplace la colonne « {nom} ». {texte}"
+            texte = f"Remplace le champ « {nom} ». {texte}"
         elif not nom:
-            texte += "   (il manque le nom de la colonne)"
+            texte += "   (il manque le nom du champ)"
         self._dire(texte)
 
     def appliquer(self, *_):
@@ -238,24 +238,28 @@ class BarreFormule(Gtk.Box):
             return
         if not nom:
             self.nom.add_css_class("error")
-            self._dire("Donnez un nom à la colonne", True)
+            self._dire("Donnez un nom au champ", True)
             self.nom.grab_focus()
             return
-        # La formule est essayée avant d'entrer dans le script, sans attendre un long calcul en cours.
+        # Une formule impossible n'entre jamais dans le script : on attend la réponse, même derrière un long calcul.
         self.tour += 1
         tour, etape = self.tour, self._etape()
 
         def conclure(r):
             if tour != self.tour:
-                return GLib.SOURCE_REMOVE
-            erreur = r and (r.get("echec") or r.get("erreur"))
-            if erreur and not erreur.get("annule"):
+                return
+            if erreur := r.get("echec") or r.get("erreur"):
                 self.formule.add_css_class("error")
-                self._dire(erreur["message"], True)
-                return GLib.SOURCE_REMOVE
+                self._dire("La vérification a été interrompue. Réessayez." if erreur.get("annule") else erreur["message"], True)
+                return
             self.abandonner()
             self.valider(nom, code, etape)
+
+        def patienter():
+            if tour == self.tour and self.message.get_label() == "Vérification…":
+                self._dire("Un autre calcul est en cours. Le champ sera ajouté dès que sa formule aura été vérifiée.")
             return GLib.SOURCE_REMOVE
 
+        self._dire("Vérification…")
         self.verifier(code, 0, conclure, etape)
-        GLib.timeout_add(1500, conclure, None)
+        GLib.timeout_add(1500, patienter)

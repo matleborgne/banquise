@@ -15,10 +15,10 @@ factures/       26 fichiers de factures dans 11 présentations : CSV, texte, Exc
 
 UNE DÉMONSTRATION EN SIX ÉTAPES
 1. Ouvrez ventes.csv, puis codes_tva.csv.
-2. Dans l'onglet ventes, cliquez sur « + » après la dernière colonne, puis sur
+2. Dans l'onglet ventes, cliquez sur « + » après le dernier champ, puis sur
    « Ramener une valeur d'une autre table » : ramenez taux_tva depuis codes_tva,
    en faisant correspondre code_tva et code.
-3. Cliquez de nouveau sur « + », puis sur « Créer une colonne calculée » :
+3. Cliquez de nouveau sur « + », puis sur « Créer un champ calculé » :
    nom ttc, formule [ht] * (1 + [taux_tva])
 4. Double-cliquez sur une cellule « Bretagne » : il reste 2 022 lignes.
    Leur total HT est 532 420,60 et leur total TTC 615 944,95.
@@ -29,9 +29,9 @@ UNE DÉMONSTRATION EN SIX ÉTAPES
 
 POUR MONTRER L'IMPORTATION
 Ouvrez journal.csv, puis comptes.txt : l'application propose elle-même les
-lignes à sauter, la découpe et les types de colonnes.
+lignes à sauter, la découpe et les types des champs.
 
 POUR MONTRER L'ASSEMBLAGE
 Menu « Fichiers », puis « Assembler des fichiers… » : choisissez le dossier
-factures. L'application propose 9 colonnes, avec 3 titres à confirmer, et
+factures. L'application propose 9 champs, avec 3 titres à confirmer, et
 réunit 533 lignes.

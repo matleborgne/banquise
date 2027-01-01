@@ -330,7 +330,7 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
                 pale = _melange(fond, encre, 0.55)
                 s.append_color(_melange(fond, encre, 0.11), _rect(0, 0, w, self.entete))
                 self._coin(s, {"fond": fond, "encre": encre, "accent": accent, "pale": pale})
-                self.gras.set_text(f"Aucune colonne ne contient « {self.tableau.recherche} »", -1)
+                self.gras.set_text(f"Aucun champ ne contient « {self.tableau.recherche} »", -1)
                 self.gras.set_width(-1)
                 s.save()
                 s.translate(Graphene.Point().init(self.num + MARGE, self.entete + 12))
@@ -542,7 +542,7 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
         self.queue_draw()
         if prevenir:
             self.tableau.selectionner(noms)
-            annoncer(self, "Colonnes choisies : " + ", ".join(noms) if noms else "Aucune colonne choisie")
+            annoncer(self, "Champs choisis : " + ", ".join(noms) if noms else "Aucun champ choisi")
 
     def _changer_largeur(self, i, largeur):
         self.largeurs[i] = largeur
@@ -723,12 +723,12 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
 
     def _bulle(self, _w, x, y, clavier, bulle):
         if not clavier and self._coin_en(x, y):
-            bulle.set_text("Chercher une colonne (Ctrl+K)")
+            bulle.set_text("Chercher un champ (Ctrl+K)")
             return True
         if clavier or not self.specs:
             return False
         if self._plus_en(x, y):
-            bulle.set_text("Ajouter une colonne (Ctrl++)")
+            bulle.set_text("Ajouter un champ (Ctrl++)")
             return True
         if (i := self.colonne_en(x)) < 0:
             return False

@@ -54,7 +54,7 @@ class FiltreColonne(Gtk.Popover):
     """`demander(recherche, rappel)` lit les valeurs ; `appliquer(mode, valeurs, vides)` pose le filtre."""
 
     def __init__(self, colonne, ecrire, demander, appliquer, trier=None, personnaliser=None, retirer=None):
-        super().__init__(has_arrow=False, halign=Gtk.Align.START, css_classes=["filtre-colonne"])
+        super().__init__(has_arrow=False, halign=Gtk.Align.START, css_classes=["filtre-colonne", "teinte", "famille-lignes"])
         self.ecrire, self.demander, self.appliquer = ecrire, demander, appliquer
         self.choix, self.nombres = Choix(), {}
         self.avant_recherche = None  # cases cochées avant de chercher, pour les retrouver si la recherche est effacée
@@ -75,7 +75,7 @@ class FiltreColonne(Gtk.Popover):
             action("Trier par ordre croissant", "view-sort-ascending-symbolic", lambda: trier("asc"))
             action("Trier par ordre décroissant", "view-sort-descending-symbolic", lambda: trier("desc"))
         if retirer:
-            action("Retirer le filtre de cette colonne", "edit-clear-all-symbolic", retirer)
+            action("Retirer le filtre de ce champ", "edit-clear-all-symbolic", retirer)
         if personnaliser:
             action("Filtre personnalisé…", "funnel-symbolic", personnaliser)
         if boite.get_first_child():

@@ -43,7 +43,7 @@ def conditions(op: str, p: dict, colonnes: list, ligne: list | None, colonne: st
         valeurs = dict(zip(types, ligne, strict=True))
         choisies = [colonne] if colonne in cles else cles
         if absente := next((c for c in choisies if c not in types), None):
-            raise FormuleErreur(f"La colonne « {absente} » n'est plus dans ce tableau : impossible de retrouver les données de départ")
+            raise FormuleErreur(f"Le champ « {absente} » n'est plus dans ce tableau : impossible de retrouver les données de départ")
         sortie += [condition(c, types[c], valeurs[c]) for c in choisies]
     if colonne not in cles and op != "regrouper":
         sortie += [condition_titre(c, v) for c, v in OPERATIONS[op].origine(p).get(colonne, [])]

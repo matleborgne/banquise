@@ -305,3 +305,25 @@ def test_choix_pour_un_filtre():
     assert choix("n", recherche="3,5")["valeurs"] == [3.5]
     assert choix("d", recherche="/2023")["valeurs"] == ["2023-01-02"]
     assert "echec" in choix("l")
+
+
+@pytest.mark.parametrize(
+    ("formule", "message"),
+    [
+        ("[x] * [t]", "deux types différents : un décimal et un texte"),
+        ("[x] = [t]", "deux types différents"),  # le schéma seul l'accepterait
+        ("ANNEE([t])", "pas possible sur un texte"),
+        ("MAJUSCULE([x])", "attend un texte, pas un décimal"),
+        ("[x] * 2", None),
+        ("SOMME([x]) PAR [t]", None),
+    ],
+)
+def test_essai_avant_ajout(tmp_path, formule, message):
+    """Une étape impossible est refusée sans même regarder le résultat."""
+    from banquise.operations import OPERATIONS
+
+    pl.DataFrame({"x": [1.5, 2.5], "t": ["a", "b"]}).write_parquet(tmp_path / "t.parquet")
+    code = script.ajouter("", f't = pl.scan_parquet("{tmp_path / "t.parquet"}")')
+    code = script.ajouter(code, OPERATIONS["colonne"].ecrire("t", {"nom": "z", "formule": formule}))
+    r = moteur.op_executer({"code": code, "table": "t", "limite": 0, "strict": True, "essai": 200})
+    assert message in r["erreur"]["message"] if message else r["erreur"] is None

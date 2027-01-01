@@ -5,13 +5,14 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from gi.repository import Adw, GLib, Gtk
+from gi.repository import Adw, GLib, GObject, Gtk
 
-from . import conversion
+from . import actions, conversion
 from .affichage import cellule, nombre, numerique
+from .choix import ChoixMultiple, deroulant
 from .formule import FONCTIONS, FormuleErreur, crochets
 from .operations import OPERATIONS, Champ, Operation, SaisieErreur, libelle_type, paire_probable
-from .outils import FenetreOutil, barre_choix
+from .outils import FenetreOutil, bandeau, barre_choix, teinter
 from .script import AIDES
 
 COMPARATEURS = [
@@ -21,6 +22,7 @@ COMPARATEURS = [
 ]
 
 
+CHAMPS_EN_BOUTONS = 12  # au-delà, une liste avec recherche est plus lisible
 AGREGATS = re.compile(r"\.(over|sum|mean|median|min|max|std|var|count|n_unique|rank|cum_sum|shift)\(|int_range")
 
 
@@ -174,60 +176,65 @@ class SaisieFormule(Gtk.Box):
     def __init__(self, champ: Champ, colonnes, valeur, rappel, conditions=False):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.rappel, self.colonnes = rappel, colonnes
+        self.condition = None
         self.append(Gtk.Label(label=champ.titre, xalign=0, css_classes=["heading"]))
         if conditions:
             self.append(self._conditions())
+            self.append(Gtk.Label(label="Condition complète, que vous pouvez aussi écrire vous-même :", xalign=0, wrap=True, margin_top=6, css_classes=["dim-label", "caption"]))
         self.entree = Gtk.Entry(text=valeur or "", placeholder_text=champ.aide, css_classes=["monospace"], activates_default=True)
         self.entree.connect("changed", lambda *_: rappel())
         self.append(self.entree)
-        # La table est cachée par le dialogue : ses titres restent cliquables ici.
-        titres = Adw.WrapBox(child_spacing=4, line_spacing=4)
-        for c, t in colonnes[:200]:
-            b = Gtk.Button(child=Gtk.Label(label=c, ellipsize=3, max_width_chars=24), css_classes=["titre-colonne"], tooltip_text=f"Insérer {crochets(c)} ({libelle_type(t)})", focus_on_click=False)
-            b.connect("clicked", lambda _b, c=c: self._inserer_colonne((c,)))
-            titres.append(b)
-        self.append(Gtk.ScrolledWindow(child=titres, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=190, overlay_scrolling=False))
         boutons = Gtk.Box(spacing=6)
-        boutons.append(menu_recherche("Colonnes", [(c, libelle_type(t), None) for c, t in colonnes], self._inserer_colonne))
-        boutons.append(menu_recherche("Fonctions", fiches_fonctions(), self._inserer_fonction))
+        boutons.append(menu_recherche("Insérer un champ", [(c, libelle_type(t), None) for c, t in colonnes], self._inserer_colonne))
+        boutons.append(menu_recherche("Insérer une fonction", fiches_fonctions(), self._inserer_fonction))
         self.append(boutons)
+        if len(colonnes) <= CHAMPS_EN_BOUTONS:
+            titres = Adw.WrapBox(child_spacing=4, line_spacing=4)
+            for c, t in colonnes:
+                b = Gtk.Button(child=Gtk.Label(label=c, ellipsize=3, max_width_chars=24), css_classes=["titre-colonne"], tooltip_text=f"Insérer {crochets(c)} ({libelle_type(t)})", focus_on_click=False)
+                b.connect("clicked", lambda _b, c=c: self._inserer_colonne((c,)))
+                titres.append(b)
+            self.append(titres)
+        self.append(Gtk.Label(label="Vous pouvez aussi cliquer sur le titre d'un champ dans la table, derrière cette fenêtre.", xalign=0, wrap=True, css_classes=["dim-label", "caption"]))
 
     def _conditions(self):
-        """Ligne « colonne, comparaison, valeur » qui complète la formule."""
-        colonnes = Gtk.DropDown.new_from_strings([c for c, _ in self.colonnes])
-        colonnes.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
-        colonnes.set_enable_search(len(self.colonnes) > 8)
-        comparaison = Gtk.DropDown.new_from_strings([x[1] for x in COMPARATEURS])
-        saisie = Gtk.Entry(placeholder_text="valeur", hexpand=True)
-        ajouter = Gtk.Button(icon_name="list-add-symbolic", tooltip_text="Ajouter cette condition")
+        """Ligne « champ, comparaison, valeur » qui complète la formule."""
+        colonnes = deroulant([(c, c) for c, _ in self.colonnes], None, self._condition_changee, {c: libelle_type(t) for c, t in self.colonnes})
+        colonnes.set_hexpand(True)
+        comparaison = deroulant(COMPARATEURS, None, self._condition_changee)
+        saisie = Gtk.Entry(placeholder_text="valeur", hexpand=True, activates_default=True)
+        saisie.connect("changed", lambda *_: self._condition_changee())
         self.condition = (colonnes, comparaison, saisie)
-        self.erreur_condition = Gtk.Label(xalign=0, visible=False, wrap=True, css_classes=["error", "caption"])
-
-        def valider(*_):
-            try:
-                c = condition(*self.colonnes[colonnes.get_selected()], COMPARATEURS[comparaison.get_selected()][0], saisie.get_text())
-            except (SaisieErreur, FormuleErreur) as e:
-                self.erreur_condition.set_label(str(e))
-                self.erreur_condition.set_visible(True)
-                return
-            self.erreur_condition.set_visible(False)
-            avant = self.entree.get_text().strip()
-            if avant.startswith("ET(") and avant.endswith(")") and _un_seul_appel(avant):
-                self.entree.set_text(f"{avant[:-1]}; {c})")
-            else:
-                self.entree.set_text(f"ET({avant}; {c})" if avant else c)
-            saisie.set_text("")
-
-        ajouter.connect("clicked", valider)
-        saisie.connect("activate", valider)
-        comparaison.connect("notify::selected", lambda *_: saisie.set_sensitive("vide" not in COMPARATEURS[comparaison.get_selected()][0]))
-        ligne = Gtk.Box(spacing=6)
-        for w in (colonnes, comparaison, saisie, ajouter):
+        self.ajouter = Gtk.Button(child=Adw.ButtonContent(icon_name="list-add-symbolic", label="Ajouter une autre condition"), css_classes=["flat"], halign=Gtk.Align.START, sensitive=False)
+        self.ajouter.connect("clicked", lambda *_: self._ajouter_condition())
+        ligne = Gtk.Box(spacing=6, css_classes=["card", "ligne-repetee"])
+        for w in self.condition:
             ligne.append(w)
-        boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         boite.append(ligne)
-        boite.append(self.erreur_condition)
+        boite.append(self.ajouter)
         return boite
+
+    def _condition_changee(self):
+        if self.condition:
+            _, comparaison, saisie = self.condition
+            saisie.set_sensitive("vide" not in comparaison.valeur())
+            self.ajouter.set_sensitive(self._en_attente())
+            self.rappel()
+
+    def _en_attente(self) -> bool:
+        """Une condition est remplie mais pas encore dans la formule : elle compte déjà."""
+        return bool(self.condition) and ("vide" in self.condition[1].valeur() or bool(self.condition[2].get_text().strip()))
+
+    def _ajouter_condition(self):
+        try:
+            texte = self.valeur()
+        except (SaisieErreur, FormuleErreur):
+            return  # l'erreur est déjà dite en bas de la fenêtre
+        self.condition[2].set_text("")
+        self.condition[1].set_selected(0)
+        self.entree.set_text(texte)
+        self.condition[2].grab_focus()
 
     def _inserer(self, texte, recul=0):
         position = self.entree.get_position()
@@ -242,7 +249,16 @@ class SaisieFormule(Gtk.Box):
         self._inserer(f"{element[2]}()", 1)
 
     def valeur(self):
-        return self.entree.get_text()
+        avant = self.entree.get_text()
+        if not self._en_attente():
+            return avant
+        colonnes, comparaison, saisie = self.condition
+        nom = colonnes.valeur()
+        c = condition(nom, dict(self.colonnes)[nom], comparaison.valeur(), saisie.get_text())
+        avant = avant.strip().removeprefix("=").strip()
+        if avant.startswith("ET(") and avant.endswith(")") and _un_seul_appel(avant):
+            return f"{avant[:-1]}; {c})"
+        return f"ET({avant}; {c})" if avant else c
 
 
 def _un_seul_appel(f: str) -> bool:
@@ -291,46 +307,67 @@ class FormatDate(Adw.EntryRow):
 
 
 class LignesRepetees(Gtk.Box):
-    """Suite de petits groupes de champs, que l'on ajoute et retire."""
+    """Suite de petites phrases à compléter, comme « Somme de montant », que l'on ajoute et retire."""
 
     def __init__(self, champ, fabrique, valeurs, rappel, sur_ajout=None):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.champ, self.fabrique, self.rappel, self.groupes = champ, fabrique, rappel, []
         self.sur_ajout = sur_ajout  # relie entre eux les champs d'une nouvelle ligne
-        tete = Gtk.Box(spacing=6)
-        tete.append(Gtk.Label(label=champ.titre, xalign=0, hexpand=True, css_classes=["heading"]))
-        plus = Gtk.Button(icon_name="list-add-symbolic", css_classes=["flat"], tooltip_text="Ajouter une ligne")
+        self.append(Gtk.Label(label=champ.titre, xalign=0, wrap=True, css_classes=["heading"]))
+        if champ.aide:
+            self.append(Gtk.Label(label=champ.aide, xalign=0, wrap=True, css_classes=["dim-label", "caption"]))
+        self.lignes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.append(self.lignes)
+        plus = Gtk.Button(child=Adw.ButtonContent(icon_name="list-add-symbolic", label=champ.ajout or "Ajouter une ligne"), css_classes=["flat"], halign=Gtk.Align.START)
         plus.connect("clicked", lambda *_: (self.ajouter({}), rappel()))
-        tete.append(plus)
-        self.append(tete)
+        self.append(plus)
         for v in valeurs or [{}]:
             self.ajouter(v)
 
     def ajouter(self, valeurs):
-        liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
-        champs = {s.nom: self.fabrique(s, valeurs.get(s.nom, s.defaut)) for s in self.champ.sous}
-        for w in champs.values():
-            liste.append(w)
-        boite = Gtk.Box(spacing=6)
-        liste.set_hexpand(True)
-        boite.append(liste)
-        retirer = Gtk.Button(icon_name="list-remove-symbolic", valign=Gtk.Align.CENTER, css_classes=["flat"], tooltip_text="Retirer cette ligne")
-        boite.append(retirer)
-        groupe = (boite, champs)
+        champs = {s.nom: self.fabrique(s, valeurs.get(s.nom, s.defaut), True) for s in self.champ.sous}
+        carte = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, css_classes=["card", "ligne-repetee"])
+        phrase, mots = Gtk.Box(spacing=6), []
+        carte.append(phrase)
+        for s in self.champ.sous:
+            w = champs[s.nom]
+            if s.genre == "format_date":  # ne sert que pour une date : dessous, et seulement alors
+                liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"], visible=False)
+                liste.append(w)
+                w.bind_property("visible", liste, "visible", GObject.BindingFlags.SYNC_CREATE)
+                carte.append(liste)
+                continue
+            w.mot = None
+            if s.mot:
+                w.mot = Gtk.Label(css_classes=["dim-label"])
+                mots.append((w.mot, s.mot.split("|")))
+                phrase.append(w.mot)
+            phrase.append(w)
+        retirer = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER, css_classes=["flat"], tooltip_text="Retirer cette ligne")
+        phrase.append(retirer)
+        groupe = (carte, champs, mots, retirer)
         self.groupes.append(groupe)
-        self.append(boite)
+        self.lignes.append(carte)
         if self.sur_ajout:
             self.sur_ajout(champs)
 
         def enlever(*_):
             self.groupes.remove(groupe)
-            self.remove(boite)
+            self.lignes.remove(carte)
+            self._numeroter()
             self.rappel()
 
         retirer.connect("clicked", enlever)
+        self._numeroter()
+
+    def _numeroter(self):
+        for i, (_, _, mots, retirer) in enumerate(self.groupes):
+            retirer.set_visible(len(self.groupes) > 1)
+            for etiquette, choix in mots:
+                etiquette.set_label(choix[min(i, len(choix) - 1)])
 
     def valeur(self):
-        return [{nom: w.valeur() for nom, w in champs.items()} for _, champs in self.groupes]
+        return [{nom: w.valeur() for nom, w in g[1].items()} for g in self.groupes]
 
 
 class ValeursDistinctes(Gtk.Box):
@@ -364,7 +401,7 @@ class ValeursDistinctes(Gtk.Box):
             trouves = [(date.fromisoformat(v), n) for v, n in trouves]
         elif genre.startswith(("Datetime", "Float", "Decimal")):
             trouves = []
-            self.message.set_label("Convertissez d'abord cette colonne en texte, en entier ou en date.")
+            self.message.set_label("Convertissez d'abord ce champ en texte, en entier ou en date.")
             self.message.set_visible(True)
         elements = [(v, cellule(str(v), genre) if genre == "Date" else cellule(v, "String"), f"{nombre(n)} lignes") for v, n in trouves]
         choisis = [v for v in self.initial if v in [e[0] for e in elements]] or ([e[0] for e in elements] if len(elements) <= 50 else [])
@@ -385,14 +422,18 @@ class Formulaire(FenetreOutil):
     """
 
     def __init__(self, op: Operation, table: str, tables: dict, params: dict | None, cible: str | None, verifier, valeurs, valider, repetees=None, format_date=None):
-        super().__init__(op.titre, 760, 560 if op.id == "correspondance" else 780 if len(op.champs) > 1 else 600, f"formulaire_{op.id}")
+        hauteur = {"correspondance": 690, "regrouper": 660, "vers_long": 720, "colonne": 660, "joindre": 640}.get(op.id, 520)
+        super().__init__(op.titre, 760, hauteur, f"formulaire_{op.id}2")
+        famille, action = actions.trouver(op.id)
+        teinter(self, famille)
         self.op, self.table, self.tables = op, table, tables
         self.verifier, self.valeurs, self.valider = verifier, valeurs, valider
         self.repetees = repetees  # (table, référence, valeur, rappel) : références qui ont plusieurs valeurs
         self.format_date = format_date  # (colonne, rappel) : format deviné dans les données
         self.edition = cible is not None
         self.attente = 0
-        self.tour = 0
+        self.tour = self.changements = 0
+        self.verifie = None  # dernier code dont le moteur a confirmé qu'il fonctionne
         self._auto = False
         params = params or {}
         if op.id == "correspondance" and not params.get("autre"):
@@ -406,8 +447,13 @@ class Formulaire(FenetreOutil):
         self.suffixe = (params.get("autre"), params["suffixe"]) if params.get("suffixe") else None
         self.widgets = {}
         corps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, margin_top=12, margin_bottom=18, margin_start=18, margin_end=18)
+        if action:
+            corps.append(bandeau(action.icone, action.aide))
         groupe = None
         for champ in op.champs:
+            if champ.section:
+                groupe = None
+                corps.append(Gtk.Label(label=champ.section, xalign=0, css_classes=["heading"], margin_bottom=0))
             w = self._widget(champ, params.get(champ.nom, champ.defaut))
             self.widgets[champ.nom] = w
             if isinstance(w, Gtk.ListBoxRow):
@@ -419,20 +465,26 @@ class Formulaire(FenetreOutil):
                 groupe = None
                 corps.append(w)
         self.nom_modifie = self.edition
-        self.cible = Adw.EntryRow(title="Résultat dans la table", text=cible or table)
+        self.cible = Adw.EntryRow(title="Nom de la table qui reçoit le résultat" if op.nouvelle_table else "Résultat dans la table (un autre nom garde l'originale intacte)", text=cible or table)
         self.cible.connect("changed", self._cible_modifiee)
         liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
         liste.append(self.cible)
         corps.append(liste)
         if op.id == "correspondance":
             liste.set_visible(False)  # toujours dans la table elle-même
-            self.widgets["cle"].set_title(f"La même référence dans « {table} »")
+            self.widgets["cle"].set_title(f"Dans votre table « {table} »")
             self.nom_libre = not self.edition  # le nom proposé suit la valeur choisie
             self.cle_libre = not params.get("cle")
             self.notes = {}
             self._relier()
             if not self.edition:
                 self._proposer_nom()
+
+        if op.id == "colonne":
+            # Sans type imposé, il n'y a rien à convertir.
+            type_, tolerer = self.widgets["type"], self.widgets["tolerer"]
+            type_.connect("notify::selected", lambda *_: tolerer.set_visible(type_.valeur() != "auto"))
+            tolerer.set_visible(type_.valeur() != "auto")
 
         self.etat = Gtk.Label(xalign=0, wrap=True, selectable=True, margin_top=10, margin_bottom=10, margin_start=18, margin_end=18)
         self.bouton = Gtk.Button(label="Modifier" if self.edition else "Appliquer", css_classes=["suggested-action"], sensitive=False)
@@ -472,9 +524,13 @@ class Formulaire(FenetreOutil):
     def _colonne_probable(self, champ):
         """Colonne proposée d'office : même nom des deux côtés d'une jointure, nombre pour un calcul."""
         colonnes = self._colonnes(champ)
+        if self.op.id == "remplir":
+            return next((c for c, t in colonnes if numerique(t)), None)
         if self.op.id == "joindre":
             gauche, droite = ({c for c, _ in self.tables.get(t, [])} for t in (self.table, self.widgets["autre"].valeur()))
             communs = gauche & droite
+            if not communs:
+                return paire_probable(self.tables.get(self.table, []), self._colonnes_de("autre"))[champ.nom == "droite"]
             return next((c for c, _ in colonnes if c in communs), None)
         if self.op.id == "correspondance":
             cle, reference = paire_probable(self.tables.get(self.table, []), self._colonnes_de("autre"), self.cle_connue)
@@ -485,9 +541,21 @@ class Formulaire(FenetreOutil):
             return next((c for c, t in colonnes if numerique(t)), None)
         return None
 
-    def _widget(self, champ: Champ, valeur):
+    def _widget(self, champ: Champ, valeur, compact=False):
         r = self.changer
         g = champ.genre
+        if compact and g == "choix":
+            return deroulant(champ.choix, valeur, r)
+        if compact and g == "colonne":
+            colonnes = self._colonnes(champ)
+            w = deroulant([(c, c) for c, _ in colonnes], valeur or self._colonne_probable(champ), r, {c: libelle_type(t) for c, t in colonnes})
+            w.set_hexpand(True)
+            return w
+        if compact and g == "texte":
+            w = Gtk.Entry(text=str(valeur or ""), placeholder_text=champ.titre, hexpand=True, width_chars=10, activates_default=True)
+            w.valeur = w.get_text
+            w.connect("changed", lambda *_: r())
+            return w
         if g in ("texte", "nombre", "bool", "choix", "colonne", "table"):
             if g == "texte":
                 w = Adw.EntryRow(title=champ.titre, text=str(valeur or ""), activates_default=True)
@@ -512,18 +580,46 @@ class Formulaire(FenetreOutil):
                 w = _combo(champ.titre, [(t, t) for t in self.tables if t != self.table], valeur, r)
             return w
         if g == "colonnes":
-            return ListeCoches(champ.titre, [(c, c, libelle_type(t)) for c, t in self._colonnes(champ)], valeur, r, champ.optionnel)
+            vide = {"dedoublonner": "Tous les champs", "retirer_vides": "Tous les champs", "regrouper": "Toute la table, en une seule ligne"}.get(self.op.id, "Cliquez pour choisir des champs")
+            return ChoixMultiple(champ.titre, [(c, c, libelle_type(t)) for c, t in self._colonnes(champ)], valeur, r, champ.aide, vide)
         if g == "tables":
-            return ListeCoches(champ.titre, [(t, t, f"{len(c)} colonnes") for t, c in self.tables.items() if t != self.table], valeur, r)
+            return ChoixMultiple(champ.titre, [(t, t, f"{len(c)} champ{'s' if len(c) > 1 else ''}") for t, c in self.tables.items() if t != self.table], valeur, r, champ.aide, "Cliquez pour choisir des tables")
         if g == "formule":
             return SaisieFormule(champ, self._colonnes(champ), valeur, r, conditions=self.op.id == "filtrer")
         if g == "lignes":
-            return LignesRepetees(champ, self._widget, valeur, r, self._suivre_format if self.op.id == "convertir" else None)
+            return LignesRepetees(champ, self._widget, valeur, r, {"convertir": self._suivre_format, "regrouper": self._suivre_calcul, "renommer": self._suivre_nom}.get(self.op.id))
         if g == "format_date":
             return FormatDate(valeur or "", r)
         if g == "valeurs":
             return ValeursDistinctes(champ, self.valeurs, valeur, r)
         raise NotImplementedError(g)
+
+    def _suivre_calcul(self, champs):
+        """Compter des lignes ne demande pas de champ, et le nom proposé suit le calcul."""
+        fonction, colonne, nom = champs["fonction"], champs["colonne"], champs["nom"]
+
+        def maj(*_):
+            for w in (colonne, colonne.mot):
+                w.set_visible(fonction.valeur() != "len")
+            nom.set_placeholder_text(self.op._nom({"fonction": fonction.valeur(), "colonne": colonne.valeur()}))
+
+        for w in (fonction, colonne):
+            w.connect("notify::selected", maj)
+        maj()
+
+    def _suivre_nom(self, champs):
+        """Le nom actuel sert de point de départ."""
+        colonne, nouveau = champs["colonne"], champs["nouveau"]
+        suivi = [nouveau.get_text().strip() in ("", colonne.valeur())]
+
+        def maj(*_):
+            if suivi[0]:
+                nouveau.set_text(colonne.valeur())
+                suivi[0] = True
+
+        nouveau.connect("changed", lambda *_: suivi.__setitem__(0, nouveau.get_text() in ("", colonne.valeur())))
+        colonne.connect("notify::selected", maj)
+        maj()
 
     def _suivre_format(self, champs):
         """Le format n'est demandé que s'il faut lire ou écrire une date, et il est deviné dans les données."""
@@ -547,7 +643,7 @@ class Formulaire(FenetreOutil):
                     if colonne.valeur() != nom or "echec" in r:
                         return
                     if r["exemples"]:
-                        w.set_title(f"Format de la date, écrite {r['exemples'][0][:30]} dans la colonne")
+                        w.set_title(f"Format de la date, écrite {r['exemples'][0][:30]} dans ce champ")
                     if w.libre and r["format"] and conversion.usage_format(type_.valeur(), origine) == "lire":
                         w.proposer(r["format"])
 
@@ -585,6 +681,7 @@ class Formulaire(FenetreOutil):
 
     def _relier(self):
         """Le nom proposé suit la valeur, et une clé choisie à la main reste choisie."""
+        self.widgets["reference"].set_title(f"Dans « {self.widgets['autre'].valeur()} »")
         self.widgets["valeur"].connect("notify::selected", lambda *_: self._proposer_nom())
         if not hasattr(self, "_reliees"):
             self._reliees = True
@@ -695,6 +792,7 @@ class Formulaire(FenetreOutil):
             if self.cible.get_text() != propose:
                 self.cible.set_text(propose)
             self._auto = False
+        self.changements += 1
         if self.attente:
             GLib.source_remove(self.attente)
         self.attente = GLib.timeout_add(250, self._verifier)
@@ -712,24 +810,31 @@ class Formulaire(FenetreOutil):
         except (FormuleErreur, SaisieErreur) as e:
             self.bouton.set_sensitive(False)
             vide = isinstance(e, FormuleErreur) and self.widgets.get("formule", None) is not None and not self.widgets["formule"].valeur().strip()
-            self._dire("" if vide else str(e), True)
+            # À l'ouverture, ce qui manque est une consigne, pas une faute.
+            self._dire("" if vide else str(e), self.changements > 1)
             return GLib.SOURCE_REMOVE
         self.bouton.set_sensitive(True)
         self._dire("Vérification…")
         # Montrer des valeurs n'est gratuit que si la formule se calcule ligne à ligne.
         leger = self.op.id in ("colonne", "convertir") and not AGREGATS.search(code)
         limite = 200 if self.op.id == "correspondance" else 5 if leger else 0
-        self.verifier(code, self.cible.get_text().strip(), limite, lambda r: self._verifie(r, tour))
+        self.verifier(code, self.cible.get_text().strip(), limite, lambda r: self._verifie(r, tour, code))
         return GLib.SOURCE_REMOVE
 
-    def _verifie(self, r, tour):
-        if tour != self.tour:
-            return
+    def _refuse(self, r) -> bool:
         erreur = r.get("echec") or r.get("erreur")
         if erreur:
+            # Un calcul interrompu ne prouve rien : on peut réessayer.
             self.bouton.set_sensitive(bool(erreur.get("annule")))
-            self._dire(erreur["message"], True)
+            self._dire("La vérification a été interrompue. Réessayez." if erreur.get("annule") else erreur["message"], True)
+        return bool(erreur)
+
+    def _verifie(self, r, tour, code):
+        if tour != self.tour:
             return
+        if self._refuse(r):
+            return
+        self.verifie = code
         cible = self.cible.get_text().strip()
         colonnes = next((t["colonnes"] for t in r["tables"] if t["nom"] == cible), [])
         if self.op.id == "correspondance" and self.params()["nom"].strip() in [c[0] for c in colonnes]:
@@ -752,16 +857,51 @@ class Formulaire(FenetreOutil):
                     texte += "   " + "  ·  ".join(cellule(x[i], colonnes[i][1])[:30] for x in r["apercu"]["lignes"])
                 self._dire(texte)
                 return
-        self._dire(f"Résultat : {len(colonnes)} colonne{'s' if len(colonnes) > 1 else ''}")
+        noms = ", ".join(c[0] for c in colonnes[:8]) + ("…" if len(colonnes) > 8 else "")
+        self._dire(f"Résultat : {len(colonnes)} champ{'s' if len(colonnes) > 1 else ''} ({noms})" if colonnes else "")
 
     def _appliquer(self, *_):
+        """Rien n'entre dans le script sans avoir été vérifié, même si l'on valide très vite."""
         try:
             code = self.code()
         except (FormuleErreur, SaisieErreur) as e:
             self._dire(str(e), True)
             return
-        self.valider(code, self.cible.get_text().strip())
+        cible = self.cible.get_text().strip()
+        if code == self.verifie:
+            self._conclure(code, cible)
+            return
+        if self.attente:
+            GLib.source_remove(self.attente)
+            self.attente = 0
+        self.tour += 1
+        tour = self.tour
+        self.bouton.set_sensitive(False)
+        self._dire("Vérification…")
+
+        def recu(r):
+            if tour == self.tour and not self._refuse(r):
+                self._conclure(code, cible)
+
+        def patienter():
+            if tour == self.tour and not self.bouton.get_sensitive() and self.etat.get_label() == "Vérification…":
+                self._dire("Un autre calcul est en cours. Cette étape sera ajoutée dès qu'elle aura été vérifiée.")
+            return GLib.SOURCE_REMOVE
+
+        self.verifier(code, cible, 0, recu)
+        GLib.timeout_add(1500, patienter)
+
+    def _conclure(self, code, cible):
+        self.tour += 1
+        self.valider(code, cible)
         self.close()
+
+    def _fermeture(self, *a):
+        self.tour += 1  # une réponse tardive ne doit plus rien ajouter
+        if self.attente:
+            GLib.source_remove(self.attente)
+            self.attente = 0
+        return super()._fermeture(*a)
 
 
 class RemplirVides(Operation):
@@ -769,7 +909,7 @@ class RemplirVides(Operation):
 
     id, titre = "remplir", "Remplir les vides"
     champs = [
-        Champ("colonne", "Colonne", "colonne"),
+        Champ("colonne", "Champ", "colonne"),
         Champ("methode", "Remplacer par", "choix", "valeur", [("valeur", "Une valeur"), ("moyenne", "La moyenne"), ("mediane", "La médiane")]),
         Champ("valeur", "Valeur (un texte se met entre guillemets)", "texte", "0"),
     ]

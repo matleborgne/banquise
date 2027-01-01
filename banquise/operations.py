@@ -28,6 +28,9 @@ class Champ:
     aide: str = ""
     optionnel: bool = False
     source: str = ""  # champ « table » dont viennent les colonnes
+    mot: str = ""  # dans une ligne répétée, mot placé devant ; « a|b » : a sur la première ligne, b sur les suivantes
+    ajout: str = ""  # bouton qui ajoute une ligne
+    section: str = ""  # intertitre placé avant
 
 
 TYPES = [
@@ -207,17 +210,17 @@ class Filtrer(Operation):
 
 
 class Colonne(Operation):
-    id, titre, icone = "colonne", "Ajouter une colonne", "list-add-symbolic"
+    id, titre, icone = "colonne", "Ajouter un champ", "list-add-symbolic"
     champs = [
-        Champ("nom", "Nom", "texte", ""),
-        Champ("type", "Type", "choix", "auto", [("auto", "Automatique"), *TYPES]),
+        Champ("nom", "Nom du nouveau champ", "texte", ""),
         Champ("formule", "Formule", "formule", "", aide="Exemple : [montant] * 1,2"),
+        Champ("type", "Type du résultat", "choix", "auto", [("auto", "Automatique"), *TYPES]),
         Champ("tolerer", "Vider les valeurs impossibles à convertir", "bool", False),
     ]
 
     def appel(self, table, p):
         nom = p["nom"].strip()
-        exiger(nom, "Donnez un nom à la colonne")
+        exiger(nom, "Donnez un nom au champ")
         code = traduire(p["formule"])
         if p.get("type", "auto") != "auto":
             strict = ", strict=False" if p.get("tolerer") else ""
@@ -262,14 +265,14 @@ class Colonne(Operation):
 class Trier(Operation):
     id, titre, icone = "trier", "Trier", "view-sort-ascending-symbolic"
     champs = [
-        Champ("cles", "Trier par", "lignes", sous=[
-            Champ("colonne", "Colonne", "colonne"),
+        Champ("cles", "Trier par", "lignes", ajout="Ajouter un tri en cas d'égalité", sous=[
+            Champ("colonne", "Champ", "colonne", mot="D'abord|Puis"),
             Champ("sens", "Ordre", "choix", "asc", [("asc", "Croissant"), ("desc", "Décroissant")]),
         ])
     ]
 
     def appel(self, table, p):
-        exiger(p["cles"], "Choisissez au moins une colonne")
+        exiger(p["cles"], "Choisissez au moins un champ")
         noms = liste(c["colonne"] for c in p["cles"])
         sens = [c["sens"] == "desc" for c in p["cles"]]
         return f"{table}.sort({noms}, descending={sens}, nulls_last=True, maintain_order=True)"
@@ -287,11 +290,11 @@ class Trier(Operation):
 
 
 class Garder(Operation):
-    id, titre, icone = "garder", "Choisir les colonnes", "view-list-symbolic"
-    champs = [Champ("colonnes", "Colonnes à garder, dans cet ordre", "colonnes", [])]
+    id, titre, icone = "garder", "Choisir les champs", "view-list-symbolic"
+    champs = [Champ("colonnes", "Champs à garder, dans cet ordre", "colonnes", [], aide="Les autres champs quittent la table. Le fichier n'est pas touché.")]
 
     def appel(self, table, p):
-        exiger(p["colonnes"], "Gardez au moins une colonne")
+        exiger(p["colonnes"], "Gardez au moins un champ")
         return f"{table}.select({liste(p['colonnes'])})"
 
     def lire(self, ins, commentaire):
@@ -303,11 +306,11 @@ class Garder(Operation):
 
 
 class Supprimer(Garder):
-    id, titre, icone = "supprimer", "Supprimer des colonnes", "user-trash-symbolic"
-    champs = [Champ("colonnes", "Colonnes à supprimer", "colonnes", [])]
+    id, titre, icone = "supprimer", "Supprimer des champs", "user-trash-symbolic"
+    champs = [Champ("colonnes", "Champs à supprimer", "colonnes", [], aide="Le fichier n'est pas touché.")]
 
     def appel(self, table, p):
-        exiger(p["colonnes"], "Choisissez au moins une colonne")
+        exiger(p["colonnes"], "Choisissez au moins un champ")
         return f"{table}.drop({liste(p['colonnes'])})"
 
     def lire(self, ins, commentaire):
@@ -316,17 +319,17 @@ class Supprimer(Garder):
 
 
 class Renommer(Operation):
-    id, titre, icone = "renommer", "Renommer des colonnes", "document-edit-symbolic"
+    id, titre, icone = "renommer", "Renommer des champs", "document-edit-symbolic"
     champs = [
-        Champ("noms", "Colonnes à renommer", "lignes", sous=[
-            Champ("colonne", "Colonne", "colonne"),
-            Champ("nouveau", "Nouveau nom", "texte", ""),
+        Champ("noms", "Champs à renommer", "lignes", ajout="Renommer un autre champ", sous=[
+            Champ("colonne", "Champ", "colonne"),
+            Champ("nouveau", "Nouveau nom", "texte", "", mot="devient"),
         ])
     ]
 
     def appel(self, table, p):
-        exiger(p["noms"], "Choisissez au moins une colonne")
-        exiger(all(n["nouveau"].strip() for n in p["noms"]), "Donnez un nouveau nom à chaque colonne")
+        exiger(p["noms"], "Choisissez au moins un champ")
+        exiger(all(n["nouveau"].strip() for n in p["noms"]), "Donnez un nouveau nom à chaque champ")
         paires = ", ".join(f"{chaine(n['colonne'])}: {chaine(n['nouveau'].strip())}" for n in p["noms"])
         return f"{table}.rename({{{paires}}})"
 
@@ -341,9 +344,9 @@ class Renommer(Operation):
 class Convertir(Operation):
     id, titre, icone = "convertir", "Changer le type", "preferences-other-symbolic"
     champs = [
-        Champ("types", "Colonnes à convertir", "lignes", sous=[
-            Champ("colonne", "Colonne", "colonne"),
-            Champ("type", "Nouveau type", "choix", "String", TYPES),
+        Champ("types", "Champs à convertir", "lignes", ajout="Convertir un autre champ", sous=[
+            Champ("colonne", "Champ", "colonne"),
+            Champ("type", "Nouveau type", "choix", "String", TYPES, mot="devient"),
             Champ("format", "Format de la date", "format_date", ""),
         ]),
         Champ("tolerer", "Vider les valeurs impossibles à convertir", "bool", False),
@@ -356,9 +359,9 @@ class Convertir(Operation):
         return p | {"types": [t | {"origine": conversion.origine(types.get(t["colonne"], ""))} for t in p["types"]]}
 
     def appel(self, table, p):
-        exiger(p["types"], "Choisissez au moins une colonne")
+        exiger(p["types"], "Choisissez au moins un champ")
         noms = [t["colonne"] for t in p["types"]]
-        exiger(len(set(noms)) == len(noms), "La même colonne est choisie deux fois")
+        exiger(len(set(noms)) == len(noms), "Le même champ est choisi deux fois")
         try:
             morceaux = [
                 conversion.ecrire(chaine(t["colonne"]), t["type"], t.get("origine", "autre"), t.get("format", ""), p.get("tolerer", False)) for t in p["types"]
@@ -402,7 +405,7 @@ class Convertir(Operation):
 
 class Dedoublonner(Operation):
     id, titre, icone = "dedoublonner", "Supprimer les doublons", "edit-copy-symbolic"
-    champs = [Champ("colonnes", "Comparer ces colonnes (aucune : toutes)", "colonnes", [], optionnel=True)]
+    champs = [Champ("colonnes", "Champs à comparer", "colonnes", [], optionnel=True, aide="Deux lignes sont des doublons quand elles ont les mêmes valeurs dans ces champs. La première est gardée.")]
 
     def appel(self, table, p):
         sous = f"subset={liste(p['colonnes'])}, " if p["colonnes"] else ""
@@ -413,12 +416,12 @@ class Dedoublonner(Operation):
             return {"colonnes": ins.appels[0][2].get("subset", [])}
 
     def resume(self, p):
-        return ", ".join(p["colonnes"]) or "toutes les colonnes"
+        return ", ".join(p["colonnes"]) or "tous les champs"
 
 
 class RetirerVides(Operation):
     id, titre, icone = "retirer_vides", "Supprimer les lignes vides", "edit-clear-all-symbolic"
-    champs = [Champ("colonnes", "Vides dans l'une de ces colonnes (aucune : toutes)", "colonnes", [], optionnel=True)]
+    champs = [Champ("colonnes", "Champs à vérifier", "colonnes", [], optionnel=True, aide="Une ligne est supprimée dès qu'un de ces champs y est vide.")]
 
     def appel(self, table, p):
         return f"{table}.drop_nulls({liste(p['colonnes']) if p['colonnes'] else ''})"
@@ -450,11 +453,11 @@ class Regrouper(Operation):
     id, titre, icone = "regrouper", "Regrouper", "view-grid-symbolic"
     nouvelle_table = True
     champs = [
-        Champ("cles", "Regrouper par", "colonnes", [], optionnel=True),
-        Champ("calculs", "Calculer", "lignes", sous=[
+        Champ("cles", "1. Regrouper par", "colonnes", [], optionnel=True, aide="Le résultat aura une ligne par valeur différente : par client, par mois…"),
+        Champ("calculs", "2. Calculer pour chaque groupe", "lignes", ajout="Ajouter un calcul", sous=[
             Champ("fonction", "Calcul", "choix", "sum", FONCTIONS_GROUPE),
-            Champ("colonne", "Colonne", "colonne"),
-            Champ("nom", "Nom du résultat", "texte", "", optionnel=True),
+            Champ("colonne", "Champ", "colonne", mot="de"),
+            Champ("nom", "Nom du résultat", "texte", "", optionnel=True, mot="nommé"),
         ]),
     ]
 
@@ -514,11 +517,11 @@ class Correspondance(Operation):
 
     id, titre, icone = "correspondance", "Ramener une valeur", "edit-find-symbolic"
     champs = [
-        Champ("autre", "Table de correspondance", "table"),
-        Champ("reference", "Sa référence", "colonne", source="autre", aide="La colonne qui identifie chaque ligne de cette table"),
-        Champ("valeur", "La valeur à ramener", "colonne", source="autre"),
-        Champ("cle", "La même référence dans ma table", "colonne"),
-        Champ("nom", "Nom de la nouvelle colonne", "texte"),
+        Champ("autre", "Dans la table", "table", section="1. Valeur à ramener"),
+        Champ("valeur", "Prendre le champ", "colonne", source="autre"),
+        Champ("cle", "La même référence dans ma table", "colonne", section="2. Référence commune aux deux tables"),
+        Champ("reference", "Sa référence", "colonne", source="autre"),
+        Champ("nom", "Nom du nouveau champ", "texte", section="3. Résultat"),
     ]
 
     @staticmethod
@@ -526,7 +529,7 @@ class Correspondance(Operation):
         """Ajoute ce que les types des deux tables imposent, et refuse ce qui donnerait un résultat faux."""
         exiger(p["autre"], "Choisissez la table de correspondance")
         exiger(p["cle"] and p["reference"], "Choisissez la référence dans les deux tables")
-        exiger(p["nom"].strip() not in dict(gauche), f"Votre table a déjà une colonne « {p['nom'].strip()} » : choisissez un autre nom")
+        exiger(p["nom"].strip() not in dict(gauche), f"Votre table a déjà un champ « {p['nom'].strip()} » : choisissez un autre nom")
         a, b = dict(gauche)[p["cle"]], dict(droite)[p["reference"]]
         if a == b:
             return p | {"type": ""}
@@ -537,7 +540,7 @@ class Correspondance(Operation):
 
     def appel(self, table, p):
         nom, cle = p["nom"].strip(), p["cle"]
-        exiger(nom, "Donnez un nom à la nouvelle colonne")
+        exiger(nom, "Donnez un nom au nouveau champ")
         ref = f"pl.col({chaine(p['reference'])})"
         if p.get("type"):
             ref += f".cast(pl.{p['type']}, strict=False)"
@@ -573,16 +576,16 @@ class Joindre(Operation):
     champs = [
         Champ("autre", "Avec la table", "table"),
         Champ("mode", "Résultat", "choix", "left", MODES),
-        Champ("cles", "Colonnes qui correspondent", "lignes", sous=[
+        Champ("cles", "Champs qui correspondent", "lignes", ajout="Ajouter une correspondance", aide="À gauche, le champ de votre table. À droite, celui de l'autre table.", sous=[
             Champ("gauche", "Ma table", "colonne"),
-            Champ("droite", "Autre table", "colonne", source="autre"),
+            Champ("droite", "Autre table", "colonne", source="autre", mot="="),
         ]),
         Champ("premiere", "Une seule correspondance par ligne, comme RECHERCHEV", "bool", True),
     ]
 
     def appel(self, table, p):
         exiger(p["autre"], "Choisissez la table à joindre")
-        exiger(p["cles"], "Indiquez les colonnes qui correspondent")
+        exiger(p["cles"], "Indiquez les champs qui correspondent")
         gauche, droite = (liste(c[k] for c in p["cles"]) for k in ("gauche", "droite"))
         autre, mode = p["autre"], p["mode"]
         if p.get("premiere") and mode in ("left", "inner", "full"):
@@ -616,7 +619,7 @@ class Joindre(Operation):
 class Empiler(Operation):
     id, titre, icone = "empiler", "Empiler des tables", "view-continuous-symbolic"
     nouvelle_table = True
-    champs = [Champ("tables", "Ajouter à la suite les lignes de", "tables", [])]
+    champs = [Champ("tables", "Ajouter à la suite les lignes de", "tables", [], aide="Les champs de même nom se mettent ensemble. Un champ absent d'une table y reste vide.")]
 
     def appel(self, table, p):
         exiger(p["tables"], "Choisissez au moins une table")
@@ -638,14 +641,14 @@ class VersLong(Operation):
     id, titre, icone = "vers_long", "Colonnes en lignes", "object-rotate-right-symbolic"
     nouvelle_table = True
     champs = [
-        Champ("colonnes", "Colonnes à transformer en lignes", "colonnes", []),
-        Champ("fixes", "Colonnes à répéter", "colonnes", [], optionnel=True),
-        Champ("variable", "Colonne des anciens titres", "texte", "variable"),
-        Champ("valeur", "Colonne des valeurs", "texte", "valeur"),
+        Champ("colonnes", "1. Champs à mettre en lignes", "colonnes", [], aide="Par exemple janvier, février et mars : chaque ligne en donnera trois, une par mois."),
+        Champ("fixes", "2. Champs à répéter sur chaque ligne", "colonnes", [], optionnel=True, aide="Par exemple le client. Un champ qui n'est choisi nulle part ne sera pas dans le résultat."),
+        Champ("variable", "Nom du champ qui reçoit les anciens titres", "texte", "variable", section="3. Résultat"),
+        Champ("valeur", "Nom du champ qui reçoit les valeurs", "texte", "valeur"),
     ]
 
     def appel(self, table, p):
-        exiger(p["colonnes"], "Choisissez les colonnes à transformer")
+        exiger(p["colonnes"], "Choisissez les champs à transformer")
         return (
             f"{table}.unpivot(on={liste(p['colonnes'])}, index={liste(p['fixes'])}, "
             f"variable_name={chaine(p['variable'])}, value_name={chaine(p['valeur'])})"
@@ -676,7 +679,7 @@ class VersLarge(Operation):
     ]
 
     def appel(self, table, p):
-        exiger(p["index"], "Choisissez au moins une colonne en lignes")
+        exiger(p["index"], "Choisissez au moins un champ en lignes")
         exiger(p["titres"], "Choisissez les valeurs à mettre en colonnes")
         dates = isinstance(p["titres"][0], date)
         titres = "[" + ", ".join(chaine(str(t)) if dates or isinstance(t, str) else repr(t) for t in p["titres"]) + "]"

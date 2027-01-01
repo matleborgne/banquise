@@ -67,6 +67,7 @@ class Fenetre(Adw.ApplicationWindow):
         self.suspendu = False  # script reçu d'ailleurs, pas encore accepté
         self.fichier: str | None = None
         self.erreur: dict | None = None
+        self.engagee = None  # (script d'avant, script d'après, table) tant que l'étape ajoutée n'est pas calculée
         self.exports: list[Tache] = []
         self._actions()
         self._construire()
@@ -115,7 +116,7 @@ class Fenetre(Adw.ApplicationWindow):
         entete.set_title_widget(self.titre)
         self.menu_fichiers = menus.MenuActions("Fichiers", actions.FICHIERS, tooltip_text="Ouvrir ou assembler des fichiers, enregistrer le script")
         self.menu_table = menus.MenuActions("Table", actions.TABLE, "win.operation", lambda: f"Agit sur toute la table « {self.table} »", tooltip_text="Actions sur toute la table")
-        self.menu_champ = menus.MenuActions("Champ", actions.CHAMP, "win.champ", self._cible_champ, self._etat_champ, tooltip_text="Actions sur une ou plusieurs colonnes")
+        self.menu_champ = menus.MenuActions("Champ", actions.CHAMP, "win.champ", self._cible_champ, self._etat_champ, tooltip_text="Actions sur un ou plusieurs champs")
         entete.pack_start(self.menu_fichiers)
         self.barre = Gtk.Box(spacing=6)
         self.barre.append(self.menu_table)
@@ -189,12 +190,12 @@ class Fenetre(Adw.ApplicationWindow):
         self.combien.set_tooltip_text("Nombre de lignes à afficher. Les calculs et les exports portent toujours sur toute la table.")
         self.combien.connect("value-changed", self._changer_limite)
         bas = self.bas = Gtk.Box(spacing=6, css_classes=["pied"])
-        self.masquees = Gtk.MenuButton(css_classes=["flat"], visible=False, tooltip_text="Afficher de nouveau des colonnes")
+        self.masquees = Gtk.MenuButton(css_classes=["flat"], visible=False, tooltip_text="Afficher de nouveau des champs")
         self.titre_combien = Gtk.Label(label="Afficher", css_classes=["caption"])
-        stats = Gtk.Button(label="Statistiques", action_name="win.statistiques", tooltip_text="Mesures de chaque colonne de la vue actuelle")
+        stats = Gtk.Button(label="Statistiques", action_name="win.statistiques", tooltip_text="Mesures de chaque champ de la vue actuelle")
         excel = Gtk.Button(
             label="Exporter en Excel", action_name="win.exporter-vers", action_target=GLib.Variant("(ss)", ("vue", "xlsx")),
-            tooltip_text="Enregistrer la vue actuelle, avec toutes ses lignes et sans les colonnes masquées, dans un fichier Excel",
+            tooltip_text="Enregistrer la vue actuelle, avec toutes ses lignes et sans les champs masqués, dans un fichier Excel",
         )
         for w in (self.roue, self.pied, self.stop, self.retour, self.masquees, self.titre_combien, self.combien, stats, excel):
             bas.append(w)
@@ -665,6 +666,8 @@ class Fenetre(Adw.ApplicationWindow):
             self.client.demander(q, self._vue_etape, "etape")
 
     def _execute(self, r):
+        if self._refuser_engagee(r.get("echec") or r.get("erreur")):
+            return
         if "echec" in r:
             self._montrer_erreur(r["echec"])
             return
@@ -747,7 +750,7 @@ class Fenetre(Adw.ApplicationWindow):
             texte = "Comptage des lignes…"
         else:
             texte = f"{nombre(m['affichees'])} premières lignes{' filtrées' if filtre else ''}"
-        texte += f" · {pluriel(len(m['colonnes']), 'colonne')}"
+        texte += f" · {pluriel(len(m['colonnes']), 'champ')}"
         if self.recherches.get(m["table"], "").strip():
             n = len(self.tableau.affichees)
             texte += f", {n or 'aucune'} pour « {self.recherches[m['table']].strip()} »"
@@ -814,7 +817,7 @@ class Fenetre(Adw.ApplicationWindow):
         cachees = [c for c in vue.get("masquer", ()) if c in noms]
         self.masquees.set_visible(bool(cachees))
         if cachees:
-            self.masquees.set_label(f"{len(cachees)} masquée{'s' if len(cachees) > 1 else ''}")
+            self.masquees.set_label(f"{len(cachees)} masqué{'s' if len(cachees) > 1 else ''}")
             menu = Gio.Menu()
             for liste in ([("", "Tout afficher")], [(c, c.replace("_", "__")) for c in cachees[:40]]):
                 s = Gio.Menu()
@@ -833,10 +836,10 @@ class Fenetre(Adw.ApplicationWindow):
         t = self.table_montree
         if not t or self.page or self.outils or not self.tableau.colonnes:
             return
-        champ = Gtk.SearchEntry(text=self.recherches.get(t, ""), placeholder_text="Chercher une colonne", width_chars=24, search_delay=80)
+        champ = Gtk.SearchEntry(text=self.recherches.get(t, ""), placeholder_text="Chercher un champ", width_chars=24, search_delay=80)
         boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         boite.append(champ)
-        boite.append(Gtk.Label(label="« Date » ne montre que les colonnes dont le nom contient ce mot.\nUne virgule sépare plusieurs recherches.", xalign=0, css_classes=["caption", "dim-label"]))
+        boite.append(Gtk.Label(label="« Date » ne montre que les champs dont le nom contient ce mot.\nUne virgule sépare plusieurs recherches.", xalign=0, css_classes=["caption", "dim-label"]))
         bulle = Gtk.Popover(child=boite)
         champ.connect("search-changed", self._chercher_colonnes)
         champ.connect("activate", lambda e: (self._chercher_colonnes(e), bulle.popdown()))
@@ -867,7 +870,7 @@ class Fenetre(Adw.ApplicationWindow):
         if e.operation == "filtrer":
             f = e.params["formule"]
             return f if len(f) <= 300 else f[:299] + "…"
-        return (", ".join(e.params["colonnes"]) or "aucune colonne") + (" non vide" if e.params["colonnes"] else " vide")
+        return (", ".join(e.params["colonnes"]) or "aucun champ") + (" non vide" if e.params["colonnes"] else " vide")
 
     def _montrer_filtres(self, filtres):
         """Une étiquette par filtre actif, à modifier d'un clic ou à retirer."""
@@ -1106,17 +1109,45 @@ class Fenetre(Adw.ApplicationWindow):
             self.liste.unselect_all()
         self._demander_apercu()
 
-    def _ajouter(self, code, table=None):
+    def _ajouter(self, code, table=None, source=False):
         if self._refuser_brouillon():
             return
         self._quitter_page()
         self.etape_vue = None
         self.retour.set_visible(False)
+        avant = self.table
         if table:
             self.table = table
-        self._ecrire_script(script.ajouter(self.code, code))
+        nouveau = script.ajouter(self.code, code)
+        if source:
+            self._ecrire_script(nouveau)
+        else:
+            self._engager(nouveau, avant)
         self.extrait.place_cursor(self.extrait.get_end_iter())
         GLib.idle_add(lambda: self.vue.scroll_to_mark(self.extrait.get_insert(), 0, True, 0, 1) and False)
+
+    def _engager(self, nouveau, table):
+        """Écrit une étape venue d'un menu. Si le calcul la refuse, le script revient comme il était."""
+        ancien = self.code
+        self._ecrire_script(nouveau)
+        self.engagee = None if self.erreur else (ancien, self.code, table)
+
+    def _refuser_engagee(self, erreur) -> bool:
+        """Vrai si l'étape qui vient d'être ajoutée ne peut pas être calculée : elle est retirée, et la table reste affichée."""
+        engagee, self.engagee = self.engagee, None
+        if not engagee or not erreur or erreur.get("annule") or self.code != engagee[1]:
+            return False
+        if erreur.get("lecture") and any(importer.en_texte(self._texte_etape(e), erreur["colonne"]) for e in self.etapes if e.genre == "source" and e.active):
+            return False  # la valeur vient du fichier : une correction est proposée
+        fautive = next((e for e in self.etapes if e.debut <= (erreur.get("ligne") or 0) <= e.fin), None)
+        ou = f" (étape « {fautive.titre} »)" if fautive else ""
+        self.table = engagee[2] or self.table
+        self._ecrire_script(engagee[0])
+        self._annoncer_refus(f"Étape refusée{ou} : {erreur['message']}")
+        return True
+
+    def _annoncer_refus(self, texte):
+        self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(texte), timeout=12, priority=Adw.ToastPriority.HIGH))
 
     def modifier(self, indice):
         """Rouvre le formulaire d'une étape, avec les colonnes qui existent avant elle."""
@@ -1179,7 +1210,7 @@ class Fenetre(Adw.ApplicationWindow):
             return etape.debut + code.count("\n") if etape else proposer(code).count("\n")
 
         def verifier(code, cible, limite, rappel):
-            q = {"op": "executer", "code": proposer(code), "jusqua": fin(code), "table": cible, "limite": limite, "strict": True}
+            q = {"op": "executer", "code": proposer(code), "jusqua": fin(code), "table": cible, "limite": limite, "strict": True, "essai": self._essai()}
             self.client.demander(q, rappel, "verification")
 
         def valeurs(colonne, rappel):
@@ -1202,7 +1233,7 @@ class Fenetre(Adw.ApplicationWindow):
 
         def valider(code, cible):
             if etape:
-                self._ecrire_script(script.remplacer(self.code, etape, code))
+                self._engager(script.remplacer(self.code, etape, code), self.table)
             else:
                 self._ajouter(code, cible)
 
@@ -1259,7 +1290,7 @@ class Fenetre(Adw.ApplicationWindow):
             return
         absente = next((c for f in formules for c in script.colonnes_citees(f) if c not in dict(self.tables[e.table])), None)
         if absente:
-            self.dire(f"La colonne « {absente} » n'est plus dans {e.table} : impossible de retrouver ces lignes")
+            self.dire(f"Le champ « {absente} » n'est plus dans {e.table} : impossible de retrouver ces lignes")
             return
         change = nouveau != self.code
         self._onglet(e.table)
@@ -1309,11 +1340,11 @@ class Fenetre(Adw.ApplicationWindow):
             return
         i = self._totalisation()
         choix = [
-            ("Créer une colonne calculée", "Une formule sur les colonnes de cette table", self.nouvelle_formule),
+            ("Créer un champ calculé", "Une formule sur les champs de cette table", self.nouvelle_formule),
             ("Ramener une valeur d'une autre table…", "Retrouvée par une référence commune, comme RECHERCHEV", lambda: self.operation("correspondance")),
         ]
         if i is not None:
-            choix.insert(0, ("Ajouter depuis la source…", f"Une autre colonne de {self.etapes[i].table}, totalisée de la même façon", self.ajouter_depuis_source))
+            choix.insert(0, ("Ajouter depuis la source…", f"Un autre champ de {self.etapes[i].table}, totalisé de la même façon", self.ajouter_depuis_source))
         boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         bulle = Gtk.Popover(child=boite, css_classes=["menu-plus"])
         for texte, detail, f in choix:
@@ -1384,22 +1415,26 @@ class Fenetre(Adw.ApplicationWindow):
     def _verifier_formule(self, code, limite, rappel, edition=None):
         if self.suspendu:
             return
-        q = {"op": "executer", "table": self.table, "limite": limite, "strict": True}
+        q = {"op": "executer", "table": self.table, "limite": limite, "strict": True, "essai": self._essai()}
         if edition:
             e = self._etape_formule(edition)
             if not e:
-                rappel({"erreur": {"message": "Le script a changé entre-temps. Fermez la barre et choisissez de nouveau la colonne."}})
+                rappel({"erreur": {"message": "Le script a changé entre-temps. Fermez la barre et choisissez de nouveau le champ."}})
                 return
             q |= {"code": script.remplacer(self.code, e, code), "jusqua": e.debut + code.count("\n")}
         else:
             q["code"] = script.ajouter(self.code, code)
         self.client.demander(q, rappel, "verification")
 
+    def _essai(self) -> int:
+        """Lignes sur lesquelles essayer une étape : celles que l'on voit, déjà calculées."""
+        return self.limite if self.limite <= 1000 else LIGNES
+
     def _formule_validee(self, nom, code, edition=None):
         self.tableau.viser = nom
         if edition:
             if e := self._etape_formule(edition):
-                self._ecrire_script(script.remplacer(self.code, e, code))
+                self._engager(script.remplacer(self.code, e, code), self.table)
             return
         self._ajouter(code, self.table)
 
@@ -1460,7 +1495,7 @@ class Fenetre(Adw.ApplicationWindow):
         cachees = self._reglages()["masquer"]
         cachees = cachees + [c for c in noms if c not in cachees]
         if {c for c, _ in self.tableau.colonnes} <= set(cachees):
-            self.dire("Il faut garder au moins une colonne visible")
+            self.dire("Il faut garder au moins un champ visible")
             return
         self._changer_vue(masquer=cachees)
 
@@ -1477,8 +1512,8 @@ class Fenetre(Adw.ApplicationWindow):
     def _cible_champ(self) -> str:
         noms = self._champs_choisis()
         if not noms:
-            return "Cliquez d'abord sur le titre d'une colonne pour agir sur elle, sinon elle vous sera demandée."
-        return f"Agit sur la colonne « {noms[0]} »" if len(noms) == 1 else f"Agit sur les {len(noms)} colonnes choisies"
+            return "Cliquez d'abord sur le titre d'un champ pour agir sur lui, sinon il vous sera demandé."
+        return f"Agit sur le champ « {noms[0]} »" if len(noms) == 1 else f"Agit sur les {len(noms)} champs choisis"
 
     def _etat_champ(self, a):
         """Titre et disponibilité d'une action, d'après les colonnes choisies."""
@@ -1970,7 +2005,7 @@ class Fenetre(Adw.ApplicationWindow):
         genre_lu = sources.genre_de(chemin)
         if genre_lu == "direct":
             nom = script.nom_libre(identifiant(os.path.splitext(os.path.basename(chemin))[0]), self._connues())
-            self._ajouter(f"{nom} = pl.{sources.DIRECTS.get(genre, 'scan_parquet')}({chaine(chemin)})", nom)
+            self._ajouter(f"{nom} = pl.{sources.DIRECTS.get(genre, 'scan_parquet')}({chaine(chemin)})", nom, source=True)
         else:
             DialogueImport(chemin, self._connues(), self._ajouter, genre=genre_lu, demander=self._lire_source).ouvrir_sur(self)
 
@@ -2119,7 +2154,7 @@ class Fenetre(Adw.ApplicationWindow):
         if portee != "table":
             requete["colonnes"] = colonnes or self.tableau.affichees
             if not requete["colonnes"]:
-                self.dire("Aucune colonne n'est affichée : effacez la recherche de colonnes")
+                self.dire("Aucun champ n'est affiché : effacez la recherche de champs")
                 return
         self._demander_fichier(f"Exporter {table}", f"{table}{'_extrait' if portee == 'lignes' else ''}", genre, requete)
 
@@ -2150,7 +2185,7 @@ class Fenetre(Adw.ApplicationWindow):
         d = FenetreOutil("Classeur Excel", 620, 560, "classeur")
         bouton = Gtk.Button(label="Choisir le fichier", css_classes=["suggested-action"])
         choix = ListeCoches(
-            "Une feuille par table", [(t, t, f"{len(c)} colonnes") for t, c in self.tables.items()], list(self.tables),
+            "Une feuille par table", [(t, t, f"{len(c)} champs") for t, c in self.tables.items()], list(self.tables),
             lambda: bouton.set_sensitive(bool(choix.valeur())),
         )
 

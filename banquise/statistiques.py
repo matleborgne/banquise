@@ -7,7 +7,7 @@ from gi.repository import Adw, GLib, Gtk
 from . import formats
 from .affichage import cellule, nombre, tsv
 from .operations import libelle_type
-from .outils import FenetreOutil
+from .outils import FenetreOutil, teinter
 from .tableau import Tableau
 
 
@@ -30,6 +30,7 @@ def ecrire_mesure(v, dtype: str, code: str = "") -> str:
 class StatistiquesColonne(FenetreOutil):
     def __init__(self, colonne, r, dtype, code):
         super().__init__(f"Statistiques : {colonne}", 560, 760, "stats_colonne", exclusive=False)
+        teinter(self, "voir")
         page = Adw.PreferencesPage()
         for titre, lignes in (("Mesures", r["mesures"]), ("Valeurs les plus fréquentes", r["frequentes"])):
             if not lignes:
@@ -52,7 +53,7 @@ class StatistiquesColonne(FenetreOutil):
         self.set_content(vue)
 
 
-COLONNES = ["Colonne", "Type", "Remplies", "Vides", "Vides (%)", "Différentes (environ)", "Somme", "Moyenne", "Écart-type", "Minimum", "Maximum"]
+COLONNES = ["Champ", "Type", "Remplies", "Vides", "Vides (%)", "Différentes (environ)", "Somme", "Moyenne", "Écart-type", "Minimum", "Maximum"]
 
 
 class PageStatistiques(Gtk.Box):
@@ -91,7 +92,7 @@ class PageStatistiques(Gtk.Box):
                 cellule(v, t) if t.startswith("Date") and v is not None else v for v in mesures)])
         # Les textes sont déjà mis en forme ; « Decimal » ne sert ici qu'à les aligner à droite.
         self.tableau.montrer([[c, "String" if i < 2 else "Decimal"] for i, c in enumerate(COLONNES)], self.lignes)
-        self.resume.set_label(f"{self.titre}  ·  {nombre(n)} ligne{'s' if n > 1 else ''}  ·  double-cliquez sur une ligne pour le détail d'une colonne")
+        self.resume.set_label(f"{self.titre}  ·  {nombre(n)} ligne{'s' if n > 1 else ''}  ·  double-cliquez sur une ligne pour le détail d'un champ")
 
     def renommer(self, ancien, nouveau):
         self.table = nouveau

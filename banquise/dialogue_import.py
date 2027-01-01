@@ -13,7 +13,7 @@ from .decoupe import Decoupe
 from .formulaires import FormatDate, _combo
 from .importer import IGNORER
 from .operations import identifiant, libelle_type
-from .outils import FenetreOutil, barre_choix
+from .outils import FenetreOutil, barre_choix, teinter
 from .script import AIDES, nom_libre
 from .tableau import Tableau
 
@@ -50,6 +50,7 @@ class DialogueImport(FenetreOutil):
 
     def __init__(self, chemin: str, pris, valider, lecture=None, nom=None, genre="texte", demander=None):
         super().__init__(os.path.basename(chemin), 1240, 820, "import")
+        teinter(self, "donnees")
         self.chemin, self.valider, self.demander = chemin, valider, demander
         self.genre = None if genre == "texte" else genre  # None : pas encore deviné
         self.lecture = None
@@ -108,8 +109,8 @@ class DialogueImport(FenetreOutil):
         self.set_default_widget(self.bouton)
 
         tete = Gtk.Box(spacing=6)
-        tete.append(Gtk.Label(label="Type des colonnes", xalign=0, hexpand=True, css_classes=["heading"]))
-        texte = Gtk.Button(label="Tout en texte", tooltip_text="Garder chaque valeur telle qu'elle est écrite. Vous choisirez les types ensuite, avec Colonnes puis Convertir.")
+        tete.append(Gtk.Label(label="Type des champs", xalign=0, hexpand=True, css_classes=["heading"]))
+        texte = Gtk.Button(label="Tout en texte", tooltip_text="Garder chaque valeur telle qu'elle est écrite. Vous choisirez les types ensuite, avec le menu « Champ », puis « Changer le type ».")
         texte.connect("clicked", lambda *_: self._types(lambda _c: "String"))
         proposes = Gtk.Button(label="Types proposés", tooltip_text="Revenir aux types devinés d'après le nom et le contenu")
         proposes.connect("clicked", lambda *_: self._types(self._cle_type))
@@ -388,7 +389,7 @@ class DialogueImport(FenetreOutil):
             combo.set_subtitle(c.note)
             combo.cles = [x[0] for x in choix]
             if self.genre == "fixe":
-                nom = Gtk.Entry(text=c.nom, width_chars=16, valign=Gtk.Align.CENTER, tooltip_text="Nom de la colonne")
+                nom = Gtk.Entry(text=c.nom, width_chars=16, valign=Gtk.Align.CENTER, tooltip_text="Nom du champ")
                 nom.connect("changed", self._renommer, i)
                 combo.add_prefix(nom)
             self.combos.append(combo)
@@ -410,7 +411,7 @@ class DialogueImport(FenetreOutil):
         self.noms[coupe[0]] = coupe[2] = self.lecture.colonnes[i].nom = nom
         noms = [c.nom for c in self.lecture.colonnes]
         double = next((x for x in noms if not x or noms.count(x) > 1), None)
-        self._dire("" if double is None else f"Deux colonnes s'appellent « {double} »" if double else "Donnez un nom à chaque colonne", True)
+        self._dire("" if double is None else f"Deux champs s'appellent « {double} »" if double else "Donnez un nom à chaque champ", True)
         if double is None:
             self._montrer_apercu()
         self.bouton.set_sensitive(double is None and self._nom_valide())

@@ -66,6 +66,19 @@ CSS = """
 .famille button { font-weight: normal; padding: 4px 8px; margin-left: 4px; min-height: 24px; }
 .famille button image { color: color-mix(in srgb, var(--famille), var(--popover-fg-color) 25%); }
 .famille button:hover, .famille button:focus-visible { background: color-mix(in srgb, var(--popover-bg-color), var(--famille) 34%); }
+/* Ce que l'on ouvre depuis un menu garde la couleur de l'action : en-tête, boutons, cases, focus. */
+.teinte { --accent-bg-color: var(--famille); --accent-color: color-mix(in srgb, var(--famille), var(--window-fg-color) 25%); }
+.teinte headerbar { background: color-mix(in srgb, var(--headerbar-bg-color), var(--famille) 24%); }
+.barre-formule.teinte, .panneau-croise.teinte { box-shadow: inset 4px 0 0 0 var(--famille); }
+.bandeau { background: color-mix(in srgb, var(--window-bg-color), var(--famille) 13%); border-radius: 12px; padding: 12px; box-shadow: inset 4px 0 0 0 var(--famille); }
+.pastille { background: var(--famille); color: white; border-radius: 9px; padding: 8px; }
+.ligne-repetee { padding: 8px; }
+.choix-champs { padding: 7px; }
+.puce { background: color-mix(in srgb, var(--card-bg-color), var(--accent-bg-color) 20%); border-radius: 99px; padding: 2px 3px 2px 11px; }
+.puce:focus-visible { outline: 2px solid var(--accent-color); }
+.puce.depot { box-shadow: -3px 0 0 0 var(--accent-bg-color); }
+.puce button { min-width: 20px; min-height: 20px; padding: 1px; margin-left: 3px; }
+.liste-champs > row { min-height: 26px; padding: 2px 6px; }
 
 .dense > row { min-height: 0; }
 .dense > row > box.header { min-height: 36px; }

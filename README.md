@@ -2,7 +2,7 @@
 
 Application GNOME (GTK4, libadwaita) pour traiter de très grosses tables (CSV, Excel, largeur fixe, JSON, XML, Parquet…) comme dans un tableur, sans écrire de code. Tout ce qui est fait à la souris s'écrit en Python Polars dans un script visible, modifiable et rejouable sans l'application.
 
-![Une table de ventes filtrée, avec une colonne calculée](images/apercu.png)
+![Une table de ventes filtrée, avec un champ calculé](images/apercu.png)
 
 Toutes les images montrent des données inventées.
 
@@ -48,10 +48,14 @@ Trois menus, en haut à gauche, rangent les actions selon ce sur quoi elles agis
 ![Le menu Table : une couleur et un intitulé par type d'action](images/menu_table.png)
 
 - **Fichiers** : ouvrir, assembler de nombreux fichiers en une table, enregistrer le script.
-- **Table** : ce qui agit sur les lignes ou sur toute la table. Filtrer, trier, supprimer les doublons, regrouper, tableau croisé, joindre, empiler, choisir les colonnes…
-- **Champ** : ce qui agit sur une ou plusieurs colonnes. Cliquez d'abord sur leur titre, et le menu rappelle sur lesquelles il agit. Ajouter une colonne, ramener une valeur, changer le type, remplir les vides, renommer, supprimer, statistiques, format, figer, masquer.
+- **Table** : ce qui agit sur les lignes ou sur toute la table. Filtrer, trier, supprimer les doublons, regrouper, tableau croisé, joindre, empiler, choisir les champs…
+- **Champ** : ce qui agit sur un ou plusieurs champs. Cliquez d'abord sur leur titre, et le menu rappelle sur lesquels il agit. Ajouter un champ, ramener une valeur, changer le type, remplir les vides, renommer, supprimer, statistiques, format, figer, masquer.
 
-La couleur d'un groupe indique le type d'action : bleu pour trier et filtrer, orange pour nettoyer, vert pour calculer et résumer, violet pour combiner des tables, rose pour organiser les colonnes, gris pour ce qui ne change pas les données. Chaque étape, à droite, porte la couleur de son action. Le bas du menu explique l'action survolée.
+La couleur d'un groupe indique le type d'action : bleu pour trier et filtrer, orange pour nettoyer, vert pour calculer et résumer, violet pour combiner des tables, rose pour organiser les champs, gris pour ce qui ne change pas les données. Chaque étape, à droite, porte la couleur de son action. La fenêtre qui s'ouvre aussi. Le bas du menu explique l'action survolée.
+
+Dans ces fenêtres, « Choisir » ouvre une liste à cocher, avec une recherche. Les champs choisis s'affichent en étiquettes, que l'on glisse pour changer leur ordre. Chaque étape est essayée avant d'être ajoutée : si l'opération est impossible, un décimal multiplié par un texte par exemple, le message dit pourquoi et la table ne change pas.
+
+![La fenêtre Regrouper](images/regrouper.png)
 
 ### En détail
 
@@ -59,27 +63,27 @@ La couleur d'un groupe indique le type d'action : bleu pour trier et filtrer, or
 - **+**, dans la rangée d'onglets, ouvre une autre table. À l'import, « Tout en texte » laisse choisir les types plus tard.
 - **×**, sur un onglet, ferme la table et retire ses étapes du script. Si une autre table s'en sert, seul l'onglet se ferme, et le bouton « 1 fermée » permet de le rouvrir. Le fichier n'est jamais touché.
 - **Onglets** : glissez un onglet pour le déplacer. Double clic, ou clic droit puis « Renommer », pour changer le nom de la table : le script suit partout. Un nom n'a que des lettres sans accent, des chiffres et `_`.
-- **+**, après la dernière colonne, propose une colonne calculée, ou une valeur ramenée d'une autre table comme avec RECHERCHEV. La première ouvre la barre « nom = formule » (directement : Ctrl+=). Pendant la saisie, **un clic sur un titre de colonne l'ajoute à la formule** : cliquez sur `ht`, tapez `+`, cliquez sur `tva`, puis Entrée. Échap abandonne.
-- **+ dans une totalisation** propose en plus « Ajouter depuis la source… » : cochez d'autres colonnes de la table de départ, le TTC par exemple, et elles sont totalisées avec les autres.
-- **Colonne calculée** (marquée *ƒx*) : cliquez sur son titre pour revoir son calcul et le modifier.
-- **Titres de colonnes** : un clic choisit la colonne. Ctrl+clic, Maj+clic ou glisser en choisissent plusieurs. Un clic droit ouvre les actions : trier, filtrer, totaliser, masquer, figer, renommer, format d'affichage, etc.
-- **Flèche d'un titre** (ou Alt+↓ dans la colonne) : trier, ou filtrer en cochant les valeurs à garder, comme dans Excel. Une recherche suivie de « Appliquer » ne garde que ses résultats. Au-delà de 5 000 valeurs, la liste est partielle, mais la recherche porte sur toute la table.
+- **+**, après le dernier champ, propose un champ calculé, ou une valeur ramenée d'une autre table comme avec RECHERCHEV. Le premier ouvre la barre « nom = formule » (directement : Ctrl+=). Pendant la saisie, **un clic sur un titre de champ l'ajoute à la formule** : cliquez sur `ht`, tapez `+`, cliquez sur `tva`, puis Entrée. Échap abandonne.
+- **+ dans une totalisation** propose en plus « Ajouter depuis la source… » : cochez d'autres champs de la table de départ, le TTC par exemple, et ils sont totalisés avec les autres.
+- **Champ calculé** (marqué *ƒx*) : cliquez sur son titre pour revoir son calcul et le modifier.
+- **Titres de champs** : un clic choisit le champ. Ctrl+clic, Maj+clic ou glisser en choisissent plusieurs. Un clic droit ouvre les actions : trier, filtrer, totaliser, masquer, figer, renommer, format d'affichage, etc.
+- **Flèche d'un titre** (ou Alt+↓ dans le champ) : trier, ou filtrer en cochant les valeurs à garder, comme dans Excel. Une recherche suivie de « Appliquer » ne garde que ses résultats. Au-delà de 5 000 valeurs, la liste est partielle, mais la recherche porte sur toute la table.
 - **Changer le type** : choisissez seulement le type voulu, « Date » ou « Décimal » par exemple. Pour une date, le format est deviné et reste libre : `JJ/MM/AAAA`, `AAAAMMJJ`, `AAAA-MM-JJ hh:mm`… Une date redevient un texte dans le format de votre choix.
-- **Filtres actifs** : les colonnes filtrées sont en jaune avec un entonnoir, et chaque filtre est rappelé au-dessus de la table, à modifier ou à retirer.
-- **Figer** : clic droit sur une cellule, un titre ou un numéro de ligne. Les colonnes figées passent à gauche.
-- **Chercher une colonne**, avec la loupe au-dessus des numéros de ligne (Ctrl+K) : tapez « Date » et seules `DateCompta`, `DatePiece`, etc. restent à l'écran. Les accents et les majuscules ne comptent pas, plusieurs mots doivent tous être présents, et une virgule sépare plusieurs recherches. Ctrl+A dans la table choisit ensuite toutes les colonnes visibles, pour changer leur type d'un coup. La loupe reste colorée tant que des colonnes sont écartées. La table et ses calculs ne changent pas, mais « Statistiques » et « Exporter en Excel » suivent ce qui est à l'écran.
-- **Masquer** ne change que la vue : la colonne reste dans la table et dans les calculs. « 2 masquées », sous la table, les fait revenir.
+- **Filtres actifs** : les champs filtrés sont en jaune avec un entonnoir, et chaque filtre est rappelé au-dessus de la table, à modifier ou à retirer.
+- **Figer** : clic droit sur une cellule, un titre ou un numéro de ligne. Les champs figés passent à gauche.
+- **Chercher un champ**, avec la loupe au-dessus des numéros de ligne (Ctrl+K) : tapez « Date » et seuls `DateCompta`, `DatePiece`, etc. restent à l'écran. Les accents et les majuscules ne comptent pas, plusieurs mots doivent tous être présents, et une virgule sépare plusieurs recherches. Ctrl+A dans la table choisit ensuite tous les champs visibles, pour changer leur type d'un coup. La loupe reste colorée tant que des champs sont écartés. La table et ses calculs ne changent pas, mais « Statistiques » et « Exporter en Excel » suivent ce qui est à l'écran.
+- **Masquer** ne change que la vue : le champ reste dans la table et dans les calculs. « 2 masqués », sous la table, les fait revenir.
 - **Double clic** sur une cellule : ne garde que les lignes qui ont cette valeur. Un second double clic sur cette valeur retire le filtre.
-- **Double clic dans un tableau croisé ou une totalisation** : ouvre l'onglet des données de départ, filtré sur ce que vous avez choisi. Une étiquette ou un titre de colonne filtre sur sa valeur ; un résultat montre les lignes qui l'ont produit. Le tableau croisé ne change pas, et le détail suivant remplace le précédent.
-- **Clic droit** sur une cellule : garder ou retirer cette valeur, plus grand, plus petit, même mois ou même année, totaliser d'autres colonnes, remplacer la valeur, et tout ce que propose le titre de la colonne.
-- **Statistiques** et **Exporter en Excel**, sous la table, portent sur toute la vue actuelle, pas seulement sur les lignes affichées, et sans les colonnes masquées. Les statistiques s'ouvrent dans un onglet.
-- **Sous la table** : le nombre total de lignes, ou de lignes filtrées, et de colonnes. Cliquez sur un titre pour ajouter le nombre de vides de la colonne, avec la somme et la moyenne d'un nombre, ou la première et la dernière date. « Afficher » règle combien de lignes sont montrées (200 au départ).
+- **Double clic dans un tableau croisé ou une totalisation** : ouvre l'onglet des données de départ, filtré sur ce que vous avez choisi. Une étiquette ou un titre de champ filtre sur sa valeur ; un résultat montre les lignes qui l'ont produit. Le tableau croisé ne change pas, et le détail suivant remplace le précédent.
+- **Clic droit** sur une cellule : garder ou retirer cette valeur, plus grand, plus petit, même mois ou même année, totaliser d'autres champs, remplacer la valeur, et tout ce que propose le titre du champ.
+- **Statistiques** et **Exporter en Excel**, sous la table, portent sur toute la vue actuelle, pas seulement sur les lignes affichées, et sans les champs masqués. Les statistiques s'ouvrent dans un onglet.
+- **Sous la table** : le nombre total de lignes, ou de lignes filtrées, et de champs. Cliquez sur un titre pour ajouter le nombre de vides du champ, avec la somme et la moyenne d'un nombre, ou la première et la dernière date. « Afficher » règle combien de lignes sont montrées (200 au départ).
 - Les fenêtres se déplacent, s'agrandissent et gardent leur taille. Pendant qu'une formule y est écrite, les titres de la table restent cliquables derrière.
 - Au clavier dans la table : flèches, Page, Début, Fin (avec Ctrl pour aller au bout), Ctrl+C pour copier la cellule, touche Menu pour les actions.
 - **Étapes**, à droite : celles de l'onglet affiché. Une jointure se voit dans les deux onglets : en italique dans celui de la table qui sert de référence. Glisser pour changer l'ordre (ou Alt+↑ et Alt+↓), désactiver, modifier, supprimer, ou cliquer pour revoir la table à ce moment-là.
 - **Script**, en bas : celui de l'onglet affiché, où la table s'appelle toujours `lf`. Tout code Python Polars est accepté. Toute table créée y obtient un onglet.
-- **Refaire le même travail sur une autre table** : copiez le script d'un onglet (Ctrl+A, Ctrl+C) et collez-le dans un autre. Les étapes, les formats et les colonnes masquées ou figées sont repris, mais chaque table garde son propre fichier.
-- **Refactoriser**, au-dessus du script : réunit les étapes répétées (filtres d'une même colonne, tris, renommages, changements de type, suppressions) et retire celles qui ne servent plus. Les colonnes et les premières lignes sont comparées avant et après : si elles diffèrent, rien ne change. Le code écrit à la main n'est pas touché.
+- **Refaire le même travail sur une autre table** : copiez le script d'un onglet (Ctrl+A, Ctrl+C) et collez-le dans un autre. Les étapes, les formats et les champs masqués ou figés sont repris, mais chaque table garde son propre fichier.
+- **Refactoriser**, au-dessus du script : réunit les étapes répétées (filtres d'un même champ, tris, renommages, changements de type, suppressions) et retire celles qui ne servent plus. Les champs et les premières lignes sont comparés avant et après : si quelque chose diffère, rien ne change. Le code écrit à la main n'est pas touché.
 - **Enregistrer le script** (Ctrl+S) écrit le script de toutes les tables, avec leurs vrais noms.
 - **Exporter** (Ctrl+E) : la table affichée en Excel, CSV ou Parquet, seulement les lignes affichées, ou plusieurs tables dans un classeur Excel. « Copier » permet de coller dans un tableur (Ctrl+Maj+C).
 - Ctrl+Z annule n'importe quelle action, car tout est dans le script. Si elle concerne une autre table, son onglet s'affiche.
@@ -96,10 +100,10 @@ La couleur d'un groupe indique le type d'action : bleu pour trier et filtrer, or
 | JSON | `.json`, `.geojson`, `.ndjson`, `.jsonl` | un objet par ligne : au fil de l'eau ; sinon, lu en mémoire |
 | XML | `.xml` | une ligne par élément choisi, lu en mémoire |
 | Base | `.sqlite`, `.sqlite3`, `.db`, `.dbf` | une table à la fois, en lecture seule ; les champs mémo d'un `.dbf` ne sont pas lus |
-| Colonnes typées | `.parquet`, `.arrow`, `.feather`, `.ipc`, `.avro` | |
+| Champs typés | `.parquet`, `.arrow`, `.feather`, `.ipc`, `.avro` | |
 
 - **Lignes et colonnes à sauter** : un titre de rapport, des lignes vides ou des colonnes vides sans titre sont repérés, et leur nombre est proposé. Changez-le si la proposition ne convient pas. « Ne pas importer », dans la liste des types, écarte n'importe quelle colonne.
-- **Types proposés** : ils suivent le nom de la colonne autant que son contenu. Un montant, un taux, un prix ou une quantité devient un nombre. Un numéro, un code ou une référence reste en texte, comme toute colonne d'entiers dont le nom ne dit rien.
+- **Types proposés** : ils suivent le nom du champ autant que son contenu. Un montant, un taux, un prix ou une quantité devient un nombre. Un numéro, un code ou une référence reste en texte, comme tout champ d'entiers dont le nom ne dit rien.
 - **Largeur fixe** : les colonnes proposées sont tracées sur le début du fichier. Cliquez entre deux caractères pour couper, glissez un trait pour le déplacer, cliquez dessus pour le retirer, puis donnez un nom à chaque colonne.
 
 ![Colonnes d'un fichier à largeur fixe, tracées à la souris](images/largeur-fixe.png)
@@ -108,11 +112,11 @@ La couleur d'un groupe indique le type d'action : bleu pour trier et filtrer, or
 
 « Fichiers », puis « Assembler des fichiers… », réunit des milliers de fichiers présentés différemment en une seule table Parquet.
 
-1. **Choisissez un dossier** (ou des fichiers). Les formats peuvent être mélangés. Pour chaque fichier, l'encodage, le séparateur, la ligne de titres, les colonnes décalées et le genre de chaque colonne sont devinés.
+1. **Choisissez un dossier** (ou des fichiers). Les formats peuvent être mélangés. Pour chaque fichier, l'encodage, le séparateur, la ligne de titres, les colonnes décalées et le genre de chaque champ sont devinés.
 2. **Confirmez les correspondances.** « Mt HT », « MontantHT » et « Net Amount » sont réunis d'après leur nom et leur contenu. Deux titres présents dans un même fichier ne le sont jamais. Seules les propositions incertaines portent un triangle : confirmez-les ou déplacez-les. L'onglet « Fichiers » regroupe les fichiers qui ont les mêmes titres et permet une correction pour eux seuls.
 3. **Assemblez.** Les dates et les nombres sont convertis selon l'écriture de chaque fichier (jour ou mois en premier, mois en lettres, virgule ou point, €, parenthèses). Les titres répétés et les lignes de total sont écartés.
 
-![La revue des colonnes devinées](images/assemblage.png)
+![La revue des champs devinés](images/assemblage.png)
 
 À côté de la table, `…_controle.csv` liste chaque ligne écartée et chaque valeur illisible, avec son fichier et sa ligne. `….modele.json` garde vos choix, à reprendre pour les fichiers suivants. Les fichiers d'origine ne sont jamais modifiés. 8 000 petits fichiers (180 000 lignes) prennent environ 1 min 30.
 
@@ -130,39 +134,39 @@ Exemple : la table `ventes` n'a que le code TVA, et `codes_tva` donne le taux de
 
 ![Ramener le taux de TVA depuis son code](images/correspondance.png)
 
-Seule la colonne choisie est ajoutée, et le nombre de lignes ne change pas. La fenêtre signale les lignes sans correspondance et les références qui ont plusieurs valeurs (la première est alors gardée).
+Seul le champ choisi est ajouté, et le nombre de lignes ne change pas. La fenêtre signale les lignes sans correspondance et les références qui ont plusieurs valeurs (la première est alors gardée).
 
 ### Tableau croisé
 
-« Tableau croisé », dans le menu « Table », ouvre aussitôt un nouvel onglet vide, séparé des données de départ. Un clic droit sur plusieurs colonnes choisies fait de même en les plaçant en lignes (les décimaux vont dans les valeurs).
+« Tableau croisé », dans le menu « Table », ouvre aussitôt un nouvel onglet vide, séparé des données de départ. Un clic droit sur plusieurs champs choisis fait de même en les plaçant en lignes (les décimaux vont dans les valeurs).
 
 ![Un tableau croisé et son menu, sous les étapes](images/croise.png)
 
 Le menu des champs reste à droite, sous les étapes, tant que vous êtes dans l'onglet du tableau croisé. Comme dans Excel, cochez les champs ou faites-les glisser entre les zones Filtres, Colonnes, Lignes et Valeurs : le tableau se met à jour à chaque changement, et Ctrl+Z annule. Chaque zone accepte plusieurs champs. Un clic sur un champ placé permet de choisir ses valeurs, son calcul ou son nom.
 
-- **Actualiser** reprend les données de départ. Les valeurs mises en colonnes sont fixées dans le script : c'est ce bouton qui ajoute les nouvelles. Il fait aussi suivre les étapes ajoutées depuis à la table de départ, une colonne calculée par exemple ; un message le rappelle quand c'est utile.
+- **Actualiser** reprend les données de départ. Les valeurs mises en colonnes sont fixées dans le script : c'est ce bouton qui ajoute les nouvelles. Il fait aussi suivre les étapes ajoutées depuis à la table de départ, un champ calculé par exemple ; un message le rappelle quand c'est utile.
 - **Différer** attend « Actualiser » pour recalculer, ce qui aide sur une très grosse table.
 - Un nombre peut aussi aller en colonnes, un taux par exemple, avec 200 valeurs différentes au plus.
 - La croix masque le menu, et le bouton en forme de grille, en haut à droite, le fait revenir.
 
-### Agir sur plusieurs colonnes
+### Agir sur plusieurs champs
 
-![Deux colonnes choisies et leur menu](images/selection.png)
+![Deux champs choisis et leur menu](images/selection.png)
 
 ### Statistiques
 
-![Statistiques de toutes les colonnes dans un onglet](images/statistiques.png)
+![Statistiques de tous les champs dans un onglet](images/statistiques.png)
 
 ## Formules
 
-Style Excel français : `;` entre les arguments, virgule décimale, colonnes entre crochets.
+Style Excel français : `;` entre les arguments, virgule décimale, champs entre crochets.
 
 | Besoin | Formule |
 | --- | --- |
 | Condition | `SI([montant] > 100; "grand"; "petit")` |
 | Plusieurs conditions | `ET([a] > 1; [b] = "x")`, `OU(…)`, `NON(…)` |
 | Total de la ligne | `SOMME([a]; [b])` |
-| Total de la colonne | `SOMME([a])` |
+| Total du champ | `SOMME([a])` |
 | Total par groupe | `SOMME([a]) PAR [region]` |
 | Cumul | `CUMUL([a]) PAR [region] TRI [date]` |
 | Valeur précédente | `PRECEDENT([a]) PAR [client] TRI [date]` |
@@ -185,7 +189,7 @@ Un format change l'affichage, jamais la valeur ni les calculs. Les fichiers Exce
 | `jj/mm/aaaa` | 03/02/2026 |
 | `jjjj j mmmm aaaa` | mardi 3 février 2026 |
 
-Ils sont gardés en tête du script, dans des commentaires : `#: ventes[montant] = # ##0,00 €` (`#: lf[montant] = …` dans l'onglet). Une table tirée d'une autre reprend le format des colonnes de même nom. Les colonnes masquées et figées y sont aussi notées.
+Ils sont gardés en tête du script, dans des commentaires : `#: ventes[montant] = # ##0,00 €` (`#: lf[montant] = …` dans l'onglet). Une table tirée d'une autre reprend le format des champs de même nom. Les champs masqués et figés y sont aussi notés.
 
 ## Très gros fichiers
 
@@ -200,6 +204,7 @@ Chaque fichier est copié une fois en Parquet dans `~/.cache/banquise` (dossier 
 | `formule.py` | formule Excel vers expression Polars |
 | `operations.py` | catalogue des opérations : écrire et relire leur ligne de Python |
 | `actions.py` | menus du haut : place, type et aide de chaque action |
+| `choix.py` | listes déroulantes, à choix simple ou multiple |
 | `script.py` | découpage du script en étapes, modifications |
 | `extraits.py` | script vu depuis un onglet, sous le nom `lf`, et retour dans le script entier |
 | `refactoriser.py` | règles qui simplifient les étapes sans changer le résultat |

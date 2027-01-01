@@ -226,6 +226,36 @@ def nettoyer_cache(garder: set[str], maximum: int | None = None):
 # --- Erreurs ---------------------------------------------------------------
 
 
+def _incompatibles(premiere: str) -> str:
+    import re
+
+    if (m := re.search(r"expected `(.*?)`, got `(.*?)`", premiere)) and (voulu := _types_cites(m[1])) and (recu := _types_cites(m[2])):
+        return f"Cette opération attend {voulu[0]}, pas {recu[0]}. Changez d'abord le type du champ."
+    types = _types_cites(premiere.partition("(expected")[0])
+    if len(types) > 1:
+        return f"Opération entre deux types différents : {types[0]} et {types[1]}. Changez d'abord le type de l'un des deux."
+    if types:
+        return f"Cette opération n'est pas possible sur {types[0]}. Changez d'abord son type."
+    return f"Types incompatibles : {premiere}"
+
+
+def _types_cites(brut: str) -> list[str]:
+    """Les types nommés dans un message de Polars, en français et sans répétition."""
+    import re
+
+    connus = [
+        (r"numeric type", "un nombre"), (r"(?:dyn )?(?:float|f32|f64|Float\d+|decimal(?:\[[^\]]*\])?|Decimal(?:\([^)]*\))?)", "un décimal"), (r"(?:dyn )?(?:int|[iu](?:8|16|32|64|128)|U?Int\d+)", "un entier"),
+        (r"str|string|String", "un texte"), (r"datetime(?:\[[^\]]*\])?|Datetime(?:\([^)]*\))?", "une date et heure"), (r"date|Date", "une date"),
+        (r"bool|Boolean", "un vrai/faux"), (r"duration(?:\[[^\]]*\])?|Duration(?:\([^)]*\))?", "une durée"),
+    ]
+    trouves = []
+    for m in re.finditer("|".join(f"(?P<t{i}>(?<![\\w`'])[`'\"]?\\b(?:{r})(?![\\w])[`'\"]?)" for i, (r, _) in enumerate(connus)), brut):
+        nom = connus[int(m.lastgroup[1:])][1]
+        if nom not in trouves:
+            trouves.append(nom)
+    return trouves
+
+
 def expliquer(e: BaseException) -> dict:
     """Message en français, et colonne en cause quand elle est connue."""
     import re
@@ -234,13 +264,13 @@ def expliquer(e: BaseException) -> dict:
     premiere = brut.splitlines()[0] if brut else type(e).__name__
     r = {"message": f"{type(e).__name__} : {premiere}", "brut": brut}
     if m := re.search(r"could not parse `(.*?)` as dtype `(\w+)` at column '(.*?)'", brut):
-        r |= {"message": f"La colonne « {m[3]} » contient « {m[1]} », qui n'est pas un nombre.", "colonne": m[3], "lecture": True}
+        r |= {"message": f"Le champ « {m[3]} » contient « {m[1]} », qui n'est pas un nombre.", "colonne": m[3], "lecture": True}
     elif m := re.search(r"conversion from `(\w+)` to `(\w+).*?` failed in column '(.*?)' for (\d+) out of (\d+) values?: \[(.*?)\]", brut):
-        r |= {"message": f"La colonne « {m[3]} » contient des valeurs impossibles à convertir : {m[6]}", "colonne": m[3], "lecture": True}
+        r |= {"message": f"Le champ « {m[3]} » contient des valeurs impossibles à convertir : {m[6]}", "colonne": m[3], "lecture": True}
     elif isinstance(e, pl.exceptions.ColumnNotFoundError):
         m = re.search(r'unable to find column "(.*?)"', brut) or re.match(r'"(.*?)" not found', brut)
         nom = m[1] if m else premiere.strip('"')
-        r["message"] = f"La colonne « {nom} » n'existe pas à cette étape."
+        r["message"] = f"Le champ « {nom} » n'existe pas à cette étape."
     elif isinstance(e, NameError) and e.name:
         r["message"] = f"« {e.name} » n'existe pas à cette étape."
     elif isinstance(e, FileNotFoundError):
@@ -250,11 +280,11 @@ def expliquer(e: BaseException) -> dict:
     elif "more fields than defined" in brut:
         r["message"] = "Une ligne du fichier a plus de colonnes que l'en-tête. Vérifiez le séparateur."
     elif isinstance(e, pl.exceptions.DuplicateError):
-        r["message"] = f"Deux colonnes porteraient le même nom : {premiere}"
-    elif m := re.search(r"`(\w+)` operation not supported for dtype `(\w+)`", brut):
-        r["message"] = f"Le calcul « {m[1]} » n'existe pas pour une colonne de type « {m[2]} »."
+        r["message"] = f"Deux champs porteraient le même nom : {premiere}"
     elif isinstance(e, (pl.exceptions.SchemaError, pl.exceptions.InvalidOperationError)):
-        r["message"] = f"Types incompatibles : {premiere}"
+        r["message"] = _incompatibles(premiere)
+    elif premiere.startswith("cannot compare"):
+        r["message"] = _incompatibles(premiere)
     elif isinstance(e, OSError) and e.errno == 28 or "No space left" in brut or "OUT_OF_DISK" in brut:
         r["message"] = "Il n'y a plus assez de place sur le disque."
     return r
@@ -291,16 +321,27 @@ class Session:
     def __init__(self):
         self.etats: OrderedDict[str, dict] = OrderedDict()
         self.apercus: OrderedDict[tuple, dict] = OrderedDict()
+        self.echantillons: OrderedDict[tuple, pl.DataFrame] = OrderedDict()
 
     def oublier(self):
         self.etats.clear()
         self.apercus.clear()
+        self.echantillons.clear()
+
+    def echantillon(self, cle: str, ns: dict, table: str, limite: int) -> pl.DataFrame:
+        k = (cle, table, limite)
+        if k not in self.echantillons:
+            self.echantillons[k] = _calculer(ns[table].head(limite))
+            while len(self.echantillons) > self.APERCUS:
+                self.echantillons.popitem(last=False)
+        self.echantillons.move_to_end(k)
+        return self.echantillons[k]
 
     def apercu(self, cle: str, ns: dict, table: str, limite: int) -> dict:
         """Premières lignes d'une table. Un aperçu déjà calculé n'est pas refait."""
         k = (cle, table, limite)
         if k not in self.apercus:
-            df = _calculer(ns[table].head(limite))
+            df = self.echantillon(cle, ns, table, limite)
             self.apercus[k] = {
                 "table": table,
                 "colonnes": [[n, str(d)] for n, d in df.schema.items()],
@@ -351,6 +392,7 @@ class Session:
                 # Elle a pu modifier un objet partagé avec les états précédents.
                 self.etats.clear()
                 self.apercus.clear()
+                self.echantillons.clear()
             self.etats[cle] = {"ns": dict(ns), "sortie": sortie.getvalue()}
             faite = cle
             while len(self.etats) > self.MAXIMUM:
@@ -424,6 +466,26 @@ def _calculer(lf) -> pl.DataFrame:
 SESSION = Session()
 
 
+def _essayer(q: dict):
+    """Calcule la dernière instruction sur les premières lignes de ses tables.
+
+    Le schéma ne dit pas tout : Polars n'y voit pas qu'un décimal comparé à un texte échouera.
+    """
+    corps = [n for n in ast.parse(q["code"]).body if n.lineno <= (q.get("jusqua") or n.lineno)]
+    if not corps or not isinstance(corps[-1], ast.Assign):
+        return
+    avant = SESSION.executer(q["code"], corps[-1].lineno - 1)
+    ns = dict(avant["ns"])
+    citees = {n.id for n in ast.walk(corps[-1].value) if isinstance(n, ast.Name)} & set(_tables(ns))
+    if not citees:
+        return
+    for t in citees:
+        ns[t] = SESSION.echantillon(avant["cle"], ns, t, q["essai"]).lazy()
+    v = eval(compile(ast.Expression(corps[-1].value), FICHIER, "eval"), ns)
+    if isinstance(v, pl.LazyFrame):
+        v.collect()
+
+
 def op_executer(q: dict) -> dict:
     t0 = time.perf_counter()
     if q.get("forcer"):
@@ -445,6 +507,11 @@ def op_executer(q: dict) -> dict:
             reponse["apercu"] = SESSION.apercu(r["cle"], ns, table, q.get("limite", 100))
         except Exception as e:
             reponse["erreur"] = reponse["erreur"] or expliquer(e) | {"table": table}
+    if q.get("essai") and not reponse["erreur"]:
+        try:
+            _essayer(q)
+        except Exception as e:
+            reponse["erreur"] = expliquer(e)
     reponse["duree"] = time.perf_counter() - t0
     return reponse
 
@@ -504,12 +571,12 @@ def op_combinaisons(q):
     schema = lf.collect_schema()
     for c in noms:
         if schema[c].is_nested() or schema[c].is_temporal() and schema[c] not in (pl.Date, pl.Datetime) or getattr(schema[c], "time_zone", None):
-            raise ValueError(f"« {c} » ne peut pas aller en colonnes : convertissez-la d'abord en texte")
+            raise ValueError(f"« {c} » ne peut pas aller en colonnes : convertissez-le d'abord en texte")
     # Les décimaux exacts sont comparés comme des nombres ordinaires dans le script.
     lf = lf.select(pl.col(c).cast(pl.Float64) if schema[c].is_decimal() else pl.col(c) for c in noms)
     df = _calculer(lf.unique().head(COLONNES_MAX + 1))
     if any(df[c].dtype.is_float() and df[c].is_nan().any() for c in noms):
-        raise ValueError("Cette colonne contient des résultats impossibles (NaN) : filtrez-les avant de la mettre en colonnes")
+        raise ValueError("Ce champ contient des résultats impossibles (NaN) : filtrez-les avant de le mettre en colonnes")
     if df.height > COLONNES_MAX:
         raise ValueError(f"Trop de valeurs différentes à mettre en colonnes : {COLONNES_MAX} au plus. Filtrez-les, ou mettez le champ en lignes")
     return {"valeurs": [[_valeur(v) for v in x] for x in df.sort(noms, nulls_last=True).rows()], "types": [str(df.schema[c]) for c in noms]}
@@ -538,7 +605,7 @@ def op_choix(q):
     lf = _table(q).select(c)
     genre = lf.collect_schema()[q["colonne"]]
     if genre.is_nested() or genre in (pl.Binary, pl.Object):
-        raise ValueError("Les valeurs de cette colonne ne se prêtent pas à un filtre")
+        raise ValueError("Les valeurs de ce champ ne se prêtent pas à un filtre")
     if texte := q.get("recherche"):
         # Les dates se cherchent comme elles s'affichent.
         ecrit = c.dt.to_string("%d/%m/%Y") if genre == pl.Date else c.dt.to_string("%d/%m/%Y %H:%M:%S") if genre == pl.Datetime else c.cast(pl.String)

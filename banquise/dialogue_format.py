@@ -8,7 +8,7 @@ from gi.repository import Adw, GLib, Gtk
 
 from . import formats
 from .formulaires import _combo
-from .outils import FenetreOutil, barre_choix
+from .outils import FenetreOutil, barre_choix, teinter
 
 
 class DialogueFormat(FenetreOutil):
@@ -16,6 +16,7 @@ class DialogueFormat(FenetreOutil):
 
     def __init__(self, colonne, dtype, code, exemples, valider):
         super().__init__(f"Format de « {colonne} »", 620, 720, "format")
+        teinter(self, "voir")
         self.dtype, self.valider = dtype, valider
         self.date = formats.genre(dtype) == "date"
         self._auto = False
@@ -56,7 +57,7 @@ class DialogueFormat(FenetreOutil):
         g.add(self.code)
         page.add(g)
         g = Adw.PreferencesGroup()
-        self.toutes = Adw.SwitchRow(title=f"Appliquer à toutes les colonnes de {'dates' if self.date else 'nombres'}", subtitle="De la table affichée")
+        self.toutes = Adw.SwitchRow(title=f"Appliquer à tous les champs de {'dates' if self.date else 'nombres'}", subtitle="De la table affichée")
         g.add(self.toutes)
         page.add(g)
 

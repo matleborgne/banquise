@@ -117,7 +117,7 @@ class VoletCroise(Gtk.Box):
     """
 
     def __init__(self, combinaisons, choix, ecrire, actualiser, cacher):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, css_classes=["panneau-croise"], width_request=300)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, css_classes=["panneau-croise", "teinte", "famille-calculer"], width_request=300)
         self.combinaisons, self.choix, self.ecrire, self.sur_actualiser = combinaisons, choix, ecrire, actualiser
         self.source, self.types, self.codes = "", {}, {}
         self.connu = None  # (table de départ, paramètres) de l'étape telle que le script la contient
