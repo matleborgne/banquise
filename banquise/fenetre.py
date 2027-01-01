@@ -8,7 +8,7 @@ import shutil
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, GtkSource
 
-from . import config, extraits, formats, glisser, importer, menu_valeur, script, sources
+from . import config, extraits, formats, glisser, importer, menu_valeur, remonter, script, sources
 from .affichage import cellule, correspond, duree, nombre, taille, tsv
 from .ajout_source import AjoutSource
 from .barre_formule import BarreFormule
@@ -181,6 +181,7 @@ class Fenetre(Adw.ApplicationWindow):
             self._double_clic, self._menu_colonne, self._menu_valeur, self._menu_selection, self._menu_ligne, self._plus, self._selection,
             self._filtre_colonne,
         )
+        self.tableau.sur_double_titre = self._double_titre
         self.formule = BarreFormule(
             lambda: (self.table, self.tables.get(self.table, [])), self._verifier_formule, self._formule_validee, self.tableau.capturer
         )
@@ -1229,28 +1230,64 @@ class Fenetre(Adw.ApplicationWindow):
             self.tableau.capturer(inserer)
 
     def _double_clic(self, colonne, dtype, v):
-        """Garder seulement les lignes qui ont cette valeur."""
-        if self.outils:
+        """Garder seulement les lignes qui ont cette valeur, ou les reprendre toutes ; dans une totalisation, aller aux données de départ."""
+        if self.outils or self.suspendu:
+            return
+        i, case = self._totalisation(jusqua=self.etape_vue), self.tableau.grille.case
+        if i is not None:
+            self._voir_detail(i, colonne, self.tableau.lignes[case[0]])
             return
         try:
-            if v is None:
-                f = f"ESTVIDE({crochets(colonne)})"
-            elif isinstance(v, str) and (len(v) > 2000 or not dtype.startswith(("String", "Date", "Categorical", "Enum"))) or v != v:
-                self.dire("Le filtre par double clic n'existe pas pour ce type de valeur")
-                return
-            else:
-                f = f"{crochets(colonne)} = {valeur(v, dtype)}"
+            f = remonter.condition(colonne, dtype, v)
+            sans = remonter.retirer(self.code, self.table, f) if self.etape_vue is None and not self.brouillon else None
         except FormuleErreur as e:
             self.dire(str(e))
             return
-        self._filtrer(f)
+        if sans is None:
+            self._filtrer(f)
+        elif not self._refuser_brouillon():
+            self._ecrire_script(sans)
+            self._annoncer_filtre(f"Filtre retiré : {f}")
+
+    def _double_titre(self, colonne):
+        i = None if self.outils or self.suspendu else self._totalisation(jusqua=self.etape_vue)
+        if i is not None and self.etapes[i].operation != "regrouper" and colonne in OPERATIONS[self.etapes[i].operation].origine(self.etapes[i].params):
+            self._voir_detail(i, colonne, None)
+
+    def _voir_detail(self, i, colonne, ligne):
+        """Ouvre l'onglet des données de départ, avec les seules lignes de cette case."""
+        e, depuis = self.etapes[i], self.table
+        if self._refuser_brouillon():
+            return
+        if e.table == e.cible or e.table not in self.tables:
+            self.dire("Les données de départ de ce tableau n'ont pas d'onglet à elles")
+            return
+        try:
+            formules = remonter.conditions(e.operation, e.params, self.tableau.colonnes, ligne, colonne)
+            nouveau = remonter.montrer(self.code, e.table, formules)
+        except (FormuleErreur, SaisieErreur) as x:
+            self.dire(str(x))
+            return
+        absente = next((c for f in formules for c in script.colonnes_citees(f) if c not in dict(self.tables[e.table])), None)
+        if absente:
+            self.dire(f"La colonne « {absente} » n'est plus dans {e.table} : impossible de retrouver ces lignes")
+            return
+        change = nouveau != self.code
+        self._onglet(e.table)
+        if change:
+            self._ecrire_script(nouveau)
+            self._annoncer_filtre(f"Détail de {depuis} : {' et '.join(formules) or 'toutes les lignes'}")
+
+    def _annoncer_filtre(self, texte):
+        texte = texte if len(texte) <= 90 else texte[:89] + "…"
+        self.toasts.dismiss_all()
+        self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(texte), button_label="Annuler", action_name="win.annuler"))
 
     def _filtrer(self, f):
         table = self.table
         code = OPERATIONS["filtrer"].ecrire(table, {"formule": f})
         self._ajouter(code, table)
-        t = Adw.Toast(title=GLib.markup_escape_text(f"Filtre : {f if len(f) <= 80 else f[:79] + '…'}"), button_label="Annuler", action_name="win.annuler")
-        self.toasts.add_toast(t)
+        self._annoncer_filtre(f"Filtre : {f}")
 
     def nouvelle_formule(self, nom="", formule=""):
         if self.table in self.tables and not self.outils and not self.suspendu:
@@ -1259,12 +1296,12 @@ class Fenetre(Adw.ApplicationWindow):
 
     # -- bouton « + » après la dernière colonne ---------------------------------
 
-    def _totalisation(self, table=None) -> int | None:
-        """Étape qui a regroupé la table affichée, ou celle-ci, si rien ne l'a recréée depuis."""
+    def _totalisation(self, table=None, jusqua=None) -> int | None:
+        """Étape qui a regroupé la table affichée, ou celle-ci, si rien ne l'a recréée depuis. `jusqua` : dernière étape à regarder."""
         table = table or self.table
-        if self.etape_vue is not None or self.brouillon:
+        if self.etape_vue != jusqua or self.brouillon:
             return None
-        for i in range(len(self.etapes) - 1, -1, -1):
+        for i in range(len(self.etapes) - 1 if jusqua is None else jusqua, -1, -1):
             e = self.etapes[i]
             if e.active and e.cible == table:
                 if e.operation in ("regrouper", "croise", "vers_large"):

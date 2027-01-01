@@ -12,7 +12,8 @@ DÉMARRER
 Rien n'est installé et aucun droit d'administrateur n'est nécessaire.
 
 POUR ESSAYER
-Le fichier exemples\ventes.csv contient des ventes inventées.
+Le dossier « demo » contient des données inventées et une démonstration en six
+étapes, décrite dans demo\LISEZMOI.txt.
 
 VOS DONNÉES
 Vos fichiers ne sont jamais modifiés ni envoyés. Les réglages et les copies de

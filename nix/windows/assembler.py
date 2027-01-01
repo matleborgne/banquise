@@ -1,10 +1,14 @@
 """Réunit les composants Windows en un dossier, sans ce qui ne sert qu'à programmer.
 
-    assembler.py DOSSIER composant.conda…
+    assembler.py complet|light DOSSIER composant…
+
+En version « light », Python et Polars sont ceux de l'ordinateur : les modules
+vont dans application/modules, avec le lien vers GTK pour chaque Python accepté.
 """
 
 import fnmatch
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -23,8 +27,10 @@ INUTILES = [
 PROGRAMMES = {"gspawn-win64-helper.exe", "gspawn-win64-helper-console.exe"}
 
 
-def garder(chemin: str) -> bool:
+def garder(chemin: str, light: bool) -> bool:
     c = chemin.lower()
+    if light and not c.startswith(("library/", "lib/site-packages/", "fonts/")):
+        return False
     if any(fnmatch.fnmatchcase(c, m) for m in INUTILES):
         return False
     if c.startswith("fonts/"):
@@ -36,16 +42,18 @@ def garder(chemin: str) -> bool:
     return True
 
 
-def principal(dossier, composants):
+def principal(genre, dossier, composants):
+    light = genre == "light"
     application = os.path.join(dossier, "application")
     vus: dict[str, str] = {}  # Windows confond Lib et lib : une seule écriture pour chaque dossier
     for archive in composants:
-        nom = os.path.basename(archive).split("-", 1)[1].removesuffix(".conda")  # sans l'empreinte de Nix
+        nom = os.path.basename(archive).split("-", 1)[1].removesuffix(".conda").removesuffix(".whl")  # sans l'empreinte de Nix
         travail = os.path.abspath("travail")
         shutil.rmtree(travail, ignore_errors=True)
+        roue = archive.endswith(".whl")
         with zipfile.ZipFile(archive) as z:
-            z.extractall(travail)
-        for partie in ("pkg", "info"):
+            z.extractall(f"{travail}/pkg/site-packages" if roue else travail)
+        for partie in () if roue else ("pkg", "info"):
             os.makedirs(f"{travail}/{partie}")
             f = next(f"{travail}/{x}" for x in os.listdir(travail) if x.startswith(partie + "-") and x.endswith(".tar.zst"))
             subprocess.run(["tar", "--zstd", "-xf", f, "-C", f"{travail}/{partie}"], check=True)
@@ -58,8 +66,11 @@ def principal(dossier, composants):
                 chemin = os.path.relpath(os.path.join(d, x), racine).replace(os.sep, "/")
                 if chemin.startswith("site-packages/"):
                     chemin = "Lib/" + chemin
-                if not garder(chemin):
+                chemin = re.sub("^lib/python/site-packages/", "Lib/site-packages/", chemin)  # rangement de conda pour Python 3.15
+                if not garder(chemin, light):
                     continue
+                if light:
+                    chemin = re.sub("^Lib/site-packages/", "modules/", chemin, flags=re.I)
                 morceaux, ici = chemin.split("/"), ""
                 for i, m in enumerate(morceaux):
                     ici = f"{ici}/{m}" if ici else m
@@ -70,4 +81,4 @@ def principal(dossier, composants):
     shutil.rmtree("travail", ignore_errors=True)
 
 
-principal(sys.argv[1], sys.argv[2:])
+principal(sys.argv[1], sys.argv[2], sys.argv[3:])

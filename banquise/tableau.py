@@ -630,7 +630,9 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
             return
         self.ancre = i
         self._choisir_titres([nom], prevenir=bouton == 1 and not fleche)
-        if bouton == 3 or fleche:
+        if bouton == 1 and n == 2 and t.sur_double_titre:
+            t.sur_double_titre(nom)
+        elif bouton == 3 or fleche:
             self.montrer_menu(t.menu(*self.specs[i][:2]), self._x(i), self.entete)
 
     def choisir(self, n, i, prevenir=True):
@@ -762,6 +764,7 @@ class Tableau(Gtk.ScrolledWindow):
         super().__init__(vexpand=True, hexpand=True, overlay_scrolling=False, css_classes=["grille"])
         self.sur_double_clic, self.sur_plus, self.sur_selection = sur_double_clic, sur_plus, sur_selection
         self.sur_fleche = sur_fleche
+        self.sur_double_titre = None
         self.sur_recherche, self.recherche = None, ""  # la loupe au-dessus des numéros, et le mot cherché
         self.menu, self.menu_valeur, self.menu_selection, self.menu_ligne = menu, menu_valeur, menu_selection, menu_ligne
         self.colonnes: list = []  # toutes, même masquées, dans l'ordre des lignes

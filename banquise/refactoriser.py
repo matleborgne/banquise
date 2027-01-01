@@ -95,7 +95,7 @@ def _reunir(a: Pas, b: Pas, entre: list[Pas]) -> tuple[str, dict, bool] | None:
             return "garder", {"colonnes": reste}, False
         return None
     if a.op == "filtrer":
-        if not (a.libre and b.libre and _traverse(b, entre)):
+        if not (a.libre and b.libre and _traverse(b, entre)) or p.get("detail") or q.get("detail"):
             return None
         if traduire(p["formule"]) == traduire(q["formule"]):
             return "filtrer", p, True

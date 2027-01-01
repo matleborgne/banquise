@@ -291,6 +291,7 @@ def rafraichir(source: str, table: str) -> str:
     """Place une table calculée, et ce qui en dépend, après les dernières étapes de sa table de départ.
 
     Rend le script inchangé si elle les voit déjà toutes, ou si sa table de départ dépend d'elle.
+    Les filtres du détail, posés en remontant d'un total à ses lignes, restent après elle.
     """
     liste = blocs(source)
     i = next((n for n in range(len(liste) - 1, -1, -1) if (e := liste[n].etape).active and e.cible == table and e.genre == "operation" and e.table != table), None)
@@ -301,8 +302,12 @@ def rafraichir(source: str, table: str) -> str:
         if (liste[n].lus | liste[n].ecrits) & noms_:
             noms_ |= liste[n].ecrits
             rangs.append(n)
-    if depart in noms_ or not any(depart in b.ecrits and b.etape.active for n, b in enumerate(liste) if n > i and n not in rangs):
+    suite = [n for n in range(i + 1, len(liste)) if n not in rangs and liste[n].etape.active]
+    details = [n for n in suite if liste[n].etape.table == liste[n].etape.cible == depart and (liste[n].etape.params or {}).get("detail")]
+    if depart in noms_ or not any(depart in liste[n].ecrits for n in suite if n not in details):
         return source
+    if details and not any(n > details[0] and depart in liste[n].lus and depart not in liste[n].ecrits for n in suite):
+        rangs += details  # une autre table calculée avec ce filtre l'aurait gardé à sa place
     lignes = source.splitlines(keepends=True)
     if lignes and not lignes[-1].endswith("\n"):
         lignes[-1] += "\n"

@@ -1,0 +1,47 @@
+BANQUISE @version@, version « light » pour Windows 10 et 11 (64 bits)
+
+Cette version utilise le Python et le Polars de votre ordinateur. Tout le
+reste, dont l'interface GTK, est dans le dossier. Si vous ne voulez rien
+installer, prenez plutôt l'archive « portable ».
+
+PRÉPARER L'ORDINATEUR (une seule fois)
+1. Installez Python en 64 bits (x64) depuis python.org. Les versions 3.12, 3.13,
+   3.14 et 3.15 conviennent ; en cas de doute, prenez la 3.14. Les variantes
+   « free-threaded », 32 bits et ARM64 ne conviennent pas.
+2. Ouvrez l'Invite de commandes et lancez, avec votre version de Python :
+
+   py -3.14 -m pip install "polars>=2.2"
+
+DÉMARRER
+1. Décompressez toute l'archive (clic droit, « Extraire tout »). Ne lancez pas
+   l'application depuis l'archive.
+2. Double-cliquez sur Banquise.exe. S'il manque quelque chose, un message
+   indique quoi installer.
+3. Windows peut afficher « Windows a protégé votre ordinateur », car
+   l'application n'est pas signée. Si vous faites confiance à la personne qui
+   vous l'a transmise, cliquez sur « Informations complémentaires », puis sur
+   « Exécuter quand même ».
+
+CHOISIR UN AUTRE PYTHON
+L'application prend le premier Python installé qui convient, à commencer par la
+version 3.14. Pour en imposer un, par exemple celui d'un environnement virtuel,
+créez à côté de Banquise.exe un fichier python.txt qui contient son chemin :
+
+   C:\projets\venv\Scripts\python.exe
+
+POUR ESSAYER
+Le dossier « demo » contient des données inventées et une démonstration en six
+étapes, décrite dans demo\LISEZMOI.txt.
+
+VOS DONNÉES
+Vos fichiers ne sont jamais modifiés ni envoyés. Les réglages et les copies de
+travail, parfois volumineuses, se trouvent dans le dossier « donnees ». Pour
+tout retirer, fermez l'application et supprimez le dossier entier.
+
+EN CAS DE PROBLÈME
+- L'application ne s'ouvre pas : envoyez le fichier donnees\erreurs.txt.
+- La fenêtre est noire, vide ou s'affiche mal : lancez « Affichage de
+  secours.bat », qui se passe de la carte graphique.
+
+Banquise est un logiciel libre (GPL-3.0-or-later). Les licences des composants
+sont dans le dossier « licences ».

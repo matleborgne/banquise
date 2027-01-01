@@ -184,6 +184,7 @@ def _formule_en_ligne(f: str) -> str:
 
 
 class Filtrer(Operation):
+    DETAIL = " du détail"  # posé par un double clic dans une totalisation : le suivant le remplace
     id, titre, icone = "filtrer", "Filtrer", "funnel-symbolic"
     champs = [Champ("formule", "Garder les lignes où", "formule", "", aide='Exemple : ET([montant] > 100; [region] = "Bretagne")')]
 
@@ -191,11 +192,15 @@ class Filtrer(Operation):
         return f"{table}.filter({traduire(p['formule'])})"
 
     def commentaire(self, p):
-        return f"filtre : {_formule_en_ligne(p['formule'])}"
+        return f"filtre{self.DETAIL if p.get('detail') else ''} : {_formule_en_ligne(p['formule'])}"
 
     def lire(self, ins, commentaire):
-        if [a[0] for a in ins.appels] == ["filter"] and commentaire.startswith("filtre : "):
+        if [a[0] for a in ins.appels] != ["filter"]:
+            return None
+        if commentaire.startswith("filtre : "):
             return {"formule": commentaire[len("filtre : "):]}
+        if commentaire.startswith(debut := f"filtre{self.DETAIL} : "):
+            return {"formule": commentaire[len(debut):], "detail": True}
 
     def resume(self, p):
         return _formule_en_ligne(p["formule"])
@@ -683,6 +688,9 @@ class VersLarge(Operation):
             f"values={chaine(p['valeur'])}, aggregate_function=\"{p['fonction']}\").sort({index})"
         )
 
+    def origine(self, p) -> dict:
+        return {str(t).lower() if isinstance(t, bool) else str(t): [(p["colonne"], t)] for t in p["titres"]}
+
     def lire(self, ins, commentaire):
         if [a[0] for a in ins.appels] == ["pivot", "sort"]:
             kw = dict(ins.appels[0][2])
@@ -734,16 +742,11 @@ class TableauCroise(Operation):
         noms = [self.nom_valeur(v) for v in p["valeurs"]]
         exiger(not p["colonnes"] or not noms or p["titres"], "Aucune valeur à mettre en colonnes")
         cellules = []
-        groupes = [(t, titre_colonne(t)) for t in p["titres"]] if p["colonnes"] else [(None, "")]
-        if p["colonnes"] and p.get("total"):
-            groupes.append((None, self.TOTAL))
-        for valeurs, titre in groupes:
-            for v, nom in zip(p["valeurs"], noms, strict=True):
-                base = f"pl.col({chaine(v['colonne'])})"
-                if valeurs is not None:
-                    base += f".filter({', '.join(map(self._egal, p['colonnes'], valeurs))})"
-                alias = " - ".join([*([titre] if titre else []), *([nom] if not titre or len(noms) > 1 else [])])
-                cellules.append((alias, f"{base}.{v['fonction']}().alias({chaine(alias)})"))
+        for alias, v, valeurs in self._resultats(p):
+            base = f"pl.col({chaine(v['colonne'])})"
+            if valeurs is not None:
+                base += f".filter({', '.join(map(self._egal, p['colonnes'], valeurs))})"
+            cellules.append((alias, f"{base}.{v['fonction']}().alias({chaine(alias)})"))
         titres = [*p["index"], *(a for a, _ in cellules)]
         double = next((t for i, t in enumerate(titres) if t in titres[:i]), None)
         exiger(double is None, f"Deux colonnes s'appelleraient « {double} » : renommez une valeur")
@@ -753,6 +756,19 @@ class TableauCroise(Operation):
             return f"{debut}.select({aggs})"
         cles = liste(p["index"])
         return f"{debut}.group_by({cles}).agg({aggs}).sort({cles})"
+
+    def _resultats(self, p):
+        """(titre, valeur calculée, valeurs mises en colonnes ou None) pour chaque colonne de résultat."""
+        groupes = [(t, titre_colonne(t)) for t in p["titres"]] if p["colonnes"] else [(None, "")]
+        if p["colonnes"] and p.get("total"):
+            groupes.append((None, self.TOTAL))
+        for valeurs, titre in groupes:
+            for v in p["valeurs"]:
+                yield " - ".join([*([titre] if titre else []), *([self.nom_valeur(v)] if not titre or len(p["valeurs"]) > 1 else [])]), v, valeurs
+
+    def origine(self, p) -> dict:
+        """Titre d'une colonne de résultat -> [(colonne de départ, valeur)]."""
+        return {alias: list(zip(p["colonnes"], valeurs, strict=True)) for alias, _, valeurs in self._resultats(p) if valeurs is not None}
 
     @staticmethod
     def _egal(colonne, v):

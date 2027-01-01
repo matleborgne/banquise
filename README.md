@@ -30,13 +30,16 @@ programs.banquise.enable = true;
 
 ## Faire essayer sous Windows
 
-```
-nix build .#windows
-```
+Deux archives existent pour Windows 10 et 11 (64 bits). Les commandes se lancent sous Linux (x86_64) et le résultat est dans `result/`.
 
-La commande, à lancer sous Linux (x86_64), donne dans `result/` une archive de 130 Mo environ pour Windows 10 et 11 (64 bits). La personne la décompresse et lance `Banquise.exe` : rien à installer, aucun droit d'administrateur. Le fichier `LISEZMOI.txt` de l'archive l'accompagne.
+| Archive | Commande | Taille | À installer avant |
+| --- | --- | --- | --- |
+| portable | `nix build .#windows` | 129 Mo | rien |
+| light | `nix build .#windows-light` | 54 Mo | Python 3.12 à 3.15 (64 bits) et Polars |
 
-Cette version sert à essayer. Les composants viennent de conda-forge et sont vérifiés par leur empreinte. Elle a été contrôlée avec Wine, pas encore sur un vrai Windows. Les réglages et les copies de travail restent dans le dossier `donnees`, à côté du programme.
+La personne décompresse l'archive et lance `Banquise.exe`, sans droit d'administrateur. Un fichier `LISEZMOI.txt` et les données fictives du dossier `demo` l'accompagnent. La version light cherche le Python de l'ordinateur et, s'il manque quelque chose, affiche quoi installer.
+
+Ces versions servent à essayer. Les composants viennent de conda-forge et de PyPI et sont vérifiés par leur empreinte. Elles ont été contrôlées avec Wine, pas encore sur un vrai Windows. Les réglages et les copies de travail restent dans le dossier `donnees`, à côté du programme.
 
 ## Utiliser
 
@@ -54,7 +57,8 @@ Cette version sert à essayer. Les composants viennent de conda-forge et sont v�
 - **Figer** : clic droit sur une cellule, un titre ou un numéro de ligne. Les colonnes figées passent à gauche.
 - **Chercher une colonne**, avec la loupe au-dessus des numéros de ligne (Ctrl+K) : tapez « Date » et seules `DateCompta`, `DatePiece`, etc. restent à l'écran. Les accents et les majuscules ne comptent pas, plusieurs mots doivent tous être présents, et une virgule sépare plusieurs recherches. Ctrl+A dans la table choisit ensuite toutes les colonnes visibles, pour changer leur type d'un coup. La loupe reste colorée tant que des colonnes sont écartées. La table et ses calculs ne changent pas, mais « Statistiques » et « Exporter en Excel » suivent ce qui est à l'écran.
 - **Masquer** ne change que la vue : la colonne reste dans la table et dans les calculs. « 2 masquées », sous la table, les fait revenir.
-- **Double clic** sur une cellule : ne garde que les lignes qui ont cette valeur.
+- **Double clic** sur une cellule : ne garde que les lignes qui ont cette valeur. Un second double clic sur cette valeur retire le filtre.
+- **Double clic dans un tableau croisé ou une totalisation** : ouvre l'onglet des données de départ, filtré sur ce que vous avez choisi. Une étiquette ou un titre de colonne filtre sur sa valeur ; un résultat montre les lignes qui l'ont produit. Le tableau croisé ne change pas, et le détail suivant remplace le précédent.
 - **Clic droit** sur une cellule : garder ou retirer cette valeur, plus grand, plus petit, même mois ou même année, totaliser d'autres colonnes, remplacer la valeur, et tout ce que propose le titre de la colonne.
 - **Statistiques** et **Exporter en Excel**, sous la table, portent sur toute la vue actuelle, pas seulement sur les lignes affichées, et sans les colonnes masquées. Les statistiques s'ouvrent dans un onglet.
 - **Sous la table** : le nombre total de lignes, ou de lignes filtrées, et de colonnes. Cliquez sur un titre pour ajouter le nombre de vides de la colonne, avec la somme et la moyenne d'un nombre, ou la première et la dernière date. « Afficher » règle combien de lignes sont montrées (200 au départ).
@@ -178,10 +182,12 @@ Chaque fichier est copié une fois en Parquet dans `~/.cache/banquise` (dossier 
 | `importer.py` | analyse des CSV par extraits, types d'après les noms |
 | `sources.py` | autres formats : écrire et relire leur lecture, découpe à largeur fixe |
 | `moteur.py` | processus de calcul : exécution, cache Parquet, export |
+| `remonter.py` | double clic : filtre posé ou retiré, retour d'un total à ses lignes |
 | `client.py` | lien entre la fenêtre et ce processus |
 | `fenetre.py`, `outils.py`, `formulaires.py`, `dialogue_import.py`, `decoupe.py`, `dialogue_format.py`, `barre_formule.py`, `menu_valeur.py`, `filtre_colonne.py`, `croise.py`, `ajout_source.py`, `onglets.py`, `statistiques.py`, `tableau.py` | interface |
 | `plateforme.py`, `glisser.py` | ce qui diffère sous Windows |
-| `nix/windows/` | dossier portable pour Windows |
+| `nix/windows/` | archives pour Windows, portable et light |
+| `demo/` | données fictives et démonstration en six étapes |
 | `nix/` | paquet, module NixOS, Polars 2 depuis les fichiers officiels de PyPI |
 
 Pour ajouter une opération : une classe dans `operations.py`, une entrée dans `BARRE` de `fenetre.py`, un cas dans `tests/test_script.py`.

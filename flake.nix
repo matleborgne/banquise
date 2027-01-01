@@ -15,6 +15,8 @@
       } // nixpkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
         # Dossier portable pour Windows : nix build .#windows
         windows = pkgs.callPackage ./nix/windows { };
+        # La même, avec le Python et le Polars de l'ordinateur
+        windows-light = pkgs.callPackage ./nix/windows { sansPython = true; };
       });
 
       nixosModules.default = import ./nix/module.nix self;
