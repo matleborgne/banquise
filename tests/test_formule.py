@@ -91,7 +91,7 @@ def test_calcul(formule, attendu):
         ('"abc', "guillemet"),
         ("FOO(1)", "inconnue"),
         ("GAUCHE()", "Utilisation"),
-        ("RECHERCHEV([a]; 1)", "Joindre"),
+        ("RECHERCHEV([a]; 1)", "Ramener une valeur"),
         ('[a] + "x"', "&"),
         ("1 < [a] < 3", "ET"),
         ("[a] +", "incomplète"),

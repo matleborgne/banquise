@@ -488,9 +488,9 @@ def _fin_mois(a):
 
 
 _REFUS = {
-    "RECHERCHEV": "RECHERCHEV se fait avec « Joindre », puis « Ramener une valeur »",
-    "RECHERCHEX": "RECHERCHEX se fait avec le bouton « Joindre »",
-    "VLOOKUP": "VLOOKUP se fait avec le bouton « Joindre »",
+    "RECHERCHEV": "RECHERCHEV se fait avec « Ramener une valeur », dans le menu « Champ »",
+    "RECHERCHEX": "RECHERCHEX se fait avec « Ramener une valeur », dans le menu « Champ »",
+    "VLOOKUP": "VLOOKUP se fait avec « Ramener une valeur », dans le menu « Champ »",
     "SOMME.SI": "Écrivez SOMME(SI(condition; [a]; 0)) PAR [b]",
     "NB.SI": "Écrivez SOMME(SI(condition; 1; 0)) PAR [b]",
     "AUJOURDHUI": "Écrivez une date fixe, par exemple DATE(2026; 12; 31), pour que le résultat reste reproductible",

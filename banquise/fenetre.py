@@ -8,7 +8,7 @@ import shutil
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, GtkSource
 
-from . import config, extraits, formats, glisser, importer, menu_valeur, remonter, script, sources
+from . import actions, config, dialogue_assemblage, extraits, formats, glisser, importer, menu_valeur, menus, remonter, script, sources
 from .affichage import cellule, correspond, duree, nombre, taille, tsv
 from .ajout_source import AjoutSource
 from .barre_formule import BarreFormule
@@ -27,15 +27,6 @@ from .plateforme import WINDOWS, chemin_simple
 from .statistiques import COLONNES, PageStatistiques, StatistiquesColonne
 from .tableau import Tableau
 
-BARRE = [
-    ("Filtrer", "funnel-symbolic", ["filtrer"]),
-    ("Trier", "view-sort-ascending-symbolic", ["trier"]),
-    ("Regrouper", "view-grid-symbolic", ["regrouper"]),
-    ("Joindre", "insert-link-symbolic", ["correspondance", "joindre"]),
-    ("Colonnes", "view-column-symbolic", ["colonne", "garder", "supprimer", "renommer", "convertir"]),
-    ("Nettoyer", "edit-clear-all-symbolic", ["dedoublonner", "retirer_vides", "remplir", "limiter"]),
-    ("Restructurer", "object-rotate-right-symbolic", ["croise", "vers_long", "empiler"]),
-]
 LIGNES = 200  # lignes affichées au départ
 RACCOURCIS_OPS = {**OPERATIONS, "remplir": RemplirVides()}
 
@@ -94,6 +85,7 @@ class Fenetre(Adw.ApplicationWindow):
             self.add_action(a)
 
         action("ouvrir", self.choisir_fichier)
+        action("assembler", self.assembler)
         action("enregistrer", self.enregistrer)
         action("exporter", lambda: self.menu_export.popup())
         action("exporter-vers", lambda p: self.exporter(*p), "(ss)")
@@ -106,6 +98,7 @@ class Fenetre(Adw.ApplicationWindow):
         action("refactoriser", self.refactoriser)
         action("executer", lambda: self.actualiser(True))
         action("operation", self.operation, "s")
+        action("champ", self._action_champ, "s")
         action("entete", self._entete, "(ss)")
         action("preferences", self.preferences)
         action("statistiques", lambda: self.statistiques_vue())
@@ -120,12 +113,17 @@ class Fenetre(Adw.ApplicationWindow):
         entete = Adw.HeaderBar()
         self.titre = Adw.WindowTitle(title="Banquise")
         entete.set_title_widget(self.titre)
-        entete.pack_start(Gtk.Button(label="Ouvrir", action_name="win.ouvrir", tooltip_text="Ouvrir un fichier de données ou un script (Ctrl+O)"))
+        self.menu_fichiers = menus.MenuActions("Fichiers", actions.FICHIERS, tooltip_text="Ouvrir ou assembler des fichiers, enregistrer le script")
+        self.menu_table = menus.MenuActions("Table", actions.TABLE, "win.operation", lambda: f"Agit sur toute la table « {self.table} »", tooltip_text="Actions sur toute la table")
+        self.menu_champ = menus.MenuActions("Champ", actions.CHAMP, "win.champ", self._cible_champ, self._etat_champ, tooltip_text="Actions sur une ou plusieurs colonnes")
+        entete.pack_start(self.menu_fichiers)
+        self.barre = Gtk.Box(spacing=6)
+        self.barre.append(self.menu_table)
+        self.barre.append(self.menu_champ)
+        entete.pack_start(self.barre)
         entete.pack_start(Gtk.Button(icon_name="edit-undo-symbolic", action_name="win.annuler", tooltip_text="Annuler (Ctrl+Z)"))
         entete.pack_start(Gtk.Button(icon_name="edit-redo-symbolic", action_name="win.retablir", tooltip_text="Rétablir (Ctrl+Maj+Z)"))
         menu = Gio.Menu()
-        menu.append("Nouveau", "win.nouveau")
-        menu.append("Enregistrer le script…", "win.enregistrer")
         menu.append("Exécuter à nouveau", "win.executer")
         menu.append("Préférences", "win.preferences")
         menu.append("À propos de Banquise", "app.apropos")
@@ -157,19 +155,6 @@ class Fenetre(Adw.ApplicationWindow):
             label="Exporter", menu_model=menu, always_show_arrow=True, sensitive=False, tooltip_text="Enregistrer le résultat dans un fichier (Ctrl+E)"
         )
         entete.pack_end(self.menu_export)
-
-        self.barre = Gtk.Box(spacing=3, margin_start=6, margin_end=6, margin_bottom=6)
-        for titre, icone, ops in BARRE:
-            contenu = Adw.ButtonContent(icon_name=icone, label=titre)
-            if len(ops) == 1:
-                b = Gtk.Button(child=contenu, action_name="win.operation", action_target=GLib.Variant("s", ops[0]))
-            else:
-                m = Gio.Menu()
-                for o in ops:
-                    m.append(RACCOURCIS_OPS[o].titre, f"win.operation::{o}")
-                b = Gtk.MenuButton(child=contenu, menu_model=m)
-            b.add_css_class("flat")
-            self.barre.append(b)
 
         self.banniere = Adw.Banner(use_markup=False)
         self.banniere.connect("button-clicked", lambda *_: self._action_banniere())
@@ -286,6 +271,7 @@ class Fenetre(Adw.ApplicationWindow):
         ou.connect("clicked", lambda *_: (self._ecrire_script(script.ENTETE), self.pile.set_visible_child_name("travail"), self.vue.grab_focus()))
         boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         boite.append(b)
+        boite.append(Gtk.Button(label="Assembler des fichiers", action_name="win.assembler", halign=Gtk.Align.CENTER, css_classes=["pill"]))
         boite.append(ou)
         accueil.set_child(boite)
         self.pile = Gtk.Stack()
@@ -296,7 +282,6 @@ class Fenetre(Adw.ApplicationWindow):
         self.toasts = Adw.ToastOverlay(child=self.pile)
         vue = Adw.ToolbarView(content=self.toasts)
         vue.add_top_bar(entete)
-        vue.add_top_bar(self.barre)
         vue.add_top_bar(self.banniere)
         vue.add_top_bar(self.avancement)
         self.set_content(vue)
@@ -444,6 +429,7 @@ class Fenetre(Adw.ApplicationWindow):
             w.set_sensitive(table)
         self.panneau.set_sensitive(libre and not self.suspendu)
         self.cote.set_sensitive(libre)
+        self.menu_fichiers.set_sensitive(libre)
         self.barre.set_sensitive(libre and self.table in self.tables)
         self.menu_export.set_sensitive(libre and (bool(self.page) or self.table in self.tables))
         self.bouton_refactoriser.set_sensitive(table and not self.suspendu)
@@ -993,6 +979,9 @@ class Fenetre(Adw.ApplicationWindow):
                 ligne.add_css_class("etape-liee")
                 ligne.set_tooltip_text(f"Cette étape de {e.cible or 'une autre table'} se sert de {table}. Cliquer pour la voir dans son onglet.")
             ligne.indice = i
+            famille = "donnees" if e.genre == "source" else actions.FAMILLE_DE.get(e.operation)
+            if famille:
+                ligne.add_css_class(f"famille-{famille}")  # la couleur de l'action dans les menus
             boite = Gtk.Box(spacing=6, margin_top=4, margin_bottom=4)
             boite.append(Gtk.Image(icon_name="list-drag-handle-symbolic", css_classes=["dim-label"], tooltip_text="Glisser pour changer l'ordre"))
             self._glisser(ligne)
@@ -1479,6 +1468,44 @@ class Fenetre(Adw.ApplicationWindow):
         vue = self._reglages()
         self._changer_vue(figer=vue["figer"] if noms is None else noms, lignes=vue["lignes"] if lignes is None else lignes)
 
+    # -- menu « Champ » -------------------------------------------------------
+
+    def _champs_choisis(self) -> list[str]:
+        connues = dict(self.tableau.colonnes)
+        return [] if self.page else [c for c in self.choisies if c in connues]
+
+    def _cible_champ(self) -> str:
+        noms = self._champs_choisis()
+        if not noms:
+            return "Cliquez d'abord sur le titre d'une colonne pour agir sur elle, sinon elle vous sera demandée."
+        return f"Agit sur la colonne « {noms[0]} »" if len(noms) == 1 else f"Agit sur les {len(noms)} colonnes choisies"
+
+    def _etat_champ(self, a):
+        """Titre et disponibilité d'une action, d'après les colonnes choisies."""
+        noms, types = self._champs_choisis(), dict(self.tableau.colonnes)
+        if a.id == "figer" and noms and set(noms) <= set(self._reglages()["figer"]):
+            return "Ne plus figer", True
+        if a.id == "supprimer" and noms:
+            return "Supprimer", True
+        if a.id == "format":
+            genres = {formats.genre(types[c]) for c in noms}
+            return None, len(genres) == 1 and bool(genres.pop())
+        return None, bool(noms) or not a.choix
+
+    def _action_champ(self, action):
+        noms = self._champs_choisis()
+        if action == "figer" and noms and set(noms) <= set(self._reglages()["figer"]):
+            action = "liberer"
+        if not noms:
+            if action in RACCOURCIS_OPS:
+                self.operation(action)
+        elif action == "colonne":
+            self.operation("colonne", {"formule": crochets(noms[0])} if len(noms) == 1 else None)
+        elif action in ("remplir", "correspondance") or len(noms) == 1:
+            self._entete((action, noms[0]))
+        else:
+            self._action_selection((action, ""))
+
     def _action_selection(self, p):
         """Action sur les colonnes choisies ensemble."""
         action, t = p[0], self.table
@@ -1923,6 +1950,10 @@ class Fenetre(Adw.ApplicationWindow):
                 self.ouvrir(f.get_path())
 
         Gtk.FileDialog(title="Ouvrir", filters=filtres).open_multiple(self, None, choisi)
+
+    def assembler(self):
+        """De nombreux fichiers des mêmes données deviennent un seul Parquet, ouvert comme une table ordinaire."""
+        dialogue_assemblage.ouvrir(self, self.ouvrir)
 
     def ouvrir(self, chemin: str | None):
         if not chemin or not os.path.isfile(chemin):

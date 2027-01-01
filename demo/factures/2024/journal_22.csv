@@ -1,0 +1,19 @@
+;Société Exemple - Journal des ventes
+;Édité le 03/01/2025
+
+;Dt fact.;Num. facture;Libellé client;Cd client;Région;Qté;Mt HT;Mt TTC;Échéance
+;09-11-2024;F2024-44289;Atelier Noël;00227;Grand Est;244;7 856,44 €;9 427,73 €;09-12-2024
+;20-05-2024;F2024-76326;Pharmacie Durand;00301;Normandie;227;5 945,97 €;7 135,16 €;19-06-2024
+;24-09-2023;F2023-74229;Atelier Noël;00227;Normandie;194;3 205,95 €;3 847,14 €;24-10-2023
+;27-09-2024;F2024-82577;Dupont & Fils;00042;Occitanie;39;1 631,91 €;1 958,29 €;27-10-2024
+;27-01-2023;F2023-99957;Atelier Noël;00227;Île-de-France;57;7 878,35 €;9 454,02 €;26-02-2023
+;02-10-2024;F2024-43935;Lefèvre SA;00116;Bretagne;142;4 094,65 €;4 913,58 €;01-11-2024
+;26-08-2024;F2024-17012;Pharmacie Durand;00301;Grand Est;86;6 907,72 €;8 289,26 €;25-09-2024
+;16-03-2024;F2024-64129;Garage Morel;00153;Île-de-France;15;6 445,24 €;7 734,29 €;15-04-2024
+;28-05-2024;F2024-74121;Garage Morel;00153;Bretagne;167;1 088,15 €;1 305,78 €;27-06-2024
+;02-10-2024;F2024-97004;Pharmacie Durand;00301;Bretagne;88;5 966,05 €;7 159,26 €;01-11-2024
+;11-04-2024;F2024-59353;Boulangerie Petit;00190;Île-de-France;341;3 592,87 €;4 311,44 €;11-05-2024
+;10-11-2024;F2024-87871;Dupont & Fils;00042;Bretagne;31;5 066,42 €;6 079,70 €;10-12-2024
+
+;TOTAL;;;;;1631;59 679,72 €;71 615,65 €;
+;Document confidentiel

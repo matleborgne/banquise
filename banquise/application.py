@@ -39,6 +39,7 @@ CSS = """
 .menu-croise button, .menu-plus button { font-weight: normal; padding: 4px 8px; }
 .etapes { background: transparent; }
 .etapes > row { background: var(--view-bg-color); margin: 2px 4px; padding: 0 4px; }
+.etapes > row.famille-donnees, .etapes > row.famille-lignes, .etapes > row.famille-nettoyer, .etapes > row.famille-calculer, .etapes > row.famille-combiner, .etapes > row.famille-organiser { box-shadow: inset 4px 0 0 0 var(--famille); }
 .etapes > row:hover { background: color-mix(in srgb, var(--view-bg-color), var(--view-fg-color) 6%); }
 .etapes > row:selected { background: color-mix(in srgb, var(--view-bg-color), var(--accent-bg-color) 25%); }
 .onglet.depot-avant { box-shadow: -3px 0 0 0 var(--accent-bg-color); }
@@ -48,6 +49,23 @@ CSS = """
 .filtre-colonne .tout { padding: 2px 4px; }
 .etapes > row.depot-avant { box-shadow: 0 -3px 0 0 var(--accent-bg-color); }
 .etapes > row.depot-apres { box-shadow: 0 3px 0 0 var(--accent-bg-color); }
+
+/* Une couleur par type d'action, la même dans les menus et dans la liste des étapes. L'intitulé du groupe dit aussi le type. */
+.famille-lignes { --famille: var(--accent-blue); }
+.famille-nettoyer { --famille: var(--accent-orange); }
+.famille-calculer { --famille: var(--accent-green); }
+.famille-combiner { --famille: var(--accent-purple); }
+.famille-organiser { --famille: var(--accent-pink); }
+.famille-voir, .famille-travail { --famille: var(--accent-slate); }
+.famille-donnees { --famille: var(--accent-teal); }
+.menu-actions > contents { padding: 8px; }
+.aide-menu { padding: 0 6px; min-height: 2.8em; }
+.cible-menu { padding: 2px 6px; }
+.famille { background: color-mix(in srgb, var(--popover-bg-color), var(--famille) 13%); border-radius: 9px; padding: 5px; box-shadow: inset 4px 0 0 0 var(--famille); }
+.titre-famille { font-weight: bold; font-size: 0.88em; padding: 2px 8px 3px 10px; color: color-mix(in srgb, var(--famille), var(--popover-fg-color) 45%); }
+.famille button { font-weight: normal; padding: 4px 8px; margin-left: 4px; min-height: 24px; }
+.famille button image { color: color-mix(in srgb, var(--famille), var(--popover-fg-color) 25%); }
+.famille button:hover, .famille button:focus-visible { background: color-mix(in srgb, var(--popover-bg-color), var(--famille) 34%); }
 
 .dense > row { min-height: 0; }
 .dense > row > box.header { min-height: 36px; }

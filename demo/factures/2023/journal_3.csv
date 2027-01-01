@@ -1,0 +1,17 @@
+;Société Exemple - Journal des ventes
+;Édité le 03/01/2025
+
+;Dt fact.;Num. facture;Libellé client;Cd client;Région;Qté;Mt HT;Mt TTC;Échéance
+;25-01-2024;F2024-80633;Café du Port;00079;Grand Est;194;7 457,41 €;8 948,89 €;24-02-2024
+;20-03-2023;F2023-34960;Imprimerie Roux;00338;Occitanie;152;4 954,72 €;5 945,66 €;19-04-2023
+;31-07-2024;F2024-36330;Pharmacie Durand;00301;Bretagne;24;8 325,98 €;9 991,18 €;30-08-2024
+;30-10-2023;F2023-54202;Martin SARL;00005;Bretagne;21;-5 525,02 €;-6 630,02 €;29-11-2023
+;12-07-2023;F2023-21236;Lefèvre SA;00116;Bretagne;231;7 070,68 €;8 484,82 €;11-08-2023
+;21-06-2023;F2023-57029;Lefèvre SA;00116;Île-de-France;278;1 434,71 €;1 721,65 €;21-07-2023
+;29-10-2023;F2023-13124;Pharmacie Durand;00301;Normandie;334;2 284,42 €;2 741,30 €;28-11-2023
+;22-11-2023;F2023-38738;Martin SARL;00005;Grand Est;164;250,23 €;300,28 €;22-12-2023
+;05-04-2024;F2024-41595;Atelier Noël;00227;Grand Est;234;2 822,96 €;3 387,55 €;05-05-2024
+;25-04-2023;F2023-71160;Garage Morel;00153;Île-de-France;339;1 940,66 €;2 328,79 €;25-05-2023
+
+;TOTAL;;;;;1971;31 016,75 €;37 220,10 €;
+;Document confidentiel

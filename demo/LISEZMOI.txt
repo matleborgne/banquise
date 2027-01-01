@@ -10,6 +10,8 @@ comptes.txt     les mêmes écritures en largeur fixe, sans séparateur
 ventes.json     les mêmes écritures en JSON
 ventes.xml      les mêmes écritures en XML, avec moins de colonnes
 commandes.csv   899 commandes avec des dates écrites de deux façons, des montants en « € » et des oui/non
+factures/       26 fichiers de factures dans 11 présentations : CSV, texte, Excel, largeur fixe,
+                page web, titres en colonne…
 
 UNE DÉMONSTRATION EN SIX ÉTAPES
 1. Ouvrez ventes.csv, puis codes_tva.csv.
@@ -21,10 +23,15 @@ UNE DÉMONSTRATION EN SIX ÉTAPES
 4. Double-cliquez sur une cellule « Bretagne » : il reste 2 022 lignes.
    Leur total HT est 532 420,60 et leur total TTC 615 944,95.
    Retirez ensuite le filtre.
-5. « Restructurer », puis « Tableau croisé » : client en lignes, code_tva en
+5. Menu « Table », puis « Tableau croisé » : client en lignes, code_tva en
    colonnes, ht en valeurs. Pour Durand : I 42 096, N 183 084,80, R 54 589,50.
 6. Montrez les étapes à droite et le script en bas : tout y est écrit.
 
 POUR MONTRER L'IMPORTATION
 Ouvrez journal.csv, puis comptes.txt : l'application propose elle-même les
 lignes à sauter, la découpe et les types de colonnes.
+
+POUR MONTRER L'ASSEMBLAGE
+Menu « Fichiers », puis « Assembler des fichiers… » : choisissez le dossier
+factures. L'application propose 9 colonnes, avec 3 titres à confirmer, et
+réunit 533 lignes.

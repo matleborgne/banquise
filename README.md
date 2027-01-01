@@ -43,7 +43,19 @@ Ces versions servent à essayer. Les composants viennent de conda-forge et de Py
 
 ## Utiliser
 
-- **Ouvrir** un fichier : le format, l'encodage, les lignes et colonnes à sauter et les types sont proposés, puis modifiables.
+Trois menus, en haut à gauche, rangent les actions selon ce sur quoi elles agissent. Chaque action n'est que dans un seul d'entre eux.
+
+![Le menu Table : une couleur et un intitulé par type d'action](images/menu_table.png)
+
+- **Fichiers** : ouvrir, assembler de nombreux fichiers en une table, enregistrer le script.
+- **Table** : ce qui agit sur les lignes ou sur toute la table. Filtrer, trier, supprimer les doublons, regrouper, tableau croisé, joindre, empiler, choisir les colonnes…
+- **Champ** : ce qui agit sur une ou plusieurs colonnes. Cliquez d'abord sur leur titre, et le menu rappelle sur lesquelles il agit. Ajouter une colonne, ramener une valeur, changer le type, remplir les vides, renommer, supprimer, statistiques, format, figer, masquer.
+
+La couleur d'un groupe indique le type d'action : bleu pour trier et filtrer, orange pour nettoyer, vert pour calculer et résumer, violet pour combiner des tables, rose pour organiser les colonnes, gris pour ce qui ne change pas les données. Chaque étape, à droite, porte la couleur de son action. Le bas du menu explique l'action survolée.
+
+### En détail
+
+- **Ouvrir** un fichier (Ctrl+O) : le format, l'encodage, les lignes et colonnes à sauter et les types sont proposés, puis modifiables.
 - **+**, dans la rangée d'onglets, ouvre une autre table. À l'import, « Tout en texte » laisse choisir les types plus tard.
 - **×**, sur un onglet, ferme la table et retire ses étapes du script. Si une autre table s'en sert, seul l'onglet se ferme, et le bouton « 1 fermée » permet de le rouvrir. Le fichier n'est jamais touché.
 - **Onglets** : glissez un onglet pour le déplacer. Double clic, ou clic droit puis « Renommer », pour changer le nom de la table : le script suit partout. Un nom n'a que des lettres sans accent, des chiffres et `_`.
@@ -92,6 +104,18 @@ Ces versions servent à essayer. Les composants viennent de conda-forge et de Py
 
 ![Colonnes d'un fichier à largeur fixe, tracées à la souris](images/largeur-fixe.png)
 
+### Assembler des fichiers
+
+« Fichiers », puis « Assembler des fichiers… », réunit des milliers de fichiers présentés différemment en une seule table Parquet.
+
+1. **Choisissez un dossier** (ou des fichiers). Les formats peuvent être mélangés. Pour chaque fichier, l'encodage, le séparateur, la ligne de titres, les colonnes décalées et le genre de chaque colonne sont devinés.
+2. **Confirmez les correspondances.** « Mt HT », « MontantHT » et « Net Amount » sont réunis d'après leur nom et leur contenu. Deux titres présents dans un même fichier ne le sont jamais. Seules les propositions incertaines portent un triangle : confirmez-les ou déplacez-les. L'onglet « Fichiers » regroupe les fichiers qui ont les mêmes titres et permet une correction pour eux seuls.
+3. **Assemblez.** Les dates et les nombres sont convertis selon l'écriture de chaque fichier (jour ou mois en premier, mois en lettres, virgule ou point, €, parenthèses). Les titres répétés et les lignes de total sont écartés.
+
+![La revue des colonnes devinées](images/assemblage.png)
+
+À côté de la table, `…_controle.csv` liste chaque ligne écartée et chaque valeur illisible, avec son fichier et sa ligne. `….modele.json` garde vos choix, à reprendre pour les fichiers suivants. Les fichiers d'origine ne sont jamais modifiés. 8 000 petits fichiers (180 000 lignes) prennent environ 1 min 30.
+
 ### Filtrer par valeurs
 
 ![Cases à cocher ouvertes par la flèche du titre](images/filtre.png)
@@ -110,7 +134,7 @@ Seule la colonne choisie est ajoutée, et le nombre de lignes ne change pas. La 
 
 ### Tableau croisé
 
-« Restructurer », puis « Tableau croisé », ouvre aussitôt un nouvel onglet vide, séparé des données de départ. Un clic droit sur plusieurs colonnes choisies fait de même en les plaçant en lignes (les décimaux vont dans les valeurs).
+« Tableau croisé », dans le menu « Table », ouvre aussitôt un nouvel onglet vide, séparé des données de départ. Un clic droit sur plusieurs colonnes choisies fait de même en les plaçant en lignes (les décimaux vont dans les valeurs).
 
 ![Un tableau croisé et son menu, sous les étapes](images/croise.png)
 
@@ -175,22 +199,25 @@ Chaque fichier est copié une fois en Parquet dans `~/.cache/banquise` (dossier 
 | --- | --- |
 | `formule.py` | formule Excel vers expression Polars |
 | `operations.py` | catalogue des opérations : écrire et relire leur ligne de Python |
+| `actions.py` | menus du haut : place, type et aide de chaque action |
 | `script.py` | découpage du script en étapes, modifications |
 | `extraits.py` | script vu depuis un onglet, sous le nom `lf`, et retour dans le script entier |
 | `refactoriser.py` | règles qui simplifient les étapes sans changer le résultat |
 | `formats.py` | formats d'affichage à la manière d'Excel |
 | `importer.py` | analyse des CSV par extraits, types d'après les noms |
 | `sources.py` | autres formats : écrire et relire leur lecture, découpe à largeur fixe |
+| `assemblage.py` | réunir de nombreux fichiers : lecture, conversion et écriture, dans son propre processus |
+| `rapprocher.py` | correspondance des titres entre fichiers, corrections, modèle |
 | `moteur.py` | processus de calcul : exécution, cache Parquet, export |
 | `remonter.py` | double clic : filtre posé ou retiré, retour d'un total à ses lignes |
 | `client.py` | lien entre la fenêtre et ce processus |
-| `fenetre.py`, `outils.py`, `formulaires.py`, `dialogue_import.py`, `decoupe.py`, `dialogue_format.py`, `barre_formule.py`, `menu_valeur.py`, `filtre_colonne.py`, `croise.py`, `ajout_source.py`, `onglets.py`, `statistiques.py`, `tableau.py` | interface |
+| `fenetre.py`, `menus.py`, `outils.py`, `formulaires.py`, `dialogue_import.py`, `dialogue_assemblage.py`, `decoupe.py`, `dialogue_format.py`, `barre_formule.py`, `menu_valeur.py`, `filtre_colonne.py`, `croise.py`, `ajout_source.py`, `onglets.py`, `statistiques.py`, `tableau.py` | interface |
 | `plateforme.py`, `glisser.py` | ce qui diffère sous Windows |
 | `nix/windows/` | archives pour Windows, portable et light |
 | `demo/` | données fictives et démonstration en six étapes |
 | `nix/` | paquet, module NixOS, Polars 2 depuis les fichiers officiels de PyPI |
 
-Pour ajouter une opération : une classe dans `operations.py`, une entrée dans `BARRE` de `fenetre.py`, un cas dans `tests/test_script.py`.
+Pour ajouter une opération : une classe dans `operations.py`, une entrée dans `TABLE` ou `CHAMP` de `actions.py`, un cas dans `tests/test_script.py`.
 
 ## Licence
 
