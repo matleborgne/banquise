@@ -59,5 +59,5 @@ POUR MONTRER LES MODULES
    157 correctes, 5 sans TVA et 3 à vérifier.
 4. Ouvrez releve_brut.csv, puis « Préformater un relevé » : ses champs ont
    d'autres noms, et l'application propose les correspondances.
-5. Ouvrez ventes.csv, puis « Transformer un script Python… » : choisissez
+5. Ouvrez ventes.csv, puis « Transformer un script… » : choisissez
    script_a_transformer.py, et enregistrez.

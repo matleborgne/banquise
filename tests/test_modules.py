@@ -377,6 +377,23 @@ def test_accord_lie_au_contenu(tmp_path):
     assert [(f.ident, bool(f.erreur), modules.autorise(f)) for f in modules.installes()] == [("depose", True, False), ("majorer", False, False)]
 
 
+def test_retirer_ne_touche_pas_au_fichier(tmp_path):
+    c = tmp_path / "majorer.py"
+    c.write_text(SIMPLE, encoding="utf-8")
+    vu = modules.empreinte(str(c))
+    cible = modules.installer(str(c), vu)
+    modules.retirer(cible)
+    modules.retirer(cible)
+    assert modules.installes() == [] and [f.chemin for f in modules.installes(retires=True)] == [cible]
+    assert modules.empreinte(cible) == vu and c.exists()
+    modules.remettre(cible)
+    assert modules.autorise(modules.installes()[0]) and modules.installes(retires=True) == []
+    # Le recevoir de nouveau le remet aussi.
+    modules.retirer(cible)
+    modules.installer(str(c), vu)
+    assert len(modules.installes()) == 1
+
+
 def test_partager_puis_recevoir(tmp_path):
     f = modules.lire(os.path.join(DEMO, "modules", "controle_tva"))
     archive = str(tmp_path / "controle_tva.zip")

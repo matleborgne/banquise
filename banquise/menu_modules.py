@@ -5,29 +5,28 @@ from __future__ import annotations
 import os
 import shutil
 
-from gi.repository import Adw, Gio, GLib, Gtk
+from gi.repository import Gio, GLib, Gtk
 
 from . import dialogue_modules, modeles, modules
 from .menus import bloc as groupe
-from .script import nom_libre
 from .travaux import Travail
 from .vue_module import VueModule
 
 ICONES = {modules.COMPLET: "view-app-grid-symbolic", modules.SCRIPT: "application-x-addon-symbolic", modules.MODELE: "view-list-bullet-symbolic"}
-VIDES = {modules.COMPLET: "Aucun pour l'instant", modules.SCRIPT: "Aucun pour l'instant", modules.MODELE: "Aucun pour l'instant"}
-OUTILS = [
+# Ce qui ne concerne qu'une sorte de module est sous sa liste ; le reste sert aux trois.
+CREER = {
+    modules.SCRIPT: ("win.module-transformer", "Transformer un script…", "document-edit-symbolic", "Un script Python que vous avez déjà devient une action, avec ses réglages"),
+    modules.MODELE: ("win.module-modele", "Garder ces étapes…", "list-add-symbolic", "Faire un modèle des étapes de cet onglet, pour les poser sur une autre table"),
+}
+COMMUNS = [
     ("win.module-recevoir", "Ajouter un module reçu…", "list-add-symbolic", "Un fichier .py ou .zip que l'on vous a envoyé. Vous voyez son code avant de l'accepter."),
     ("win.module-dossier", "Ajouter un dossier de modules…", "folder-symbolic", "Un module complet, ou un dossier qui contient plusieurs modules"),
-    ("win.module-transformer", "Transformer un script Python…", "document-edit-symbolic", "Un script que vous avez déjà devient une action, avec ses réglages"),
-    ("win.module-modele", "Faire un modèle de ces étapes…", "view-list-bullet-symbolic", "Garder les étapes de cet onglet, pour les poser sur une autre table"),
-    ("win.module-gerer", "Gérer et partager…", "emblem-shared-symbolic", "Envoyer un module, le modifier ou le retirer"),
+    ("win.module-gerer", "Gérer et partager…", "emblem-shared-symbolic", "Envoyer un module, le modifier, le retirer ou supprimer son fichier"),
 ]
 
 
 class Modules:
     """Les modules d'une fenêtre : son menu, et ce que chaque entrée fait."""
-
-    ICONES = ICONES
 
     def __init__(self, fenetre):
         self.fenetre, self.fiches, self.accords, self.vues = fenetre, [], {}, {}
@@ -67,28 +66,37 @@ class Modules:
 
     def _remplir(self):
         self.relire()
-        corps, colonnes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6), Gtk.Box(spacing=6)
+        corps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        colonnes = Gtk.Box(spacing=6, homogeneous=True)
         corps.append(colonnes)
-        gauche, droite = (Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6) for _ in range(2))
-        colonnes.append(Gtk.ScrolledWindow(child=gauche, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=440, width_request=330))
-        colonnes.append(droite)
+        for genre, titre in modules.GENRES.items():
+            colonnes.append(self._colonne(genre, titre))
+        communs, rang = groupe("modules", "Modules, scripts et modèles"), Gtk.Box(homogeneous=True)
+        for action, titre, icone, aide in COMMUNS:
+            self._entree(rang, titre, icone, aide, action)
+        communs.append(rang)
+        corps.append(communs)
         self.aide = Gtk.Label(xalign=0, yalign=0, wrap=True, lines=2, width_chars=24, max_width_chars=70, css_classes=["caption", "dim-label", "aide-menu"])
         corps.append(self.aide)
-        for genre, titre in modules.GENRES.items():
-            bloc = groupe(genre, titre)
-            siens = [f for f in self.fiches if f.genre == genre]
-            for f in siens:
-                accord = self.accords[f.chemin]
-                aide = f.aide or modules.EXPLICATIONS[genre]
-                self._entree(bloc, f.titre, ICONES[genre], aide if accord else f.erreur or "Ce module vient d'arriver ou a changé : lisez son code avant de l'utiliser", "win.module", os.path.basename(f.chemin), "" if accord else "en erreur" if f.erreur else "à vérifier", f)
-            if not siens:
-                bloc.append(Gtk.Label(label=f"{VIDES[genre]}. {modules.EXPLICATIONS[genre]}.", xalign=0, wrap=True, max_width_chars=36, css_classes=["dim-label", "caption", "vide"]))
-            gauche.append(bloc)
-        bloc = groupe("voir", "Ajouter et partager")
-        for action, titre, icone, aide in OUTILS:
-            self._entree(bloc, titre, icone, aide, action)
-        droite.append(bloc)
         self.bulle.set_child(corps)
+
+    def _colonne(self, genre, titre):
+        """Une sorte de module : ceux que l'on a, puis de quoi en faire un autre."""
+        bloc, liste = groupe("modules", titre), Gtk.Box(orientation=Gtk.Orientation.VERTICAL, width_request=276)
+        bloc.append(Gtk.Label(label=modules.EXPLICATIONS[genre], xalign=0, yalign=0, wrap=True, lines=2, width_chars=26, max_width_chars=30, css_classes=["dim-label", "caption", "vide", "explication"]))
+        siens = [f for f in self.fiches if f.genre == genre]
+        for f in siens:
+            accord = self.accords[f.chemin]
+            aide = f.aide or modules.EXPLICATIONS[genre] if accord else f.erreur or "Ce module vient d'arriver ou a changé : lisez son code avant de l'utiliser"
+            self._entree(liste, f.titre, ICONES[genre], aide, "win.module", os.path.basename(f.chemin), "" if accord else "en erreur" if f.erreur else "à vérifier", f)
+        if not siens:
+            liste.append(Gtk.Label(label="Aucun pour l'instant", xalign=0, css_classes=["dim-label", "vide"]))
+        bloc.append(Gtk.ScrolledWindow(child=liste, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=340, vexpand=True))
+        if genre in CREER:
+            bloc.append(Gtk.Separator())
+            action, nom, icone, aide = CREER[genre]
+            self._entree(bloc, nom, icone, aide, action)
+        return bloc
 
     def _entree(self, bloc, titre, icone, aide, action, cible=None, etat="", fiche=None):
         ligne = Gtk.Box(spacing=9)
@@ -106,10 +114,10 @@ class Modules:
             return
         rang = Gtk.Box()
         rang.append(b)
-        poubelle = Gtk.Button(icon_name="user-trash-symbolic", css_classes=["flat", "retirer"], tooltip_text="Retirer")
+        poubelle = Gtk.Button(icon_name="user-trash-symbolic", css_classes=["flat", "retirer"], tooltip_text="Retirer de l'application")
         poubelle.update_property([Gtk.AccessibleProperty.LABEL], [f"Retirer : {titre}"])
-        self._expliquer(poubelle, f"Retirer « {titre} » de l'application, après confirmation")
-        poubelle.connect("clicked", lambda *_: self.retirer(fiche, self.fenetre, lambda reste: self.fenetre.dire(reste or f"« {titre} » est dans la corbeille")))
+        self._expliquer(poubelle, f"Retirer « {titre} » de l'application. Son fichier n'est pas supprimé.")
+        poubelle.connect("clicked", lambda *_: self.retirer(fiche))
         rang.append(poubelle)
         bloc.append(rang)
 
@@ -265,36 +273,16 @@ class Modules:
 
     # -- retirer --
 
-    def retirer(self, f, parent, ensuite):
-        """Demande confirmation, puis met le module à la corbeille. `ensuite` reçoit une phrase si tout ne s'est pas passé comme annoncé."""
-        d = Adw.AlertDialog(heading=f"Retirer « {f.titre} » ?", body="Il quitte le menu et va dans la corbeille. Les travaux qui se servent d'un script ou d'un modèle fonctionnent toujours.")
-        d.add_response("non", "Annuler")
-        d.add_response("oui", "Retirer")
-        d.set_response_appearance("oui", Adw.ResponseAppearance.DESTRUCTIVE)
-        d.set_close_response("non")
+    def retirer(self, f):
+        """Le module quitte l'application, son fichier reste. « Annuler » le remet."""
+        modules.retirer(f.chemin)
+        self.relire()
 
-        def repondre(_d, reponse):
-            if reponse == "oui":
-                reste = self._jeter(f)
-                self.relire()
-                ensuite(reste)
+        def annuler():
+            modules.remettre(f.chemin)
+            self.relire()
 
-        d.connect("response", repondre)
-        d.present(parent)
-
-    def _jeter(self, f) -> str:
-        try:
-            Gio.File.new_for_path(f.chemin).trash(None)
-            return ""
-        except GLib.Error:
-            pass
-        # Sans corbeille, sur une clé USB par exemple, le module est gardé à côté, hors du menu.
-        try:
-            reste = nom_libre(f"_{os.path.basename(f.chemin)}", os.listdir(modules.dossier()))
-            shutil.move(f.chemin, os.path.join(modules.dossier(), reste))
-        except OSError as e:
-            return f"Impossible de retirer ce module : {e.strerror or e}"
-        return f"Pas de corbeille ici : le module est gardé sous le nom {reste}"
+        self.fenetre.dire(f"« {f.titre} » est retiré de l'application", "Annuler", annuler)
 
     # -- vie de la fenêtre --
 

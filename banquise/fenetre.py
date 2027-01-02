@@ -1015,7 +1015,7 @@ class Fenetre(Adw.ApplicationWindow):
                 ligne.add_css_class("etape-liee")
                 ligne.set_tooltip_text(f"Cette étape de {e.cible or 'une autre table'} se sert de {table}. Cliquer pour la voir dans son onglet.")
             ligne.indice = i
-            famille = "donnees" if e.genre == "source" else "script" if e.operation.startswith("module:") else actions.FAMILLE_DE.get(e.operation)
+            famille = "donnees" if e.genre == "source" else "modules" if e.operation.startswith("module:") else actions.FAMILLE_DE.get(e.operation)
             if famille:
                 ligne.add_css_class(f"famille-{famille}")  # la couleur de l'action dans les menus
             boite = Gtk.Box(spacing=6, margin_top=4, margin_bottom=4)

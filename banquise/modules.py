@@ -658,10 +658,12 @@ def _candidats(base: str) -> list[str]:
     return [c for c in chemins if not os.path.islink(c) and (os.path.isfile(c) and c.endswith(".py") or os.path.isfile(os.path.join(c, PRINCIPAL)))]
 
 
-def installes() -> list[Fiche]:
-    """Modules du dossier, rangés par titre ; ceux qui ne peuvent pas servir portent une erreur."""
-    sortie = []
+def installes(retires: bool = False) -> list[Fiche]:
+    """Modules du dossier, rangés par titre ; ceux qui ne peuvent pas servir portent une erreur. `retires` : ceux que l'on a retirés."""
+    sortie, absents = [], config.lire("modules_retires")
     for c in _candidats(dossier()):
+        if (os.path.basename(c) in absents) != retires:
+            continue
         try:
             sortie.append(lire(c))
         except ModuleErreur as e:
@@ -680,6 +682,19 @@ def autorise(f: Fiche) -> bool:
 
 def autoriser(chemin: str):
     config.ecrire("modules_autorises", config.lire("modules_autorises") | {os.path.basename(chemin): empreinte(chemin)})
+    remettre(chemin)
+
+
+def retirer(chemin: str):
+    """Le module quitte l'application. Son fichier reste à sa place, intact."""
+    nom = os.path.basename(chemin)
+    config.ecrire("modules_retires", [n for n in config.lire("modules_retires") if n != nom] + [nom])
+
+
+def remettre(chemin: str):
+    nom, absents = os.path.basename(chemin), config.lire("modules_retires")
+    if nom in absents:
+        config.ecrire("modules_retires", [n for n in absents if n != nom])
 
 
 def chercher(chemin: str) -> list[str]:

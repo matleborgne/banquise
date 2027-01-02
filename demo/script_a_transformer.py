@@ -1,6 +1,6 @@
 """Meilleurs clients
 
-Un script Python ordinaire, à transformer en module avec « Modules », puis « Transformer un script Python… ».
+Un script Python ordinaire, à transformer en module avec « Modules », puis « Transformer un script… ».
 """
 
 import polars as pl

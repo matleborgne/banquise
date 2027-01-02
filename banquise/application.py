@@ -39,7 +39,7 @@ CSS = """
 .menu-croise button { font-weight: normal; padding: 4px 8px; }
 .etapes { background: transparent; }
 .etapes > row { background: var(--view-bg-color); margin: 2px 4px; padding: 0 4px; }
-.etapes > row.famille-donnees, .etapes > row.famille-lignes, .etapes > row.famille-nettoyer, .etapes > row.famille-calculer, .etapes > row.famille-combiner, .etapes > row.famille-organiser, .etapes > row.famille-modules, .etapes > row.famille-script, .etapes > row.famille-modele { box-shadow: inset 4px 0 0 0 var(--famille); }
+.etapes > row.famille-donnees, .etapes > row.famille-lignes, .etapes > row.famille-nettoyer, .etapes > row.famille-calculer, .etapes > row.famille-combiner, .etapes > row.famille-organiser, .etapes > row.famille-modules { box-shadow: inset 4px 0 0 0 var(--famille); }
 .etapes > row:hover { background: color-mix(in srgb, var(--view-bg-color), var(--view-fg-color) 6%); }
 .etapes > row:selected { background: color-mix(in srgb, var(--view-bg-color), var(--accent-bg-color) 25%); }
 .onglet.depot-avant { box-shadow: -3px 0 0 0 var(--accent-bg-color); }
@@ -58,12 +58,12 @@ CSS = """
 .famille-organiser { --famille: var(--accent-pink); }
 .famille-voir, .famille-travail { --famille: var(--accent-slate); }
 .famille-donnees { --famille: var(--accent-teal); }
-.famille-modules, .famille-complet { --famille: var(--accent-yellow); }
-.famille-script { --famille: color-mix(in oklab, var(--accent-yellow), var(--accent-red) 35%); }
-.famille-modele { --famille: color-mix(in oklab, var(--accent-yellow), var(--accent-green) 60%); }
+.famille-modules { --famille: var(--accent-yellow); }
+.menu-modules .titre-famille { font-size: 1em; }
+.menu-modules .explication { min-height: 2.7em; }
+.menu-modules .famille separator { margin: 4px 6px 4px 10px; background: color-mix(in srgb, transparent, var(--famille) 45%); }
 .famille button.retirer { margin-left: 0; padding: 4px 6px; }
 .famille button.retirer:not(:hover):not(:focus-visible) image { color: inherit; opacity: 0.55; }
-.famille button.retirer:hover image, .famille button.retirer:focus-visible image { color: var(--error-color); }
 .menu-modules .vide { padding: 2px 10px 4px 10px; }
 .etiquette-etat { border-radius: 99px; padding: 1px 8px; font-size: 0.82em; background: color-mix(in srgb, var(--card-bg-color), var(--warning-bg-color) 35%); }
 .code-module { font-size: 0.92em; }

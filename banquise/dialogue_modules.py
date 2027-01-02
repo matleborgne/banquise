@@ -6,7 +6,7 @@ import os
 
 from gi.repository import Adw, Gio, GLib, Gtk, GtkSource
 
-from . import modeles, modules, transformer
+from . import config, modeles, modules, transformer
 from .choix import deroulant
 from .formulaires import ListeCoches
 from .operations import identifiant, libelle_type
@@ -55,9 +55,9 @@ def _contenu(vue) -> str:
 class _Fenetre(FenetreOutil):
     """Une fenêtre à la couleur des modules, avec son bouton principal et un message en bas."""
 
-    def __init__(self, titre, largeur, hauteur, cle, principal=None, famille="modules"):
+    def __init__(self, titre, largeur, hauteur, cle, principal=None):
         super().__init__(titre, largeur, hauteur, cle)
-        teinter(self, famille)
+        teinter(self, "modules")
         self.vue = Adw.ToolbarView(bottom_bar_style=Adw.ToolbarStyle.RAISED)
         self.bouton = None
         if principal:
@@ -165,7 +165,11 @@ class FenetreRecevoir(_Fenetre):
                 pareil = modules.empreinte(cible) == r["empreinte"]
             except modules.ModuleErreur:
                 pareil = False
-            self.fiche.append(_etiquette("Ce module est déjà dans votre menu, avec le même contenu." if pareil else "Remplace la version qui est déjà dans votre menu. Les travaux déjà faits gardent l'ancienne.", "accent"))
+            if os.path.basename(cible) in config.lire("modules_retires"):
+                texte = "Vous aviez retiré ce module : l'ajouter le remet dans votre menu." if pareil else "Vous aviez retiré ce module. L'ajouter le remet dans votre menu et remplace l'ancien fichier, gardé dans le dossier des modules."
+            else:
+                texte = "Ce module est déjà dans votre menu, avec le même contenu." if pareil else "Remplace la version qui est déjà dans votre menu. Les travaux déjà faits gardent l'ancienne."
+            self.fiche.append(_etiquette(texte, "accent"))
         vue = _vue_code()
 
         def lire(nom):
@@ -226,7 +230,7 @@ class FenetreTransformer(_Fenetre):
     """
 
     def __init__(self, menu, chemin=None, fiche: modules.Fiche | None = None):
-        super().__init__("Modifier un module" if fiche else "Transformer un script Python", 1180, 780, "module_transformer", "Enregistrer", fiche.genre if fiche else modules.SCRIPT)
+        super().__init__("Modifier un module" if fiche else "Transformer un script Python", 1180, 780, "module_transformer", "Enregistrer")
         self.menu, self.installee, self.analyse = menu, fiche, None
         self._attente, self._auto = 0, False
         self.pages = Gtk.Stack()
@@ -515,7 +519,7 @@ class FenetreModele(_Fenetre):
     """Garder les étapes d'un onglet pour d'autres tables."""
 
     def __init__(self, menu, matiere, table, colonnes):
-        super().__init__("Faire un modèle", 720, 700, "module_modele", "Enregistrer", modules.MODELE)
+        super().__init__("Faire un modèle", 720, 700, "module_modele", "Enregistrer")
         self.menu, self.matiere, self.colonnes = menu, matiere, colonnes
         corps = _corps()
         corps.append(bandeau("view-list-bullet-symbolic", "Un modèle garde des étapes, sans aucune donnée. Posées sur une autre table, elles redeviennent des étapes ordinaires, que l'on peut modifier une à une."))
@@ -572,7 +576,7 @@ class FenetreCorrespondance(_Fenetre):
     """Dire quels champs de la table jouent le rôle de ceux que le modèle attend."""
 
     def __init__(self, fiche, table, colonnes, manquent, faire):
-        super().__init__(fiche.titre, 640, 520, "module_correspondance", "Appliquer", modules.MODELE)
+        super().__init__(fiche.titre, 640, 520, "module_correspondance", "Appliquer")
         self.faire, self.listes = faire, {}
         corps = _corps()
         corps.append(bandeau("view-list-bullet-symbolic", fiche.aide or "Ajoute les étapes de ce modèle à la table"))
@@ -631,11 +635,17 @@ class FenetreGerer(_Fenetre):
             for f in siens:
                 groupe.append(self._ligne(f))
             self.corps.append(groupe)
+        if retires := modules.installes(retires=True):
+            self.corps.append(_etiquette("Retirés de l'application", "heading"))
+            self.corps.append(_etiquette("Leurs fichiers sont toujours dans le dossier des modules.", "dim-label"))
+            groupe = _liste()
+            for f in retires:
+                groupe.append(self._ligne(f, True))
+            self.corps.append(groupe)
 
-    def _ligne(self, f):
-        accord = self.menu.accords[f.chemin]
+    def _ligne(self, f, retire=False):
+        accord = not retire and self.menu.accords[f.chemin]
         ligne = Adw.ActionRow(title=GLib.markup_escape_text(f.titre), subtitle=GLib.markup_escape_text(f.erreur or " · ".join(filter(None, (f.aide, f.auteur)))), subtitle_lines=3)
-        ligne.add_prefix(Gtk.Image(icon_name=self.menu.ICONES[f.genre], valign=Gtk.Align.CENTER, css_classes=["pastille", f"famille-{f.genre}"]))
 
         def bouton(icone, aide, faire):
             b = Gtk.Button(icon_name=icone, tooltip_text=aide, css_classes=["flat"], valign=Gtk.Align.CENTER)
@@ -643,6 +653,13 @@ class FenetreGerer(_Fenetre):
             b.connect("clicked", lambda *_: faire(f))
             ligne.add_suffix(b)
 
+        if retire:
+            ligne.set_subtitle(modules.UN_GENRE[f.genre])
+            b = Gtk.Button(label="Remettre", valign=Gtk.Align.CENTER, tooltip_text="Le remettre dans le menu")
+            b.connect("clicked", lambda *_: (modules.remettre(f.chemin), self._remplir()))
+            ligne.add_suffix(b)
+            bouton("user-trash-symbolic", "Supprimer le fichier…", lambda f: self._retirer(f, True))
+            return ligne
         if not accord and not f.erreur:
             b = Gtk.Button(label="Vérifier", valign=Gtk.Align.CENTER, tooltip_text="Lire son code avant de l'accepter")
             b.connect("clicked", lambda *_: (self.close(), self.menu.recevoir([f.chemin])))
@@ -652,7 +669,7 @@ class FenetreGerer(_Fenetre):
             partager = Gtk.Button(label="Partager", valign=Gtk.Align.CENTER)
             partager.connect("clicked", lambda *_: self._partager(f))
             ligne.add_suffix(partager)
-        bouton("user-trash-symbolic", "Retirer", self._retirer)
+        bouton("user-trash-symbolic", "Retirer ou supprimer…", self._retirer)
         return ligne
 
     def _dire(self, texte):
@@ -678,10 +695,30 @@ class FenetreGerer(_Fenetre):
 
         Gtk.FileDialog(title="Partager ce module", initial_name=nom).save(self, None, choisi)
 
-    def _retirer(self, f):
-        def ensuite(reste):
-            if reste:
-                self._dire(reste)
-            self._remplir()
+    def _retirer(self, f, retire=False):
+        """Retirer de l'application, ou supprimer aussi le fichier. `retire` : il n'est déjà plus dans l'application."""
+        quoi = "Son dossier" if f.genre == modules.COMPLET else "Son fichier"
+        if retire:
+            d = Adw.AlertDialog(heading=f"Supprimer « {f.titre} » ?", body=f"{quoi} ira dans la corbeille de l'ordinateur.")
+        else:
+            d = Adw.AlertDialog(heading=f"Retirer « {f.titre} » ?", body=f"{quoi} peut rester sur l'ordinateur, pour remettre le module plus tard, ou aller dans la corbeille. Les étapes déjà faites restent.")
+        d.add_response("non", "Annuler")
+        if not retire:
+            d.add_response("retirer", "Retirer de l'application")
+        d.add_response("supprimer", "Supprimer le fichier" if retire else "Supprimer aussi le fichier")
+        d.set_response_appearance("supprimer", Adw.ResponseAppearance.DESTRUCTIVE)
+        d.set_close_response("non")
+        d.set_default_response("non" if retire else "retirer")
+        d.connect("response", lambda _d, r: r != "non" and self._faire_retrait(f, r == "supprimer"))
+        d.present(self)
 
-        self.menu.retirer(f, self, ensuite)
+    def _faire_retrait(self, f, supprimer):
+        modules.retirer(f.chemin)
+        if supprimer:
+            try:
+                Gio.File.new_for_path(f.chemin).trash(None)
+                modules.remettre(f.chemin)  # le fichier n'est plus là : il n'y a plus rien à cacher
+                self._dire(f"« {f.titre} » est dans la corbeille")
+            except GLib.Error:
+                self._dire("Pas de corbeille ici : le module est retiré, mais son fichier reste dans le dossier")
+        self._remplir()
