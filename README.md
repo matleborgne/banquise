@@ -63,6 +63,7 @@ Dans ces fenêtres, « Choisir » ouvre une liste à cocher, avec une recherche.
 
 ### En détail
 
+- **Zoom** : Ctrl+molette, Ctrl++ et Ctrl+-, ou le menu principal en haut à droite, de 70 à 200 %. Il agrandit les menus, les fenêtres et les données ensemble. Ctrl+0 revient à 100 %. Le réglage est gardé d'une fois à l'autre.
 - **Ouvrir** un fichier (Ctrl+O) : le format, l'encodage, les lignes et colonnes à sauter et les types sont proposés, puis modifiables.
 - **+**, dans la rangée d'onglets, ouvre une autre table. À l'import, « Tout en texte » laisse choisir les types plus tard.
 - **×**, sur un onglet, ferme la table et retire ses étapes de la trace. Si une autre table s'en sert, seul l'onglet se ferme, et le bouton « 1 fermée » permet de le rouvrir. Le fichier n'est jamais touché.
@@ -170,13 +171,13 @@ Le menu « Modules » contient ce que vous ajoutez. Il y en a de trois sortes.
 | Modèle | Des étapes prêtes à l'emploi, à poser sur une table. Chacune reste modifiable. | un fichier `.py` |
 | Module complet | Une fonction en plus, avec sa propre vue. | un `.zip`, ou son dossier |
 
-Le menu a une colonne par sorte, avec de quoi en faire un autre en dessous. La dernière ligne sert aux trois.
+Le menu a un groupe par sorte, avec de quoi en faire un autre en dessous. La colonne de droite sert aux trois.
 
 ![Le menu Modules](images/modules.png)
 
 - **Ajouter un module reçu** : par le menu, ou en glissant le fichier dans la fenêtre. Un module est un programme, il peut donc agir sur vos fichiers. L'application montre son code et ce qu'elle y repère (accès aux fichiers, à internet, à d'autres programmes) avant de l'ajouter, et ne lance rien sans votre accord. Ce repérage n'est pas une garantie : n'ajoutez que des modules de personnes en qui vous avez confiance. Si le fichier change ensuite, l'accord est redemandé.
-- **Transformer un script** (colonne Scripts) : un script qui ouvre un fichier avec Polars, le travaille et enregistre le résultat devient un script du menu. L'ouverture est remplacée par la table affichée, et ses constantes et ses champs deviennent des réglages. Un script écrit avec pandas doit d'abord être réécrit avec Polars.
-- **Garder ces étapes** (colonne Modèles) fait un modèle avec les étapes de l'onglet, sans aucune donnée. Sur une table dont les champs portent d'autres noms, l'application propose les correspondances.
+- **Transformer un script** (groupe Scripts) : un script qui ouvre un fichier avec Polars, le travaille et enregistre le résultat devient un script du menu. L'ouverture est remplacée par la table affichée, et ses constantes et ses champs deviennent des réglages. Un script écrit avec pandas doit d'abord être réécrit avec Polars.
+- **Garder ces étapes** (groupe Modèles) fait un modèle avec les étapes de l'onglet, sans aucune donnée. Sur une table dont les champs portent d'autres noms, l'application propose les correspondances.
 - **Retirer** : la poubelle au bout de chaque ligne du menu retire le module de l'application, sans toucher à son fichier. « Gérer et partager » permet de le remettre, ou de supprimer aussi le fichier, qui va alors dans la corbeille de l'ordinateur.
 - **Gérer et partager** : créer le fichier à envoyer, modifier, retirer, remettre, supprimer.
 

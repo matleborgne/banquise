@@ -99,7 +99,7 @@ class Travaux(Gtk.Stack):
         corps.append(Gtk.Label(label="Que voulez-vous faire ?", xalign=0, css_classes=["heading", "cible-menu"]))
         for i, t in enumerate(self.connus.values(), 1):
             ligne = Gtk.Box(spacing=11)
-            ligne.append(Gtk.Image(icon_name=t.icone, pixel_size=20, valign=Gtk.Align.CENTER, css_classes=["pastille"]))
+            ligne.append(Gtk.Image(icon_name=t.icone, valign=Gtk.Align.CENTER, css_classes=["pastille"]))
             textes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True, valign=Gtk.Align.CENTER)
             textes.append(Gtk.Label(label=t.titre, xalign=0, css_classes=["heading"]))
             textes.append(Gtk.Label(label=t.aide, xalign=0, wrap=True, max_width_chars=42, css_classes=["caption", "dim-label"]))

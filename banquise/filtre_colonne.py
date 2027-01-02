@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from gi.repository import GLib, Gtk
 
+from . import zoom
 from .affichage import nombre
 
 
@@ -94,7 +95,7 @@ class FiltreColonne(Gtk.Popover):
         self.modele = Gtk.StringList()
         self.vue = Gtk.ListView(model=Gtk.NoSelection(model=self.modele), factory=fabrique, single_click_activate=True)
         self.vue.connect("activate", lambda _v, i: self._basculer(i))
-        boite.append(Gtk.ScrolledWindow(child=self.vue, min_content_height=300, min_content_width=320, hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False, vexpand=True))
+        boite.append(Gtk.ScrolledWindow(child=self.vue, min_content_height=zoom.px(300), min_content_width=zoom.px(320), hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False, vexpand=True))
         self.message = Gtk.Label(label="Lecture des valeurs…", xalign=0, wrap=True, max_width_chars=38, css_classes=["dim-label", "caption"])
         boite.append(self.message)
         bas = Gtk.Box(spacing=6, homogeneous=True, margin_top=4)

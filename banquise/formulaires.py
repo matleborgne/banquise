@@ -7,7 +7,7 @@ from datetime import date
 
 from gi.repository import Adw, GLib, GObject, Gtk
 
-from . import actions, conversion
+from . import actions, conversion, zoom
 from .affichage import cellule, nombre, numerique
 from .choix import ChoixMultiple, deroulant, elargir
 from .formule import FONCTIONS, FormuleErreur, crochets
@@ -91,7 +91,7 @@ class ListeCoches(Gtk.Box):
             recherche.connect("search-changed", lambda e: self._filtrer(e.get_text().lower()))
             self.append(recherche)
         defilement = Gtk.ScrolledWindow(
-            hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=min(len(elements) * 42 + 2, 336), child=self.liste, vexpand=True, overlay_scrolling=False
+            hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=zoom.px(min(len(elements) * 42 + 2, 336)), child=self.liste, vexpand=True, overlay_scrolling=False
         )
         self.append(defilement)
         for cle, libelle, detail in elements:
@@ -143,7 +143,7 @@ def menu_recherche(titre, elements, action):
     recherche = Gtk.SearchEntry(placeholder_text="Rechercher")
     boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     boite.append(recherche)
-    boite.append(Gtk.ScrolledWindow(child=liste, min_content_height=440, min_content_width=460, hscrollbar_policy=Gtk.PolicyType.NEVER))
+    boite.append(Gtk.ScrolledWindow(child=liste, min_content_height=zoom.px(440), min_content_width=zoom.px(460), hscrollbar_policy=Gtk.PolicyType.NEVER))
     popover = Gtk.Popover(child=boite)
     bouton.set_popover(popover)
     for element in elements:
@@ -289,7 +289,7 @@ class FormatDate(Adw.EntryRow):
             ligne = Gtk.ListBoxRow(child=Gtk.Label(label=m, xalign=0, margin_start=6, margin_end=6))
             ligne.modele = m
             self.liste.append(ligne)
-        bulle = Gtk.Popover(child=Gtk.ScrolledWindow(child=self.liste, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=360))
+        bulle = Gtk.Popover(child=Gtk.ScrolledWindow(child=self.liste, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=zoom.px(360)))
         self.add_suffix(Gtk.MenuButton(icon_name="pan-down-symbolic", popover=bulle, css_classes=["flat"], valign=Gtk.Align.CENTER, tooltip_text="Formats courants"))
 
     def _change(self, *_):

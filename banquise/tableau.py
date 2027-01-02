@@ -10,7 +10,7 @@ from bisect import bisect_right
 
 from gi.repository import Adw, Gdk, GLib, GObject, Graphene, Gtk, Pango
 
-from . import formats
+from . import formats, zoom
 from .affichage import cellule, numerique
 from .menus import MenuContextuel
 from .operations import libelle_type
@@ -108,13 +108,15 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
 
     def _mesurer_police(self):
         self._police = self.get_pango_context().get_serial()
+        self.z = zoom.facteur()
+        self.marge_z, self.haut_z, self.fleche_z, self.plus_z, self.bord_z, self.icone_z = (zoom.px(n) for n in (MARGE, HAUT, FLECHE, PLUS, BORD, 16))
         chiffres = Pango.AttrList()
         chiffres.insert(Pango.attr_font_features_new("tnum=1"))
         self.texte = self.create_pango_layout("0")
         self.texte.set_attributes(chiffres)
         self.texte.set_ellipsize(Pango.EllipsizeMode.END)
         self.texte.set_single_paragraph_mode(True)
-        self.hauteur = self.texte.get_pixel_size()[1] + 5
+        self.hauteur = self.texte.get_pixel_size()[1] + zoom.px(5)
         self.gras = self.create_pango_layout("X")
         attributs = Pango.AttrList()
         attributs.insert(Pango.attr_weight_new(Pango.Weight.SEMIBOLD))
@@ -129,7 +131,7 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
         self.petit.set_attributes(attributs)
         self.petit.set_ellipsize(Pango.EllipsizeMode.END)
         self.titre_h = self.gras.get_pixel_size()[1]
-        self.entete = HAUT + self.titre_h + 7 + (self.petit.get_pixel_size()[1] if self.types else 0)
+        self.entete = self.haut_z + self.titre_h + zoom.px(7) + (self.petit.get_pixel_size()[1] if self.types else 0)
 
     def _largeur_texte(self, layout, texte):
         layout.set_width(-1)
@@ -141,12 +143,13 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
         return f(v) if f and v is not None else (cellule(v, self.specs[i][1]), False)
 
     def _largeur_ideale(self, i, maximum=LARGEUR_MAX):
+        """`maximum` est donné à 100 %."""
         nom = self.specs[i][0]
         textes = sorted((self.texte_de(i, x[self.source[i]])[0] for x in self.lignes[:200]), key=len)[-3:]
         titre = max(self._largeur_texte(self.gras, nom), self._largeur_texte(self.petit, self._sous_titre(i)) if self.types else 0)
-        titre += FLECHE if self.tableau.menu else 0
+        titre += self.fleche_z if self.tableau.menu else 0
         contenu = max((self._largeur_texte(self.texte, t[:400]) for t in textes), default=0)
-        return min(max(titre, contenu, 40) + 2 * MARGE + 2, maximum)
+        return min(max(titre, contenu, zoom.px(40)) + 2 * self.marge_z + 2, zoom.px(maximum))
 
     def _sous_titre(self, i):
         nom, dtype, _ = self.specs[i]
@@ -158,7 +161,7 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
     @property
     def numeros(self) -> int:
         """Largeur de la colonne des numéros de ligne."""
-        return self._largeur_texte(self.texte, "0" * max(3, len(str(len(self.lignes))))) + 2 * MARGE if self.specs or self.tableau.recherche else 0
+        return self._largeur_texte(self.texte, "0" * max(3, len(str(len(self.lignes))))) + 2 * self.marge_z if self.specs or self.tableau.recherche else 0
 
     def charger(self, specs, lignes, source=None, figer=(0, 0), filtrees=(), calculees=(), infos=None, coupures=()):
         anciennes = dict(zip(self.specs, self.largeurs, strict=True))
@@ -196,7 +199,7 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
             self.fc -= 1
         self.fx, self.fy = self.gauches[self.fc], self.fl * self.hauteur
         for a, total, vue, pas in (
-            (self.hadjustment, self.gauches[-1] - self.fx + (PLUS if self.tableau.sur_plus else 0), large - self.fx, 60),
+            (self.hadjustment, self.gauches[-1] - self.fx + (self.plus_z if self.tableau.sur_plus else 0), large - self.fx, 60),
             (self.vadjustment, len(self.lignes) * self.hauteur - self.fy, haut - self.fy, 3 * self.hauteur),
         ):
             if a:
@@ -207,9 +210,10 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
     def _verifier_police(self):
         """La police ou sa taille a pu changer dans les réglages du système."""
         if self.get_pango_context().get_serial() != self._police:
+            avant = self.z
             self._mesurer_police()
             self.noeuds.clear()
-            self.largeurs = [w if self.specs[i][0] in self.manuelles else self._largeur_ideale(i) for i, w in enumerate(self.largeurs)]
+            self.largeurs = [round(w * self.z / avant) if self.specs[i][0] in self.manuelles else self._largeur_ideale(i) for i, w in enumerate(self.largeurs)]
             GLib.idle_add(lambda: self.noeuds.clear() or self._placer())
 
     def _ajustement(self, _o, _p, nom):
@@ -258,11 +262,11 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
         s = Gtk.Snapshot()
         debut = b * BLOC
         layout = self.texte
-        layout.set_width(((self.num if i < 0 else self.largeurs[i]) - 2 * MARGE) * Pango.SCALE)
+        layout.set_width(((self.num if i < 0 else self.largeurs[i]) - 2 * self.marge_z) * Pango.SCALE)
         droite = i < 0 or numerique(self.specs[i][1])
         layout.set_alignment(Pango.Alignment.RIGHT if droite else Pango.Alignment.LEFT)
         point = Graphene.Point().init(0, self.hauteur)
-        s.translate(Graphene.Point().init(MARGE, 2))
+        s.translate(Graphene.Point().init(self.marge_z, zoom.px(5) // 2))
         for n in range(debut, min(debut + BLOC, len(self.lignes))):
             if i < 0:
                 layout.set_text(str(n + 1), -1)
@@ -301,7 +305,7 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
 
     def _x_plus(self) -> float:
         """Place du « + » : après la dernière colonne, ou au bord droit si elle est hors de l'écran."""
-        return min(self._x(len(self.largeurs)) if self.fc < len(self.largeurs) else self.num + self.gauches[-1], self.get_width() - PLUS)
+        return min(self._x(len(self.largeurs)) if self.fc < len(self.largeurs) else self.num + self.gauches[-1], self.get_width() - self.plus_z)
 
     def _noeud(self, s, noeud, x, y):
         if noeud:
@@ -334,7 +338,7 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
                 self.gras.set_text(f"Aucun champ ne contient « {self.tableau.recherche} »", -1)
                 self.gras.set_width(-1)
                 s.save()
-                s.translate(Graphene.Point().init(self.num + MARGE, self.entete + 12))
+                s.translate(Graphene.Point().init(self.num + self.marge_z, self.entete + 12))
                 s.append_layout(self.gras, pale)
                 s.restore()
             return
@@ -441,21 +445,21 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
                 fleche = self.tableau.menu and not choix
                 if fleche or filtree:
                     icone = "funnel-symbolic" if filtree else "pan-down-symbolic"
-                    self._icone(s, icone, x + cw - FLECHE - 1, HAUT + (self.titre_h - 14) / 2, 14, encre if filtree or survol else c["pale"])
-                for layout, texte, couleur, y in ((self.gras, nom, encre, HAUT), (self.petit, self._sous_titre(i), c["pale"], HAUT + self.titre_h + 1)):
+                    self._icone(s, icone, x + cw - self.fleche_z - 1, self.haut_z + (self.titre_h - zoom.px(14)) / 2, zoom.px(14), encre if filtree or survol else c["pale"])
+                for layout, texte, couleur, y in ((self.gras, nom, encre, self.haut_z), (self.petit, self._sous_titre(i), c["pale"], self.haut_z + self.titre_h + 1)):
                     if layout is self.petit and not self.types:
                         continue
-                    layout.set_width(max(cw - 2 * MARGE - (FLECHE - 4 if (fleche or filtree) and layout is self.gras else 0), 1) * Pango.SCALE)
+                    layout.set_width(max(cw - 2 * self.marge_z - (self.fleche_z - 4 if (fleche or filtree) and layout is self.gras else 0), 1) * Pango.SCALE)
                     layout.set_text(texte, -1)
                     s.save()
-                    s.translate(Graphene.Point().init(x + MARGE, y))
+                    s.translate(Graphene.Point().init(x + self.marge_z, y))
                     s.append_layout(layout, couleur)
                     s.restore()
             s.pop()
         if self.tableau.sur_plus and not choix:
             x = self._x_plus()
-            s.append_color(_melange(fond, encre, 0.2 if self.survol == SUR_PLUS else 0.11), _rect(x, 0, PLUS, he))
-            self._icone(s, "list-add-symbolic", x + (PLUS - 16) / 2, (he - 16) / 2, 16, encre)
+            s.append_color(_melange(fond, encre, 0.2 if self.survol == SUR_PLUS else 0.11), _rect(x, 0, self.plus_z, he))
+            self._icone(s, "list-add-symbolic", x + (self.plus_z - self.icone_z) / 2, (he - self.icone_z) / 2, self.icone_z, encre)
         s.append_color(_melange(fond, encre, 0.24), _rect(0, he - 1, w, 1))
 
     # -- repérage --
@@ -474,13 +478,13 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
 
     def _bord_en(self, x, y) -> int:
         """Colonne dont le bord droit est sous ce point, dans les titres."""
-        if y > self.entete or x < self.num - BORD or self._plus_en(x, y):
+        if y > self.entete or x < self.num - self.bord_z or self._plus_en(x, y):
             return -1
         c = self._x_contenu(x)
-        return next((i for i in range(len(self.largeurs)) if abs(self.gauches[i + 1] - c) <= BORD), -1)
+        return next((i for i in range(len(self.largeurs)) if abs(self.gauches[i + 1] - c) <= self.bord_z), -1)
 
     def _plus_en(self, x, y) -> bool:
-        return bool(self.tableau.sur_plus and self.specs and not self.tableau.capture and y <= self.entete and 0 <= x - self._x_plus() < PLUS)
+        return bool(self.tableau.sur_plus and self.specs and not self.tableau.capture and y <= self.entete and 0 <= x - self._x_plus() < self.plus_z)
 
     def _coin_en(self, x, y) -> bool:
         return bool(self.tableau.sur_recherche and not self.tableau.capture and y <= self.entete and x < self.num)
@@ -499,7 +503,7 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
     def rendre_visible(self, n, i):
         self._configurer()
         if i >= self.fc:
-            self.hadjustment.clamp_page(self.gauches[i] - self.fx, self.gauches[i + 1] - self.fx + (PLUS if self.tableau.sur_plus and i == len(self.largeurs) - 1 else 0))
+            self.hadjustment.clamp_page(self.gauches[i] - self.fx, self.gauches[i + 1] - self.fx + (self.plus_z if self.tableau.sur_plus and i == len(self.largeurs) - 1 else 0))
         if n is not None and n >= self.fl:
             self.vadjustment.clamp_page(n * self.hauteur - self.fy, (n + 1) * self.hauteur - self.fy)
 
@@ -622,7 +626,7 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
         if bouton == 1 and etat & Gdk.ModifierType.SHIFT_MASK:
             self._choisir_titres(self._plage(min(self.ancre, len(self.specs) - 1), i))
             return
-        fleche = bouton == 1 and x >= self._x(i) + self.largeurs[i] - FLECHE - 4
+        fleche = bouton == 1 and x >= self._x(i) + self.largeurs[i] - self.fleche_z - 4
         if fleche and t.sur_fleche:
             self.ouvrir_filtre(i)
             return
@@ -722,15 +726,15 @@ class Grille(Gtk.Widget, Gtk.Scrollable):
         if clavier or not self.specs:
             return False
         if self._plus_en(x, y):
-            bulle.set_text("Ajouter un champ (Ctrl++)")
+            bulle.set_text("Ajouter un champ (Ctrl+=)")
             return True
         if (i := self.colonne_en(x)) < 0:
             return False
-        layout, dispo = self.texte, self.largeurs[i] - 2 * MARGE
+        layout, dispo = self.texte, self.largeurs[i] - 2 * self.marge_z
         if y <= self.entete:
             nom, layout = self.specs[i][0], self.gras
             texte = "\n".join(filter(None, (nom, self.infos.get(nom))))
-            voir = nom in self.infos or self._largeur_texte(layout, nom) > dispo - FLECHE
+            voir = nom in self.infos or self._largeur_texte(layout, nom) > dispo - self.fleche_z
         else:
             n = self.ligne_en(y)
             if n < 0 or self.valeur(n, i) is None:

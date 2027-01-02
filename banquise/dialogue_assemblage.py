@@ -13,7 +13,7 @@ import sys
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
-from . import config
+from . import config, zoom
 from .affichage import cellule, nombre, taille
 from .choix import elargir
 from .client import Client
@@ -130,7 +130,7 @@ class VueAssemblage(Adw.Bin):
     # -- pages --------------------------------------------------------------------
 
     def _options(self):
-        boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, width_request=380)
+        boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, width_request=zoom.px(380))
         self.options = {}
         liste = _liste()
         for cle, titre, detail in (("fichier", "Nom du fichier d'origine", "Un champ « fichier », pour retrouver d'où vient une ligne"), ("ligne", "Numéro de ligne", "Un champ « ligne », le rang dans le fichier d'origine")):
@@ -161,7 +161,7 @@ class VueAssemblage(Adw.Bin):
         return page
 
     def _page_attente(self):
-        boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER, width_request=460)
+        boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER, width_request=zoom.px(460))
         self.etape = Gtk.Label(css_classes=["title-2"])
         self.progres = Gtk.ProgressBar()
         self.detail = Gtk.Label(css_classes=["dim-label", "numeric"])
@@ -181,7 +181,7 @@ class VueAssemblage(Adw.Bin):
         recherche = Gtk.SearchEntry(placeholder_text="Chercher un champ ou un titre", margin_start=9, margin_end=9, margin_top=9, margin_bottom=3)
         recherche.connect("search-changed", lambda *_: self.liste.invalidate_filter())
         self.liste.set_filter_func(lambda r: recherche.get_text().casefold() in r.mots)
-        gauche = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["panneau"], width_request=300)
+        gauche = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["panneau"], width_request=zoom.px(300))
         gauche.append(recherche)
         gauche.append(_defilant(self.liste, vexpand=True))
         self.fiche = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=15, margin_top=15, margin_bottom=15, margin_start=18, margin_end=18)
@@ -197,7 +197,7 @@ class VueAssemblage(Adw.Bin):
         # Fichiers
         self.liste_fichiers = Gtk.ListBox(css_classes=["navigation-sidebar"])
         self.liste_fichiers.connect("row-selected", lambda _l, r: r and self._regarder_fichiers(r.cle))
-        gauche = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["panneau"], width_request=300)
+        gauche = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["panneau"], width_request=zoom.px(300))
         gauche.append(_defilant(self.liste_fichiers, vexpand=True))
         self.fiche_fichiers = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=15, margin_top=15, margin_bottom=15, margin_start=18, margin_end=18)
         fichiers = Gtk.Paned(start_child=gauche, end_child=_defilant(self.fiche_fichiers), position=350, resize_start_child=False, shrink_start_child=False, shrink_end_child=False)
@@ -544,9 +544,9 @@ class VueAssemblage(Adw.Bin):
             bulle = Gtk.Popover()
             liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["navigation-sidebar"])
             recherche = Gtk.SearchEntry(placeholder_text="Chercher un champ")
-            boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, width_request=340)
+            boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, width_request=zoom.px(340))
             boite.append(recherche)
-            boite.append(_defilant(liste, min_content_height=340))
+            boite.append(_defilant(liste, min_content_height=zoom.px(340)))
             for nom, detail, cle in choix():
                 contenu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
                 contenu.append(Gtk.Label(label=nom, xalign=0, ellipsize=3))

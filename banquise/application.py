@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from gi.repository import Adw, Gdk, Gio, Gtk
+from gi.repository import Adw, Gio, Gtk
 
-from . import APP_ID, __version__
+from . import APP_ID, __version__, zoom
 from .fenetre import Fenetre
 from .plateforme import WINDOWS
 
@@ -22,9 +22,10 @@ CSS = """
 .tete-stats { padding: 6px 10px; background: var(--sidebar-bg-color); }
 .barre-formule { background: var(--sidebar-bg-color); padding: 7px 6px 7px 6px; }
 .barre-formule entry { background-color: var(--view-bg-color); }
-.panneau { background: var(--sidebar-bg-color); }
+.panneau { background: var(--sidebar-bg-color); min-width: 300px; }
 .tete-script { padding: 3px 6px 3px 12px; }
 .tete-script button { min-height: 26px; padding-top: 2px; padding-bottom: 2px; }
+.zone-trace { min-height: 135px; }
 .etape-liee { opacity: 0.75; font-style: italic; }
 .pied { background: var(--sidebar-bg-color); padding: 2px 6px 2px 9px; }
 .zone-croise { background: var(--view-bg-color); border: 1px solid color-mix(in srgb, var(--view-bg-color), var(--view-fg-color) 18%); border-radius: 8px; padding: 4px; }
@@ -32,7 +33,7 @@ CSS = """
 .champ-croise { background: color-mix(in srgb, var(--view-bg-color), var(--accent-bg-color) 14%); border-radius: 6px; padding: 3px 6px 3px 9px; margin: 2px; }
 .champ-croise:hover { background: color-mix(in srgb, var(--view-bg-color), var(--accent-bg-color) 26%); }
 .champ-croise.depot-avant { box-shadow: 0 -2px 0 0 var(--accent-bg-color); }
-.panneau-croise { background: var(--sidebar-bg-color); }
+.panneau-croise { background: var(--sidebar-bg-color); min-width: 300px; }
 .panneau-croise list { background: transparent; }
 .panneau-croise list > row { padding: 0 6px; min-height: 28px; }
 .vide-croise { background: var(--view-bg-color); }
@@ -59,8 +60,6 @@ CSS = """
 .famille-voir, .famille-travail { --famille: var(--accent-slate); }
 .famille-donnees { --famille: var(--accent-teal); }
 .famille-modules { --famille: var(--accent-yellow); }
-.menu-modules .titre-famille { font-size: 1em; }
-.menu-modules .explication { min-height: 2.7em; }
 .menu-modules .famille separator { margin: 4px 6px 4px 10px; background: color-mix(in srgb, transparent, var(--famille) 45%); }
 .famille button.retirer { margin-left: 0; padding: 4px 6px; }
 .famille button.retirer:not(:hover):not(:focus-visible) image { color: inherit; opacity: 0.55; }
@@ -82,7 +81,9 @@ CSS = """
 .barre-formule.teinte, .panneau-croise.teinte { box-shadow: inset 4px 0 0 0 var(--famille); }
 .famille button image.pastille { color: white; }
 .bandeau { background: color-mix(in srgb, var(--window-bg-color), var(--famille) 13%); border-radius: 12px; padding: 12px; box-shadow: inset 4px 0 0 0 var(--famille); }
-.pastille { background: var(--famille); color: white; border-radius: 9px; padding: 8px; }
+.pastille { background: var(--famille); color: white; border-radius: 9px; padding: 8px; -gtk-icon-size: 22px; }
+.reglette-zoom { padding: 2px 2px 2px 12px; }
+.reglette-zoom button { padding: 4px 8px; min-width: 24px; min-height: 24px; }
 .ligne-repetee { padding: 8px; }
 .choix-champs { padding: 7px; }
 .puce { background: color-mix(in srgb, var(--card-bg-color), var(--accent-bg-color) 20%); border-radius: 99px; padding: 2px 3px 2px 11px; }
@@ -107,7 +108,8 @@ scrolledwindow > scrollbar > range > trough > slider:hover { background-color: c
 RACCOURCIS = {
     "win.ouvrir": ["<Control>o"], "win.enregistrer": ["<Control>s"], "win.exporter": ["<Control>e"],
     "win.annuler": ["<Control>z"], "win.retablir": ["<Control><Shift>z"], "win.executer": ["F5"],
-    "win.operation::filtrer": ["<Control>f"], "win.filtre": ["<Control><Shift>f"], "win.formule": ["<Control>plus", "<Control>equal"],
+    "win.operation::filtrer": ["<Control>f"], "win.filtre": ["<Control><Shift>f"], "win.formule": ["<Control>equal"],
+    "app.zoom-plus": ["<Control>plus", "<Control>KP_Add"], "app.zoom-moins": ["<Control>minus", "<Control>KP_Subtract"], "app.zoom-normal": ["<Control>0", "<Control>KP_0"],
     "win.copier": ["<Control><Shift>c"], "win.nouveau": ["<Control>n"], "win.chercher-colonne": ["<Control>k"], **{f"win.travail-{i}": [f"<Control>{i}"] for i in range(1, 10)}, "app.quitter": ["<Control>q"],
 }
 
@@ -119,7 +121,7 @@ FLAGS = Gio.ApplicationFlags.HANDLES_OPEN | (Gio.ApplicationFlags.NON_UNIQUE if 
 class Application(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID, flags=FLAGS)
-        for nom, f in (("apropos", self._apropos), ("quitter", self._quitter)):
+        for nom, f in (("apropos", self._apropos), ("quitter", self._quitter), ("zoom-plus", lambda: zoom.changer(1)), ("zoom-moins", lambda: zoom.changer(-1)), ("zoom-normal", lambda: zoom.changer(0))):
             a = Gio.SimpleAction.new(nom, None)
             a.connect("activate", lambda _a, _p, f=f: f())
             self.add_action(a)
@@ -130,9 +132,7 @@ class Application(Adw.Application):
         Adw.Application.do_startup(self)
         if WINDOWS:
             Gtk.Settings.get_default().props.gtk_font_name = "Adwaita Sans 11"
-        style = Gtk.CssProvider()
-        style.load_from_string(CSS)
-        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        zoom.installer(CSS)
 
     def _fenetre(self) -> Fenetre:
         return self.props.active_window or Fenetre(application=self)

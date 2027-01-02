@@ -6,7 +6,7 @@ from datetime import date, datetime
 
 from gi.repository import Gdk, GLib, Gtk
 
-from . import formats, glisser, script
+from . import formats, glisser, script, zoom
 from .affichage import cellule, numerique
 from .choix import elargir
 from .filtre_colonne import FiltreColonne
@@ -118,7 +118,7 @@ class VoletCroise(Gtk.Box):
     """
 
     def __init__(self, combinaisons, choix, ecrire, actualiser, cacher):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, css_classes=["panneau-croise", "teinte", "famille-calculer"], width_request=300)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, css_classes=["panneau-croise", "teinte", "famille-calculer"])
         self.combinaisons, self.choix, self.ecrire, self.sur_actualiser = combinaisons, choix, ecrire, actualiser
         self.source, self.types, self.codes = "", {}, {}
         self.connu = None  # (table de départ, paramètres) de l'étape telle que le script la contient
@@ -214,7 +214,7 @@ class VoletCroise(Gtk.Box):
         self.champs.set_filter_func(lambda r: self.recherche.get_text().lower() in r.nom.lower())
         self.coches = {}
         self.champs.connect("row-activated", lambda _l, r: self.coches[r.nom].set_active(not self.coches[r.nom].get_active()))
-        dedans.append(Gtk.ScrolledWindow(child=self.champs, vexpand=True, min_content_height=112, hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False))
+        dedans.append(Gtk.ScrolledWindow(child=self.champs, vexpand=True, min_content_height=zoom.px(112), hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False))
         dedans.append(Gtk.Label(label="Faites glisser les champs entre les zones :", xalign=0, css_classes=["caption", "dim-label"]))
         grille = Gtk.Grid(column_spacing=8, row_spacing=6, column_homogeneous=True)
         self.boites = {}
@@ -223,7 +223,7 @@ class VoletCroise(Gtk.Box):
             tete.append(Gtk.Image(icon_name=icone))
             tete.append(Gtk.Label(label=titre, xalign=0, css_classes=["heading"]))
             liste = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-            cadre = Gtk.ScrolledWindow(child=liste, min_content_height=78, hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False, css_classes=["zone-croise"])
+            cadre = Gtk.ScrolledWindow(child=liste, min_content_height=zoom.px(78), hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False, css_classes=["zone-croise"])
             self._recevoir(cadre, liste, zone)
             tout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
             tout.append(tete)

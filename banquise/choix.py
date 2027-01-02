@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from gi.repository import Adw, Gdk, GLib, Gtk, Pango
 
-from . import glisser
+from . import glisser, zoom
 
 PUCES_MAX = 60  # au-delà, le reste est seulement compté
 
@@ -17,15 +17,15 @@ def elargir(w, details=None):
 
     Pour un `Gtk.DropDown` ou une `Adw.ComboRow` de textes, même si ses choix changent ensuite.
     """
-    details, connue = details or {}, [None, -1, 0]
+    details, connue = details or {}, [None, -1, 0, 0]
 
     def largeur(label):
         m = w.get_model()
         n = m.get_n_items() if m else 0
-        if connue[:2] != [m, n]:
+        if connue[:3] != [m, n, zoom.niveau()]:
             textes = sorted((m.get_item(i).get_string() for i in range(n)), key=len)[-40:]
-            connue[:] = [m, n, max((label.create_pango_layout(t).get_pixel_size()[0] for t in textes), default=0) + 2]
-        return connue[2]
+            connue[:] = [m, n, zoom.niveau(), max((label.create_pango_layout(t).get_pixel_size()[0] for t in textes), default=0) + 2]
+        return connue[3]
 
     def fabrique(liste):
         f = Gtk.SignalListItemFactory()
@@ -47,7 +47,7 @@ def elargir(w, details=None):
             nom, boite = item.get_item().get_string(), item.get_child()
             texte = boite.get_first_child()
             texte.set_label(nom)
-            voulue, maximum = largeur(texte), LARGEUR_LISTE if liste else LARGEUR_BOUTON
+            voulue, maximum = largeur(texte), zoom.px(LARGEUR_LISTE if liste else LARGEUR_BOUTON)
             texte.set_size_request(min(voulue, maximum), -1)
             texte.set_tooltip_text(nom if voulue > maximum and not liste else None)
             if liste:
@@ -102,7 +102,7 @@ class ChoixMultiple(Gtk.Box):
             self.append(Gtk.Label(label=aide, xalign=0, wrap=True, css_classes=["dim-label", "caption"]))
         cadre = Gtk.Box(spacing=6, css_classes=["card", "choix-champs"])
         self.puces = Adw.WrapBox(child_spacing=5, line_spacing=5, hexpand=True, valign=Gtk.Align.CENTER)
-        defilement = self.defilement = Gtk.ScrolledWindow(child=self.puces, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=150, hexpand=True)
+        defilement = self.defilement = Gtk.ScrolledWindow(child=self.puces, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=zoom.px(150), hexpand=True)
         cadre.append(defilement)
         self.bouton = Gtk.MenuButton(label="Choisir", always_show_arrow=True, valign=Gtk.Align.START)
         self.bouton.update_property([Gtk.AccessibleProperty.LABEL], [f"Choisir : {titre}"])
@@ -230,7 +230,7 @@ class ChoixMultiple(Gtk.Box):
         corps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         corps.append(tete)
         corps.append(Gtk.ScrolledWindow(
-            child=self.liste, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=330, min_content_width=380, overlay_scrolling=False
+            child=self.liste, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=zoom.px(330), min_content_width=zoom.px(380), overlay_scrolling=False
         ))
         self.bouton.set_popover(Gtk.Popover(child=corps))
 

@@ -6,7 +6,7 @@ import os
 
 from gi.repository import Adw, Gio, GLib, Gtk, GtkSource
 
-from . import config, modeles, modules, transformer
+from . import config, modeles, modules, transformer, zoom
 from .choix import deroulant
 from .formulaires import ListeCoches
 from .operations import identifiant, libelle_type
@@ -102,7 +102,7 @@ class FenetreRecevoir(_Fenetre):
         milieu = Gtk.Box(spacing=18, vexpand=True)
         corps.append(milieu)
         if len(self.recus) > 1:
-            liste = Gtk.ListBox(css_classes=["boxed-list"], valign=Gtk.Align.START, width_request=260)
+            liste = Gtk.ListBox(css_classes=["boxed-list"], valign=Gtk.Align.START, width_request=zoom.px(260))
             for r in self.recus:
                 coche = Gtk.CheckButton(active=r["garder"], sensitive=r["garder"], valign=Gtk.Align.CENTER)
                 coche.connect("toggled", self._cocher, r)
@@ -188,7 +188,7 @@ class FenetreRecevoir(_Fenetre):
         else:
             lire(r["fichiers"][0])
         self.fiche.append(tete)
-        self.fiche.append(Gtk.ScrolledWindow(child=vue, vexpand=True, overlay_scrolling=False, css_classes=["card"], min_content_height=160))
+        self.fiche.append(Gtk.ScrolledWindow(child=vue, vexpand=True, overlay_scrolling=False, css_classes=["card"], min_content_height=zoom.px(160)))
 
     def valider(self):
         faits = 0
@@ -250,7 +250,7 @@ class FenetreTransformer(_Fenetre):
         corps.append(b)
         corps.append(_etiquette("Ou collez le script ici :", "heading", margin_top=6))
         self.colle = _vue_code(True)
-        corps.append(Gtk.ScrolledWindow(child=self.colle, vexpand=True, overlay_scrolling=False, css_classes=["card"], min_content_height=220))
+        corps.append(Gtk.ScrolledWindow(child=self.colle, vexpand=True, overlay_scrolling=False, css_classes=["card"], min_content_height=zoom.px(220)))
         suite = Gtk.Button(label="Continuer", halign=Gtk.Align.END, sensitive=False)
         suite.connect("clicked", lambda *_: self._charger(_contenu(self.colle)))
         self.colle.get_buffer().connect("changed", lambda t: suite.set_sensitive(t.get_char_count() > 0))
@@ -277,7 +277,7 @@ class FenetreTransformer(_Fenetre):
         droite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         droite.append(self.titre_code)
         droite.append(Gtk.ScrolledWindow(child=self.code, vexpand=True, overlay_scrolling=False))
-        return Gtk.Paned(start_child=_defilant(self.gauche, width_request=420), end_child=droite, position=560, shrink_start_child=False, shrink_end_child=False)
+        return Gtk.Paned(start_child=_defilant(self.gauche, width_request=zoom.px(420)), end_child=droite, position=560, shrink_start_child=False, shrink_end_child=False)
 
     def _choisir(self):
         filtre = Gtk.FileFilter(name="Scripts Python")

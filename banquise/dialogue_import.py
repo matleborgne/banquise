@@ -7,7 +7,7 @@ import threading
 
 from gi.repository import Adw, GLib, Gtk
 
-from . import conversion, importer, sources
+from . import conversion, importer, sources, zoom
 from .affichage import numerique, taille
 from .choix import elargir
 from .decoupe import Decoupe
@@ -94,13 +94,13 @@ class DialogueImport(FenetreOutil):
         defil = Gtk.ScrolledWindow(child=self.corps, hscrollbar_policy=Gtk.PolicyType.NEVER, overlay_scrolling=False, hexpand=True)
 
         self.apercu = Tableau(types=False)
-        self.apercu.set_size_request(300, 160)
+        self.apercu.set_size_request(zoom.px(300), zoom.px(160))
         self.decoupe = Decoupe(self._coupes_changees)
         aide = Gtk.Label(label="Cliquez entre deux caractères pour couper, glissez un trait pour le déplacer, cliquez dessus pour le retirer.", xalign=0, ellipsize=3,
                          css_classes=["caption", "dim-label"], margin_start=9, margin_end=9, margin_top=6, margin_bottom=6)
         self.zone_decoupe = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.zone_decoupe.append(aide)
-        self.zone_decoupe.append(Gtk.ScrolledWindow(child=self.decoupe, vexpand=True, min_content_height=150, overlay_scrolling=False))
+        self.zone_decoupe.append(Gtk.ScrolledWindow(child=self.decoupe, vexpand=True, min_content_height=zoom.px(150), overlay_scrolling=False))
         droite = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL, start_child=self.zone_decoupe, end_child=self.apercu, shrink_start_child=False, shrink_end_child=False, position=380)
         # Réglages à gauche, aperçu à droite : les deux profitent d'une grande fenêtre.
         cotes = Gtk.Paned(start_child=defil, end_child=droite, shrink_start_child=False, shrink_end_child=False, position=540)

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from gi.repository import Adw, Gdk, Graphene, Gtk, Pango
 
+from . import zoom
+
 REGLE = 22  # hauteur de la règle graduée
 MARGE = 8
 PRISE = 6  # pixels autour d'un trait pour l'attraper
@@ -27,8 +29,7 @@ class Decoupe(Gtk.Widget):
         self.texte.set_font_description(Pango.FontDescription.from_string("Monospace 10"))
         self.petit = self.create_pango_layout("0")
         self.petit.set_font_description(Pango.FontDescription.from_string("Sans 7"))
-        self.texte.set_text("0" * 100, -1)
-        self.pas, self.haut = self.texte.get_size()[0] / Pango.SCALE / 100, self.texte.get_pixel_size()[1] + 2
+        self._mesurer()
         tirer = Gtk.GestureDrag()
         tirer.connect("drag-begin", self._debut)
         tirer.connect("drag-update", self._tirer)
@@ -45,6 +46,15 @@ class Decoupe(Gtk.Widget):
         self.connect("notify::has-focus", lambda *_: self.queue_draw())
         self.update_property([Gtk.AccessibleProperty.LABEL], ["Découpe des colonnes : flèches pour se placer, Entrée pour poser ou retirer un trait"])
 
+    def _mesurer(self):
+        """Les tailles suivent le zoom."""
+        self.police = self.get_pango_context().get_serial()
+        for t in (self.texte, self.petit):
+            t.context_changed()
+        self.texte.set_text("0" * 100, -1)
+        self.pas, self.haut = self.texte.get_size()[0] / Pango.SCALE / 100, self.texte.get_pixel_size()[1] + 2
+        self.regle = zoom.px(REGLE)
+
     @property
     def largeur(self) -> int:
         """Nombre de caractères de la ligne la plus longue."""
@@ -56,10 +66,12 @@ class Decoupe(Gtk.Widget):
         self.queue_draw()
 
     def do_measure(self, sens, _pour):
+        if self.police != self.get_pango_context().get_serial():
+            self._mesurer()
         if sens == Gtk.Orientation.HORIZONTAL:
             n = int(2 * MARGE + self.largeur * self.pas) + 1
         else:
-            n = REGLE + len(self.lignes) * self.haut + 4
+            n = self.regle + len(self.lignes) * self.haut + 4
         return n, n, -1, -1
 
     def _x(self, c) -> float:
@@ -154,19 +166,19 @@ class Decoupe(Gtk.Widget):
         bande.alpha = 0.09
         bornes = [*self.coupes, self.largeur]
         for i in range(0, len(self.coupes), 2):  # une colonne sur deux est teintée
-            rect(self._x(bornes[i]), REGLE, (bornes[i + 1] - bornes[i]) * self.pas, h, bande)
-        rect(0, REGLE - 1, w, 1, couleur("#808080", 0.4))
+            rect(self._x(bornes[i]), self.regle, (bornes[i + 1] - bornes[i]) * self.pas, h, bande)
+        rect(0, self.regle - 1, w, 1, couleur("#808080", 0.4))
         for c in range(0, self.largeur + 1, 5):
-            rect(self._x(c), REGLE - (8 if c % 10 == 0 else 4), 1, 7 if c % 10 == 0 else 3, pale)
+            rect(self._x(c), self.regle - (8 if c % 10 == 0 else 4), 1, 7 if c % 10 == 0 else 3, pale)
             if c % 10 == 0:
                 ecrire(self.petit, str(c), self._x(c) + 3, 2, pale)
         for n, ligne in enumerate(self.lignes):
-            ecrire(self.texte, ligne, MARGE, REGLE + n * self.haut + 2, pale if n < self.sautees else encre)
+            ecrire(self.texte, ligne, MARGE, self.regle + n * self.haut + 2, pale if n < self.sautees else encre)
         for c in self.coupes[1:]:
             rect(self._x(c) - 1, 4, 2, h, accent)
             rect(self._x(c) - 4, 4, 8, 8, accent)
         if self.survol > 0 and self.survol not in self.coupes and self.pris is None:
-            rect(self._x(self.survol), REGLE, 1, h, pale)
+            rect(self._x(self.survol), self.regle, 1, h, pale)
         if self.has_focus():
-            rect(self._x(self.curseur) - 3, REGLE - 5, 6, 5, encre)
+            rect(self._x(self.curseur) - 3, self.regle - 5, 6, 5, encre)
 

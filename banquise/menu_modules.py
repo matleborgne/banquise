@@ -7,7 +7,7 @@ import shutil
 
 from gi.repository import Gio, GLib, Gtk
 
-from . import dialogue_modules, modeles, modules
+from . import dialogue_modules, modeles, modules, zoom
 from .menus import bloc as groupe
 from .travaux import Travail
 from .vue_module import VueModule
@@ -69,29 +69,30 @@ class Modules:
         corps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         colonnes = Gtk.Box(spacing=6, homogeneous=True)
         corps.append(colonnes)
+        gauche = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         for genre, titre in modules.GENRES.items():
-            colonnes.append(self._colonne(genre, titre))
-        communs, rang = groupe("modules", "Modules, scripts et modèles"), Gtk.Box(homogeneous=True)
+            gauche.append(self._sorte(genre, titre))
+        colonnes.append(Gtk.ScrolledWindow(child=gauche, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, propagate_natural_width=True, max_content_height=zoom.px(520)))
+        communs = groupe("modules", "Ajouter et partager")
         for action, titre, icone, aide in COMMUNS:
-            self._entree(rang, titre, icone, aide, action)
-        communs.append(rang)
-        corps.append(communs)
-        self.aide = Gtk.Label(xalign=0, yalign=0, wrap=True, lines=2, width_chars=24, max_width_chars=70, css_classes=["caption", "dim-label", "aide-menu"])
+            self._entree(communs, titre, icone, aide, action)
+        droite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        droite.append(communs)
+        colonnes.append(droite)
+        self.aide = Gtk.Label(xalign=0, yalign=0, wrap=True, lines=2, width_chars=24, max_width_chars=48, css_classes=["caption", "dim-label", "aide-menu"])
         corps.append(self.aide)
         self.bulle.set_child(corps)
 
-    def _colonne(self, genre, titre):
+    def _sorte(self, genre, titre):
         """Une sorte de module : ceux que l'on a, puis de quoi en faire un autre."""
-        bloc, liste = groupe("modules", titre), Gtk.Box(orientation=Gtk.Orientation.VERTICAL, width_request=276)
-        bloc.append(Gtk.Label(label=modules.EXPLICATIONS[genre], xalign=0, yalign=0, wrap=True, lines=2, width_chars=26, max_width_chars=30, css_classes=["dim-label", "caption", "vide", "explication"]))
+        bloc = groupe("modules", titre)
         siens = [f for f in self.fiches if f.genre == genre]
         for f in siens:
             accord = self.accords[f.chemin]
             aide = f.aide or modules.EXPLICATIONS[genre] if accord else f.erreur or "Ce module vient d'arriver ou a changé : lisez son code avant de l'utiliser"
-            self._entree(liste, f.titre, ICONES[genre], aide, "win.module", os.path.basename(f.chemin), "" if accord else "en erreur" if f.erreur else "à vérifier", f)
+            self._entree(bloc, f.titre, ICONES[genre], aide, "win.module", os.path.basename(f.chemin), "" if accord else "en erreur" if f.erreur else "à vérifier", f)
         if not siens:
-            liste.append(Gtk.Label(label="Aucun pour l'instant", xalign=0, css_classes=["dim-label", "vide"]))
-        bloc.append(Gtk.ScrolledWindow(child=liste, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=340, vexpand=True))
+            bloc.append(Gtk.Label(label="Aucun pour l'instant", xalign=0, css_classes=["dim-label", "vide"]))
         if genre in CREER:
             bloc.append(Gtk.Separator())
             action, nom, icone, aide = CREER[genre]

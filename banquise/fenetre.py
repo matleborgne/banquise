@@ -8,7 +8,23 @@ import shutil
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, GtkSource
 
-from . import actions, config, dialogue_assemblage, extraits, formats, glisser, importer, menu_modules, menu_valeur, menus, modules, remonter, script, sources
+from . import (
+    actions,
+    config,
+    dialogue_assemblage,
+    extraits,
+    formats,
+    glisser,
+    importer,
+    menu_modules,
+    menu_valeur,
+    menus,
+    modules,
+    remonter,
+    script,
+    sources,
+    zoom,
+)
 from .actions import Entree, Menu, trouver
 from .affichage import cellule, correspond, duree, nombre, taille, tsv
 from .ajout_source import AjoutSource
@@ -80,6 +96,7 @@ class Fenetre(Adw.ApplicationWindow):
         self._construire()
         self.modules.relire()
         self.connect("close-request", self._fermer)
+        zoom.suivre_molette(self)
         depot = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
         depot.connect("drop", lambda _d, v, _x, _y: not self.outils and self.travaux.courant == "donnees" and [self.ouvrir(f.get_path()) for f in v.get_files()] and True)
         self.add_controller(depot)
@@ -152,10 +169,17 @@ class Fenetre(Adw.ApplicationWindow):
         entete.pack_start(Gtk.Button(icon_name="edit-undo-symbolic", action_name="win.annuler", tooltip_text="Annuler (Ctrl+Z)"))
         entete.pack_start(Gtk.Button(icon_name="edit-redo-symbolic", action_name="win.retablir", tooltip_text="Rétablir (Ctrl+Maj+Z)"))
         menu = Gio.Menu()
+        rang = Gio.MenuItem.new(None, None)
+        rang.set_attribute_value("custom", GLib.Variant("s", "zoom"))
+        section = Gio.Menu()
+        section.append_item(rang)
+        menu.append_section(None, section)
         menu.append("Exécuter à nouveau", "win.executer")
         menu.append("Préférences", "win.preferences")
         menu.append("À propos de Banquise", "app.apropos")
-        entete.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, tooltip_text="Menu principal", primary=True))
+        principal = Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, tooltip_text="Menu principal", primary=True)
+        principal.get_popover().add_child(zoom.reglette(), "zoom")
+        entete.pack_end(principal)
         self.voir_script = Gtk.ToggleButton(icon_name="utilities-terminal-symbolic", active=True, tooltip_text="Afficher la trace : chaque étape, écrite en Python")
         self.voir_etapes = Gtk.ToggleButton(icon_name="view-list-symbolic", active=True, tooltip_text="Afficher les étapes")
         self.voir_champs = Gtk.ToggleButton(icon_name="view-grid-symbolic", active=True, visible=False, tooltip_text="Afficher les champs du tableau croisé")
@@ -239,7 +263,7 @@ class Fenetre(Adw.ApplicationWindow):
         touches = Gtk.EventControllerKey()
         touches.connect("key-pressed", self._touche_etape)
         self.liste.add_controller(touches)
-        self.panneau = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, width_request=300, css_classes=["panneau"])
+        self.panneau = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["panneau"])
         self.panneau.append(Gtk.Label(label="Étapes", xalign=0, css_classes=["heading"], margin_start=12, margin_top=10, margin_bottom=6))
         self.panneau.append(Gtk.ScrolledWindow(child=self.liste, vexpand=True, overlay_scrolling=False, hscrollbar_policy=Gtk.PolicyType.NEVER))
         haut = self.haut = Gtk.Paned(start_child=zone, end_child=self.panneau, resize_end_child=False, shrink_end_child=False, shrink_start_child=False)
@@ -266,7 +290,7 @@ class Fenetre(Adw.ApplicationWindow):
         self.zone_message.append(self.message)
         self.zone_message.append(self.corriger)
         self.sortie = Gtk.Label(xalign=0, yalign=0, selectable=True, css_classes=["monospace"], margin_start=12, margin_top=6, margin_end=12, margin_bottom=6)
-        self.zone_sortie = Gtk.ScrolledWindow(child=self.sortie, visible=False, propagate_natural_height=True, max_content_height=140)
+        self.zone_sortie = Gtk.ScrolledWindow(child=self.sortie, visible=False, propagate_natural_height=True, max_content_height=zoom.px(140))
         bloc = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         bloc.append(Gtk.Separator())
         self.titre_script = Gtk.Label(xalign=0, hexpand=True, ellipsize=3, css_classes=["caption", "dim-label"])
@@ -278,7 +302,7 @@ class Fenetre(Adw.ApplicationWindow):
         tete.append(self.titre_script)
         tete.append(self.bouton_refactoriser)
         bloc.append(tete)
-        bloc.append(Gtk.ScrolledWindow(child=self.vue, vexpand=True, overlay_scrolling=False, min_content_height=90))
+        bloc.append(Gtk.ScrolledWindow(child=self.vue, vexpand=True, overlay_scrolling=False, css_classes=["zone-trace"]))
         bloc.append(self.zone_message)
         bloc.append(self.zone_sortie)
         self.paned = Gtk.Paned(
