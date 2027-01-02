@@ -170,11 +170,14 @@ Le menu « Modules » contient ce que vous ajoutez. Il y en a de trois sortes.
 | Modèle | Des étapes prêtes à l'emploi, à poser sur une table. Chacune reste modifiable. | un fichier `.py` |
 | Module complet | Une fonction en plus, avec sa propre vue. | un `.zip`, ou son dossier |
 
+Chaque sorte a sa couleur, dans le menu, dans ses fenêtres et dans la liste des étapes : orangé pour un script, vert olive pour un modèle, jaune pour un module complet.
+
 ![Le menu Modules](images/modules.png)
 
 - **Ajouter un module reçu** : par le menu, ou en glissant le fichier dans la fenêtre. Un module est un programme, il peut donc agir sur vos fichiers. L'application montre son code et ce qu'elle y repère (accès aux fichiers, à internet, à d'autres programmes) avant de l'ajouter, et ne lance rien sans votre accord. Ce repérage n'est pas une garantie : n'ajoutez que des modules de personnes en qui vous avez confiance. Si le fichier change ensuite, l'accord est redemandé.
 - **Transformer un script Python** : un script qui ouvre un fichier avec Polars, le travaille et enregistre le résultat devient un script du menu. L'ouverture est remplacée par la table affichée, et ses constantes et ses champs deviennent des réglages. Un script écrit avec pandas doit d'abord être réécrit avec Polars.
 - **Faire un modèle** garde les étapes de l'onglet, sans aucune donnée. Sur une table dont les champs portent d'autres noms, l'application propose les correspondances.
+- **Retirer** : la poubelle au bout de chaque ligne du menu. Après confirmation, le module va dans la corbeille de l'ordinateur.
 - **Gérer et partager** : créer le fichier à envoyer, modifier, retirer.
 
 Une étape faite avec un script en garde une copie dans le travail : il se rejoue ailleurs, même sans le module, et une nouvelle version ne change pas un ancien travail. Les modules sont dans `~/.local/share/banquise/modules` sous Linux, et à côté des réglages sous Windows.

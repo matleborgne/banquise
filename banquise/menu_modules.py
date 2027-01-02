@@ -5,9 +5,11 @@ from __future__ import annotations
 import os
 import shutil
 
-from gi.repository import Gio, GLib, Gtk
+from gi.repository import Adw, Gio, GLib, Gtk
 
 from . import dialogue_modules, modeles, modules
+from .menus import bloc as groupe
+from .script import nom_libre
 from .travaux import Travail
 from .vue_module import VueModule
 
@@ -24,6 +26,8 @@ OUTILS = [
 
 class Modules:
     """Les modules d'une fenêtre : son menu, et ce que chaque entrée fait."""
+
+    ICONES = ICONES
 
     def __init__(self, fenetre):
         self.fenetre, self.fiches, self.accords, self.vues = fenetre, [], {}, {}
@@ -71,43 +75,51 @@ class Modules:
         self.aide = Gtk.Label(xalign=0, yalign=0, wrap=True, lines=2, width_chars=24, max_width_chars=70, css_classes=["caption", "dim-label", "aide-menu"])
         corps.append(self.aide)
         for genre, titre in modules.GENRES.items():
-            bloc = self._bloc(titre)
+            bloc = groupe(genre, titre)
             siens = [f for f in self.fiches if f.genre == genre]
             for f in siens:
                 accord = self.accords[f.chemin]
                 aide = f.aide or modules.EXPLICATIONS[genre]
-                self._entree(bloc, f.titre, ICONES[genre], aide if accord else f.erreur or "Ce module vient d'arriver ou a changé : lisez son code avant de l'utiliser", "win.module", os.path.basename(f.chemin), "" if accord else "en erreur" if f.erreur else "à vérifier")
+                self._entree(bloc, f.titre, ICONES[genre], aide if accord else f.erreur or "Ce module vient d'arriver ou a changé : lisez son code avant de l'utiliser", "win.module", os.path.basename(f.chemin), "" if accord else "en erreur" if f.erreur else "à vérifier", f)
             if not siens:
                 bloc.append(Gtk.Label(label=f"{VIDES[genre]}. {modules.EXPLICATIONS[genre]}.", xalign=0, wrap=True, max_width_chars=36, css_classes=["dim-label", "caption", "vide"]))
             gauche.append(bloc)
-        bloc = self._bloc("Ajouter et partager")
+        bloc = groupe("voir", "Ajouter et partager")
         for action, titre, icone, aide in OUTILS:
             self._entree(bloc, titre, icone, aide, action)
         droite.append(bloc)
         self.bulle.set_child(corps)
 
-    def _bloc(self, titre):
-        bloc = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["famille", "famille-modules"], accessible_role=Gtk.AccessibleRole.GROUP)
-        bloc.update_property([Gtk.AccessibleProperty.LABEL], [titre])
-        bloc.append(Gtk.Label(label=titre, xalign=0, css_classes=["titre-famille"]))
-        return bloc
-
-    def _entree(self, bloc, titre, icone, aide, action, cible=None, etat=""):
+    def _entree(self, bloc, titre, icone, aide, action, cible=None, etat="", fiche=None):
         ligne = Gtk.Box(spacing=9)
         ligne.append(Gtk.Image(icon_name=icone))
         ligne.append(Gtk.Label(label=titre, xalign=0, hexpand=True, ellipsize=3, max_width_chars=32))
         if etat:
             ligne.append(Gtk.Label(label=etat, css_classes=["etiquette-etat"]))
-        b = Gtk.Button(child=ligne, css_classes=["flat"])
+        b = Gtk.Button(child=ligne, css_classes=["flat"], hexpand=True)
         if cible is not None:
             b.set_action_target_value(GLib.Variant("s", cible))
         b.set_action_name(action)
+        self._expliquer(b, aide)
+        if fiche is None:
+            bloc.append(b)
+            return
+        rang = Gtk.Box()
+        rang.append(b)
+        poubelle = Gtk.Button(icon_name="user-trash-symbolic", css_classes=["flat", "retirer"], tooltip_text="Retirer")
+        poubelle.update_property([Gtk.AccessibleProperty.LABEL], [f"Retirer : {titre}"])
+        self._expliquer(poubelle, f"Retirer « {titre} » de l'application, après confirmation")
+        poubelle.connect("clicked", lambda *_: self.retirer(fiche, self.fenetre, lambda reste: self.fenetre.dire(reste or f"« {titre} » est dans la corbeille")))
+        rang.append(poubelle)
+        bloc.append(rang)
+
+    def _expliquer(self, b, aide):
+        """Ferme le menu au clic, et dit en bas du menu ce que fait ce bouton."""
         b.connect("clicked", lambda *_: self.bulle.popdown())
         b.update_property([Gtk.AccessibleProperty.DESCRIPTION], [aide])
         for c in (Gtk.EventControllerMotion(), Gtk.EventControllerFocus()):
             c.connect("enter", lambda *_: self.aide.set_label(aide))
             b.add_controller(c)
-        bloc.append(b)
 
     # -- utiliser --
 
@@ -250,6 +262,39 @@ class Modules:
 
     def recevoir(self, chemins, ensuite=None, finir=None):
         dialogue_modules.FenetreRecevoir(self, chemins, ensuite, finir).ouvrir_sur(self.fenetre)
+
+    # -- retirer --
+
+    def retirer(self, f, parent, ensuite):
+        """Demande confirmation, puis met le module à la corbeille. `ensuite` reçoit une phrase si tout ne s'est pas passé comme annoncé."""
+        d = Adw.AlertDialog(heading=f"Retirer « {f.titre} » ?", body="Il quitte le menu et va dans la corbeille. Les travaux qui se servent d'un script ou d'un modèle fonctionnent toujours.")
+        d.add_response("non", "Annuler")
+        d.add_response("oui", "Retirer")
+        d.set_response_appearance("oui", Adw.ResponseAppearance.DESTRUCTIVE)
+        d.set_close_response("non")
+
+        def repondre(_d, reponse):
+            if reponse == "oui":
+                reste = self._jeter(f)
+                self.relire()
+                ensuite(reste)
+
+        d.connect("response", repondre)
+        d.present(parent)
+
+    def _jeter(self, f) -> str:
+        try:
+            Gio.File.new_for_path(f.chemin).trash(None)
+            return ""
+        except GLib.Error:
+            pass
+        # Sans corbeille, sur une clé USB par exemple, le module est gardé à côté, hors du menu.
+        try:
+            reste = nom_libre(f"_{os.path.basename(f.chemin)}", os.listdir(modules.dossier()))
+            shutil.move(f.chemin, os.path.join(modules.dossier(), reste))
+        except OSError as e:
+            return f"Impossible de retirer ce module : {e.strerror or e}"
+        return f"Pas de corbeille ici : le module est gardé sous le nom {reste}"
 
     # -- vie de la fenêtre --
 

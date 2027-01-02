@@ -504,7 +504,7 @@ class Formulaire(FenetreOutil):
         hauteur = {"correspondance": 690, "reperer": 860, "regrouper": 660, "vers_long": 720, "colonne": 660, "joindre": 640}.get(op.id, min(330 + 56 * len(op.champs), 720) if op.id.startswith("module:") else 520)
         super().__init__(op.titre, 760, hauteur, f"formulaire_{'module' if op.id.startswith('module:') else op.id}2")
         self.module = op.id.startswith("module:")
-        famille, action = ("modules", actions.Action(op.id, op.titre, op.icone, op.fiche.aide or op.titre)) if self.module else actions.trouver(op.id)
+        famille, action = ("script", actions.Action(op.id, op.titre, op.icone, op.fiche.aide or op.titre)) if self.module else actions.trouver(op.id)
         teinter(self, famille)
         self.op, self.table, self.tables = op, table, tables
         self.verifier, self.valeurs, self.valider = verifier, valeurs, valider

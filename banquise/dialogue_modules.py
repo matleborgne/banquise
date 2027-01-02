@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 
 from gi.repository import Adw, Gio, GLib, Gtk, GtkSource
 
@@ -56,9 +55,9 @@ def _contenu(vue) -> str:
 class _Fenetre(FenetreOutil):
     """Une fenêtre à la couleur des modules, avec son bouton principal et un message en bas."""
 
-    def __init__(self, titre, largeur, hauteur, cle, principal=None):
+    def __init__(self, titre, largeur, hauteur, cle, principal=None, famille="modules"):
         super().__init__(titre, largeur, hauteur, cle)
-        teinter(self, "modules")
+        teinter(self, famille)
         self.vue = Adw.ToolbarView(bottom_bar_style=Adw.ToolbarStyle.RAISED)
         self.bouton = None
         if principal:
@@ -227,7 +226,7 @@ class FenetreTransformer(_Fenetre):
     """
 
     def __init__(self, menu, chemin=None, fiche: modules.Fiche | None = None):
-        super().__init__("Modifier un module" if fiche else "Transformer un script Python", 1180, 780, "module_transformer", "Enregistrer")
+        super().__init__("Modifier un module" if fiche else "Transformer un script Python", 1180, 780, "module_transformer", "Enregistrer", fiche.genre if fiche else modules.SCRIPT)
         self.menu, self.installee, self.analyse = menu, fiche, None
         self._attente, self._auto = 0, False
         self.pages = Gtk.Stack()
@@ -516,7 +515,7 @@ class FenetreModele(_Fenetre):
     """Garder les étapes d'un onglet pour d'autres tables."""
 
     def __init__(self, menu, matiere, table, colonnes):
-        super().__init__("Faire un modèle", 720, 700, "module_modele", "Enregistrer")
+        super().__init__("Faire un modèle", 720, 700, "module_modele", "Enregistrer", modules.MODELE)
         self.menu, self.matiere, self.colonnes = menu, matiere, colonnes
         corps = _corps()
         corps.append(bandeau("view-list-bullet-symbolic", "Un modèle garde des étapes, sans aucune donnée. Posées sur une autre table, elles redeviennent des étapes ordinaires, que l'on peut modifier une à une."))
@@ -573,7 +572,7 @@ class FenetreCorrespondance(_Fenetre):
     """Dire quels champs de la table jouent le rôle de ceux que le modèle attend."""
 
     def __init__(self, fiche, table, colonnes, manquent, faire):
-        super().__init__(fiche.titre, 640, 520, "module_correspondance", "Appliquer")
+        super().__init__(fiche.titre, 640, 520, "module_correspondance", "Appliquer", modules.MODELE)
         self.faire, self.listes = faire, {}
         corps = _corps()
         corps.append(bandeau("view-list-bullet-symbolic", fiche.aide or "Ajoute les étapes de ce modèle à la table"))
@@ -636,6 +635,7 @@ class FenetreGerer(_Fenetre):
     def _ligne(self, f):
         accord = self.menu.accords[f.chemin]
         ligne = Adw.ActionRow(title=GLib.markup_escape_text(f.titre), subtitle=GLib.markup_escape_text(f.erreur or " · ".join(filter(None, (f.aide, f.auteur)))), subtitle_lines=3)
+        ligne.add_prefix(Gtk.Image(icon_name=self.menu.ICONES[f.genre], valign=Gtk.Align.CENTER, css_classes=["pastille", f"famille-{f.genre}"]))
 
         def bouton(icone, aide, faire):
             b = Gtk.Button(icon_name=icone, tooltip_text=aide, css_classes=["flat"], valign=Gtk.Align.CENTER)
@@ -679,20 +679,9 @@ class FenetreGerer(_Fenetre):
         Gtk.FileDialog(title="Partager ce module", initial_name=nom).save(self, None, choisi)
 
     def _retirer(self, f):
-        d = Adw.AlertDialog(heading=f"Retirer « {f.titre} » ?", body="Il quitte le menu et va dans la corbeille. Les travaux qui s'en servent fonctionnent toujours.")
-        d.add_response("non", "Annuler")
-        d.add_response("oui", "Retirer")
-        d.set_response_appearance("oui", Adw.ResponseAppearance.DESTRUCTIVE)
-        d.set_close_response("non")
-        d.connect("response", lambda _d, r: r == "oui" and self._jeter(f))
-        d.present(self)
+        def ensuite(reste):
+            if reste:
+                self._dire(reste)
+            self._remplir()
 
-    def _jeter(self, f):
-        try:
-            Gio.File.new_for_path(f.chemin).trash(None)
-        except GLib.Error:
-            # Sans corbeille, sur une clé USB par exemple, le module est gardé à côté, hors du menu.
-            reste = nom_libre(f"_{os.path.basename(f.chemin)}", os.listdir(modules.dossier()))
-            shutil.move(f.chemin, os.path.join(modules.dossier(), reste))
-            self._dire(f"Pas de corbeille ici : le module est gardé sous le nom {reste}")
-        self._remplir()
+        self.menu.retirer(f, self, ensuite)
