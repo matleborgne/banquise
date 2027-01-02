@@ -146,7 +146,7 @@ def colonne(nom: str, dtype: str, filtree: bool, figee: bool, masquees: bool, co
             ("calculer", [entree("regrouper", titre="Regrouper par ce champ", sous=regrouper), e("formule", "Ajouter un champ à partir de lui…")]),
         ],
         [
-            ("combiner", [e("correspondance")]),
+            ("combiner", [e("correspondance"), e("reperer")]),
             ("organiser", [e("renommer"), e("supprimer", "Supprimer")]),
             ("voir", [
                 e("stats"), *([e("format")] if formats.genre(dtype) else []), e("liberer", "Ne plus figer") if figee else e("figer"), e("figer-jusqu", "Figer jusqu'à ce champ"),
@@ -178,6 +178,7 @@ def selection(noms: list[str], colonnes: list, figees: list[str]) -> Menu:
             ]),
         ],
         [
+            ("combiner", [e("reperer")]),
             ("organiser", [e("renommer"), e("garder", "Garder seulement ces champs"), e("supprimer", "Supprimer ces champs"), e("long", "Mettre ces champs en lignes…")]),
             ("voir", [
                 e("stats"), *([e("format")] if len(genres) == 1 and None not in genres else []), e("liberer", "Ne plus figer") if set(noms) <= set(figees) else e("figer"),

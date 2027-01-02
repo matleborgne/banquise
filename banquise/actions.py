@@ -106,7 +106,7 @@ TABLE = [
 CHAMP = [
     [
         ("calculer", [_op("colonne", "Un nouveau champ, calculé par une formule comme dans Excel")]),
-        ("combiner", [_op("correspondance", "Chercher dans une autre table, comme RECHERCHEV")]),
+        ("combiner", [_op("correspondance", "Chercher dans une autre table, comme RECHERCHEV"), _op("reperer", "Retrouver dans des libellés tous les textes d'une autre table : un RECHERCHEV partiel, qui va jusqu'au bout de la liste", titre="Chercher une liste dans un texte…")]),
         ("nettoyer", [
             _op("convertir", "Passer en texte, en nombre, en date…"),
             Action("remplir", "Remplir les vides…", "insert-text-symbolic", "Mettre une valeur là où il n'y en a pas"),

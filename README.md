@@ -53,7 +53,7 @@ Dans le traitement de données, trois menus rangent les actions selon ce sur quo
 
 - **Fichiers** : ouvrir, assembler de nombreux fichiers en une table, enregistrer la trace.
 - **Table** : ce qui agit sur les lignes ou sur toute la table. Filtrer, trier, supprimer les doublons, regrouper, tableau croisé, joindre, empiler, choisir les champs…
-- **Champ** : ce qui agit sur un ou plusieurs champs. Cliquez d'abord sur leur titre, et le menu rappelle sur lesquels il agit. Ajouter un champ, ramener une valeur, changer le type, remplir les vides, renommer, supprimer, statistiques, format, figer, masquer.
+- **Champ** : ce qui agit sur un ou plusieurs champs. Cliquez d'abord sur leur titre, et le menu rappelle sur lesquels il agit. Ajouter un champ, ramener une valeur, chercher une liste dans un texte, changer le type, remplir les vides, renommer, supprimer, statistiques, format, figer, masquer.
 
 La couleur d'un groupe indique le type d'action : bleu pour trier et filtrer, orange pour nettoyer, vert pour calculer et résumer, violet pour combiner des tables, rose pour organiser les champs, gris pour ce qui ne change pas les données. Chaque étape, à droite, porte la couleur de son action. La fenêtre qui s'ouvre aussi, et le clic droit range ses actions de la même façon. Le bas du menu explique l'action survolée.
 
@@ -98,6 +98,19 @@ Dans ces fenêtres, « Choisir » ouvre une liste à cocher, avec une recherche.
 - **Enregistrer la trace** (Ctrl+S) écrit dans un fichier `.py` la trace de toutes les tables, avec leurs vrais noms.
 - **Exporter** (Ctrl+E) : la table affichée en Excel, CSV ou Parquet, seulement les lignes affichées, ou plusieurs tables dans un classeur Excel. « Copier » permet de coller dans un tableur (Ctrl+Maj+C).
 - Ctrl+Z annule n'importe quelle action, car tout est dans la trace. Si elle concerne une autre table, son onglet s'affiche.
+
+### Chercher une liste dans des libellés
+
+Cette action retrouve, à l'intérieur de libellés quelconques, tous les textes d'une autre table : un RECHERCHEV partiel, qui ne s'arrête pas au premier trouvé. Ouvrez les deux tables, puis le menu Champ, « + » ou le clic droit sur le titre d'un libellé, et « Chercher une liste dans un texte… ».
+
+![Les produits d'une autre table, cherchés dans des libellés](images/liste.png)
+
+- **Où chercher** : un ou plusieurs champs de votre table.
+- **La liste** : une autre table, et le champ dont tous les textes sont cherchés. Les majuscules et les accents ne comptent pas, sauf si vous le demandez. « Mots entiers » évite de trouver « vin » dans « vinaigre », ce qui compte surtout si la liste a des textes très courts.
+- **Le résultat** : le texte trouvé, ou un autre champ de la liste, un code ou une famille par exemple.
+- **S'il y en a plusieurs** : toutes, réunies dans la même case avec ` ; ` et dans l'ordre de la liste ; une ligne par texte, et les lignes sans résultat restent ; ou seulement la première de la liste. Réunir donne toujours un texte, les deux autres choix gardent le type du champ ramené.
+
+Une « ligne par texte » répète les autres champs : faites vos sommes de montants avant, ou gardez les valeurs réunies.
 
 ### Ouvrir un fichier
 
@@ -271,6 +284,7 @@ Chaque fichier est copié une fois en Parquet dans `~/.cache/banquise` (dossier 
 | `actions.py` | menus du haut : place, type et aide de chaque action |
 | `choix.py` | listes déroulantes, à choix simple ou multiple |
 | `script.py` | découpage de la trace en étapes, modifications |
+| `reperage.py` | recherche d'une liste dans des libellés, fonction écrite dans la trace |
 | `extraits.py` | trace vue depuis un onglet, sous le nom `lf`, et retour dans la trace entière |
 | `refactoriser.py` | règles qui simplifient les étapes sans changer le résultat |
 | `formats.py` | formats d'affichage à la manière d'Excel |

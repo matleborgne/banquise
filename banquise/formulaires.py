@@ -11,7 +11,7 @@ from . import actions, conversion
 from .affichage import cellule, nombre, numerique
 from .choix import ChoixMultiple, deroulant, elargir
 from .formule import FONCTIONS, FormuleErreur, crochets
-from .operations import OPERATIONS, Champ, Operation, SaisieErreur, libelle_type, paire_probable
+from .operations import OPERATIONS, Champ, Operation, SaisieErreur, identifiant, libelle_type, paire_probable
 from .outils import FenetreOutil, bandeau, barre_choix, teinter
 from .script import AIDES
 
@@ -487,6 +487,12 @@ class ValeursDistinctes(Gtk.Box):
         return self.liste.valeur() if self.liste else self.initial
 
 
+def _libelle_probable(colonnes: list) -> str | None:
+    """Champ où l'on écrit en toutes lettres, d'après son nom ; à défaut le premier texte."""
+    textes = [c for c, t in colonnes if t == "String"]
+    return next((c for c in textes if re.search("lib|desi|descr|intitul|comment|objet|nom|produit|article", identifiant(c))), next(iter(textes), None))
+
+
 class Formulaire(FenetreOutil):
     """Formulaire d'une opération, vérifié pendant la saisie.
 
@@ -495,7 +501,7 @@ class Formulaire(FenetreOutil):
     """
 
     def __init__(self, op: Operation, table: str, tables: dict, params: dict | None, cible: str | None, verifier, valeurs, valider, repetees=None, format_date=None):
-        hauteur = {"correspondance": 690, "regrouper": 660, "vers_long": 720, "colonne": 660, "joindre": 640}.get(op.id, min(330 + 56 * len(op.champs), 720) if op.id.startswith("module:") else 520)
+        hauteur = {"correspondance": 690, "reperer": 860, "regrouper": 660, "vers_long": 720, "colonne": 660, "joindre": 640}.get(op.id, min(330 + 56 * len(op.champs), 720) if op.id.startswith("module:") else 520)
         super().__init__(op.titre, 760, hauteur, f"formulaire_{'module' if op.id.startswith('module:') else op.id}2")
         self.module = op.id.startswith("module:")
         famille, action = ("modules", actions.Action(op.id, op.titre, op.icone, op.fiche.aide or op.titre)) if self.module else actions.trouver(op.id)
@@ -517,6 +523,10 @@ class Formulaire(FenetreOutil):
                 return a == b, -len(tables[t])
 
             params = params | {"autre": max((t for t in tables if t != table), key=commune, default="")}
+        if op.id == "reperer" and not params.get("dans"):
+            params = params | {"dans": [c for c in [_libelle_probable(tables[table])] if c]}
+        if op.id == "reperer" and not params.get("autre"):
+            params = params | {"autre": next((t for t in reversed(tables) if t != table), "")}  # la dernière ouverte
         self.cle_connue = params.get("cle") or ""
         self.suffixe = (params.get("autre"), params["suffixe"]) if params.get("suffixe") else None
         self.widgets = {}
@@ -553,6 +563,12 @@ class Formulaire(FenetreOutil):
             self._relier()
             if not self.edition:
                 self._proposer_nom()
+        if op.id == "reperer":
+            self.nom_libre = not self.edition
+            self.rend_libre = not self.edition  # par défaut, on ramène le texte trouvé lui-même
+            self._relier_liste()
+            if not self.edition:
+                self._proposer_nom()
 
         if op.id == "colonne":
             # Sans type imposé, il n'y a rien à convertir.
@@ -573,7 +589,7 @@ class Formulaire(FenetreOutil):
             if champ.genre == "valeurs":
                 self._suivre_valeurs(champ)
             if champ.genre == "table":
-                self.widgets[champ.nom].connect("notify::selected", lambda *_, nom=champ.nom: self._autre_table() if op.id == "joindre" else self._autre_source(nom) if self.module else self._autre_correspondance())
+                self.widgets[champ.nom].connect("notify::selected", lambda *_, nom=champ.nom: self._autre_table() if op.id == "joindre" else self._autre_source(nom) if self.module else self._autre_liste() if op.id == "reperer" else self._autre_correspondance())
         self.connect("map", lambda *_: self._focus())
         self.changer()
 
@@ -591,7 +607,7 @@ class Formulaire(FenetreOutil):
 
     def _colonnes(self, champ):
         table = self.table
-        if champ.source and champ.source in self.widgets and (self.module or self.op.id in ("joindre", "correspondance")):
+        if champ.source and champ.source in self.widgets and (self.module or self.op.id in ("joindre", "correspondance", "reperer")):
             table = self.widgets[champ.source].valeur()
         return self.tables.get(table, [])
 
@@ -608,6 +624,8 @@ class Formulaire(FenetreOutil):
             if not communs:
                 return paire_probable(self.tables.get(self.table, []), self._colonnes_de("autre"))[champ.nom == "droite"]
             return next((c for c, _ in colonnes if c in communs), None)
+        if self.op.id == "reperer":
+            return _libelle_probable(colonnes)
         if self.op.id == "correspondance":
             cle, reference = paire_probable(self.tables.get(self.table, []), self._colonnes_de("autre"), self.cle_connue)
             if champ.nom == "valeur":
@@ -807,7 +825,7 @@ class Formulaire(FenetreOutil):
     def _proposer_nom(self):
         if not self.nom_libre:
             return
-        pris, nom = dict(self.tables[self.table]), self.widgets["valeur"].valeur()
+        pris, nom = dict(self.tables[self.table]), self.widgets["rend" if self.op.id == "reperer" else "valeur"].valeur()
         if nom in pris:
             nom = f"{nom}_{self.widgets['autre'].valeur()}"
         i = 2
@@ -837,6 +855,56 @@ class Formulaire(FenetreOutil):
         self._relier()
         self._proposer_nom()
         self.changer()
+
+    # -- chercher une liste --
+
+    def _relier_liste(self):
+        """Le champ ramené suit le champ cherché, et le nom proposé suit le champ ramené, tant qu'on ne les a pas choisis."""
+        cherche, rend = self.widgets["cherche"], self.widgets["rend"]
+
+        def suivre(*_):
+            if self.rend_libre:
+                self._auto = True
+                rend.set_selected(cherche.get_selected())
+                self._auto = False
+                self._proposer_nom()
+
+        def choisi(*_):
+            if not self._auto:
+                self.rend_libre = False
+                self._proposer_nom()
+
+        cherche.connect("notify::selected", suivre)
+        rend.connect("notify::selected", choisi)
+        if not hasattr(self, "_reliees"):
+            self._reliees = True
+            self.widgets["nom"].connect("changed", lambda *_: None if self._auto else setattr(self, "nom_libre", False))
+
+    def _autre_liste(self):
+        """Une autre table contient la liste : proposer ses champs."""
+        for nom in ("cherche", "rend"):
+            ancien = self.widgets[nom]
+            groupe, place = ancien.get_parent(), ancien.get_index()
+            groupe.remove(ancien)
+            self.widgets[nom] = self._widget(next(c for c in self.op.champs if c.nom == nom), None)
+            groupe.insert(self.widgets[nom], place)
+        self.rend_libre = True
+        self._relier_liste()
+        self._proposer_nom()
+        self.changer()
+
+    def _dire_liste(self, colonnes, r):
+        i = [c[0] for c in colonnes].index(self.params()["nom"].strip())
+        lignes = r["apercu"]["lignes"] if r.get("apercu") else []
+        trouvees = [cellule(x[i], colonnes[i][1]) for x in lignes if x[i] is not None]
+        if not lignes:
+            self._dire(f"Résultat : {libelle_type(colonnes[i][1])}")
+        elif not trouvees:
+            self._dire(f"Aucun texte de la liste dans les {len(lignes)} premières lignes : vérifiez les champs choisis.")
+        else:
+            exemples = sorted(dict.fromkeys(trouvees), key=lambda x: " ; " not in x)[:4]  # d'abord une ligne où il y en a plusieurs
+            s = "s" if len(trouvees) > 1 else ""
+            self._dire(f"{len(trouvees)} ligne{s} avec un résultat sur les {len(lignes)} premières, par exemple :\n" + "   ·   ".join(x[:60] for x in exemples))
 
     def _dire_correspondance(self, colonnes, r):
         """Montre le résultat, les lignes sans correspondance et les références ambiguës."""
@@ -890,7 +958,7 @@ class Formulaire(FenetreOutil):
             return p | {"suffixe": self.suffixe[1]}
         if self.op.id == "convertir":
             return self.op.completer(p, self.tables.get(self.table, []))
-        return self.op.completer(p, self.tables.get(self.table, []), self._colonnes_de("autre")) if self.op.id == "correspondance" else p
+        return self.op.completer(p, self.tables.get(self.table, []), self._colonnes_de("autre")) if self.op.id in ("correspondance", "reperer") else p
 
     def code(self):
         p = self._params_complets()
@@ -933,7 +1001,7 @@ class Formulaire(FenetreOutil):
         self._dire("Vérification…")
         # Montrer des valeurs n'est gratuit que si la formule se calcule ligne à ligne.
         leger = self.op.id in ("colonne", "convertir") and not AGREGATS.search(code)
-        limite = 200 if self.op.id == "correspondance" else 5 if leger else 0
+        limite = 200 if self.op.id in ("correspondance", "reperer") else 5 if leger else 0
         self.verifier(code, self.cible.get_text().strip(), limite, lambda r: self._verifie(r, tour, code))
         return GLib.SOURCE_REMOVE
 
@@ -955,6 +1023,9 @@ class Formulaire(FenetreOutil):
         colonnes = next((t["colonnes"] for t in r["tables"] if t["nom"] == cible), [])
         if self.op.id == "correspondance" and self.params()["nom"].strip() in [c[0] for c in colonnes]:
             self._dire_correspondance(colonnes, r)
+            return
+        if self.op.id == "reperer" and self.params()["nom"].strip() in [c[0] for c in colonnes]:
+            self._dire_liste(colonnes, r)
             return
         if self.op.id == "convertir" and r.get("apercu"):
             textes = []

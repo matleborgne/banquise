@@ -1225,8 +1225,8 @@ class Fenetre(Adw.ApplicationWindow):
             return
         self._quitter_page()
         op = RACCOURCIS_OPS[ident]
-        if ident in ("correspondance", "joindre", "empiler") and len(self.tables) < 2:
-            self.dire("Ouvrez d'abord la table de correspondance" if ident == "correspondance" else "Ouvrez d'abord une deuxième table")
+        if ident in ("correspondance", "reperer", "joindre", "empiler") and len(self.tables) < 2:
+            self.dire({"correspondance": "Ouvrez d'abord la table de correspondance", "reperer": "Ouvrez d'abord la table qui contient la liste à chercher"}.get(ident, "Ouvrez d'abord une deuxième table"))
             return
         if self.etape_vue is not None:
             self.voir_etape(None)
@@ -1391,6 +1391,7 @@ class Fenetre(Adw.ApplicationWindow):
         if i is not None:
             calculer.insert(0, Entree("Ajouter depuis la source…", trouver("regrouper")[1].icone, detail=f"Un autre champ de {self.etapes[i].table}, calculé de la même façon", faire=self.ajouter_depuis_source))
         combiner = [Entree(trouver("correspondance")[1].titre, trouver("correspondance")[1].icone, detail="Prise dans une autre table, comme RECHERCHEV", faire=lambda: self.operation("correspondance"))]
+        combiner.append(Entree(trouver("reperer")[1].titre, trouver("reperer")[1].icone, detail="Tous les textes d'une autre table, trouvés dans des libellés", faire=lambda: self.operation("reperer")))
         bulle = menus.MenuContextuel(Menu("Ajouter un champ", [[("calculer", calculer), ("combiner", combiner)]]))
         g = self.tableau.grille
         g.montrer_bulle(bulle, g._x_plus() + 17, g.entete)
@@ -1597,7 +1598,7 @@ class Fenetre(Adw.ApplicationWindow):
         mesures = [c for c in noms if libelle_type(types[c]) == "décimal"]
         fenetres = {
             "renommer": ("renommer", {"noms": [{"colonne": c, "nouveau": c} for c in ecran]}), "convertir": ("convertir", {"types": [{"colonne": c} for c in ecran]}),
-            "long": ("vers_long", {"colonnes": ecran}),
+            "long": ("vers_long", {"colonnes": ecran}), "reperer": ("reperer", {"dans": ecran}),
             "croise": ("croise", {"index": [c for c in noms if c not in mesures], "valeurs": [{"colonne": c, "fonction": "sum"} for c in mesures]}),
         }
         if action in directes:
@@ -1637,7 +1638,7 @@ class Fenetre(Adw.ApplicationWindow):
         }
         fenetres = {
             "filtrer": ("filtrer", {"formule": f"{crochets(c)} "}), "renommer": ("renommer", {"noms": [{"colonne": c, "nouveau": c}]}),
-            "convertir": ("convertir", {"types": [{"colonne": c}]}), "remplir": ("remplir", {"colonne": c}), "correspondance": ("correspondance", {"cle": c}),
+            "convertir": ("convertir", {"types": [{"colonne": c}]}), "remplir": ("remplir", {"colonne": c}), "correspondance": ("correspondance", {"cle": c}), "reperer": ("reperer", {"dans": [c]}),
             "regrouper": ("regrouper", {"cles": [c]}),
         }
         if action in directes:
@@ -1696,7 +1697,7 @@ class Fenetre(Adw.ApplicationWindow):
                 if script.colonnes_citees(p["formule"]) == {c} and not AGREGATS.search(self._texte_etape(e)):
                     trouves.append(i)
             elif e.table != e.cible or not (
-                e.operation in ("trier", "correspondance", "retirer_vides") or (e.operation == "colonne" and p["nom"] != c)
+                e.operation in ("trier", "correspondance", "reperer", "retirer_vides") or (e.operation == "colonne" and p["nom"] != c)
                 or (e.operation == "convertir" and c not in [t["colonne"] for t in p["types"]])
             ):
                 break

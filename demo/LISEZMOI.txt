@@ -13,6 +13,8 @@ commandes.csv   899 commandes avec des dates écrites de deux façons, des monta
 tva_ventes.csv      400 factures avec HT, TVA et taux, dont 14 ont une TVA fausse
 tva_ecritures.csv   journal comptable où la vente et sa TVA sont sur deux lignes
 releve_brut.csv     80 lignes de relevé, à préformater avec un modèle
+libelles.csv    300 libellés écrits à la main, qui citent zéro, un ou plusieurs produits
+produits.csv    12 produits avec leur code et leur famille, à chercher dans ces libellés
 script_a_transformer.py   un script Python ordinaire, à transformer en module
 modules/        quatre modules d'essai pour le menu « Modules »
 factures/       26 fichiers de factures dans 11 présentations : CSV, texte, Excel, largeur fixe,
@@ -35,6 +37,13 @@ UNE DÉMONSTRATION EN SIX ÉTAPES
 POUR MONTRER L'IMPORTATION
 Ouvrez journal.csv, puis comptes.txt : l'application propose elle-même les
 lignes à sauter, la découpe et les types des champs.
+
+POUR CHERCHER UNE LISTE DANS DES LIBELLÉS
+Ouvrez produits.csv, puis libelles.csv. Cliquez sur le titre « libelle », puis
+sur « note » en tenant Ctrl. Menu « Champ », puis « Chercher une liste dans un
+texte… » : tous les produits cités sont retrouvés, sans s'arrêter au premier.
+Ramenez ensuite « code » ou « famille » au lieu du produit, ou demandez une
+ligne par produit trouvé.
 
 POUR MONTRER L'ASSEMBLAGE
 Menu « Fichiers », puis « Assembler des fichiers… » : choisissez le dossier

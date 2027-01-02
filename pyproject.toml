@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "banquise"
-version = "1.0.0b11"
+version = "1.0.0b12"
 description = "Tables de données massives pour GNOME, avec Polars"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]

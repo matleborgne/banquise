@@ -1,0 +1,301 @@
+numero;date;libelle;note;montant
+L0001;21/01/2026;Cde web 9779 CAFÉ MOULU lot de 3;;124,82
+L0002;02/02/2026;Livraison 7851 Crayon lot de 3;;83,86
+L0003;14/01/2026;CB 3028 offert;;196,03
+L0004;05/05/2026;Livraison 3363 Bol + Torchon + Thé vert;;43,59
+L0005;06/02/2026;Réassort 4078 crayon urgent;;36,92
+L0006;02/10/2026;Fact. 9133 miel de fleurs;;145,11
+L0007;26/03/2026;Vente comptoir 4999 HUILE D'OLIVE lot de 3;avec BOL;193,22
+L0008;24/08/2026;Retour client 2199 HUILE D'OLIVE lot de 3;;172,75
+L0009;16/07/2026;Cde web 2271 Bougie parfumée;;192,76
+L0010;19/08/2026;Cde web 2533 bougie parfumee + TORCHON remise 10 %;;160,35
+L0011;19/11/2026;CB 8301 miel de fleurs + theiere en gres remise 10 %;;131,41
+L0012;04/08/2026;Cde web 4575 BOUGIE PARFUMÉE remise 10 %;avec THÉIÈRE EN GRÈS;47,38
+L0013;13/09/2026;Retour client 3243 THÉ VERT urgence bolduc rouge;avec Torchon;185,29
+L0014;22/07/2026;Fact. 3472 THÉ VERT lot de 3;;62,74
+L0015;22/04/2026;Cde web 8945 à rappeler;;91,09
+L0016;18/06/2026;Réassort 6220 CAFÉ MOULU à rappeler;;173,91
+L0017;13/07/2026;Cde web 8889 NAPPE EN LIN + torchon + theiere en gres urgence bolduc rouge;;25,39
+L0018;06/02/2026;Retour client 1861 CARNET LIGNÉ lot de 3;;5,07
+L0019;12/10/2026;Cde web 2152 Crayon offert;;128,28
+L0020;09/06/2026;Réassort 6966 réf. inconnue;;45,25
+L0021;16/08/2026;Livraison 8927 remise 10 %;;33,14
+L0022;24/06/2026;Vente comptoir 5337 réf. inconnue;;57,90
+L0023;12/03/2026;Vente comptoir 9899 carnet ligne colis abîmé;;178,05
+L0024;23/05/2026;Réassort 7008 Nappe en lin à rappeler;;121,55
+L0025;20/04/2026;CB 4922 crayon + TORCHON urgence bolduc rouge;;79,29
+L0026;24/01/2026;Cde web 5577 HUILE D'OLIVE réf. inconnue;;89,92
+L0027;15/12/2026;Retour client 6974 BOL lot de 3;;77,24
+L0028;16/04/2026;Retour client 4348 réf. inconnue;;5,62
+L0029;26/11/2026;Cde web 2964 NAPPE EN LIN urgence bolduc rouge;;70,31
+L0030;26/11/2026;Retour client 2421 CAFÉ MOULU urgence bolduc rouge;;156,76
+L0031;06/03/2026;Fact. 1451 miel de fleurs à rappeler;;198,59
+L0032;22/06/2026;Fact. 9989 nappe en lin + cafe moulu;;47,92
+L0033;26/12/2026;Vente comptoir 2683;;50,62
+L0034;01/05/2026;Fact. 5799 Carnet ligné;;83,81
+L0035;02/12/2026;Retour client 8506 bougie parfumee + SAVON DOUX;;142,83
+L0036;01/08/2026;CB 4000 crayon + Café moulu colis abîmé;;54,08
+L0037;16/10/2026;Vente comptoir 2971;;25,23
+L0038;18/08/2026;CB 2738 crayon;;23,61
+L0039;25/02/2026;Réassort 8408 Savon doux;;14,13
+L0040;20/09/2026;Fact. 5541 MIEL DE FLEURS + huile d'olive réf. inconnue;;171,51
+L0041;08/12/2026;Réassort 5253 huile d'olive;;71,38
+L0042;03/11/2026;Fact. 8017 Café moulu + THÉ VERT lot de 3;;74,69
+L0043;05/05/2026;Fact. 8663 miel de fleurs + cafe moulu offert;;35,84
+L0044;22/04/2026;Fact. 8070 Huile d'olive;;137,32
+L0045;11/02/2026;Vente comptoir 6995 CARNET LIGNÉ colis abîmé;;115,74
+L0046;01/07/2026;Retour client 9477 huile d'olive remise 10 %;;172,85
+L0047;25/03/2026;Retour client 3122 Miel de fleurs + CARNET LIGNÉ urgence bolduc rouge;avec TORCHON;89,74
+L0048;19/08/2026;Vente comptoir 6358 crayon lot de 3;;96,44
+L0049;23/03/2026;Livraison 2186 remise 10 %;;10,51
+L0050;20/04/2026;Cde web 5332 Savon doux lot de 3;;153,69
+L0051;18/07/2026;Retour client 3117 colis abîmé;;177,65
+L0052;10/11/2026;Retour client 9701 MIEL DE FLEURS offert;avec Café moulu;100,01
+L0053;09/06/2026;CB 1297 Nappe en lin remise 10 %;;17,10
+L0054;24/09/2026;Réassort 4104;;160,56
+L0055;22/11/2026;Livraison 9110 Huile d'olive;;133,80
+L0056;05/07/2026;Retour client 1891 SAVON DOUX + Carnet ligné + nappe en lin à rappeler;;9,67
+L0057;24/05/2026;Livraison 3674 colis abîmé;;32,68
+L0058;23/05/2026;Cde web 8527 the vert + CRAYON à rappeler;;56,62
+L0059;12/06/2026;Réassort 6300 THÉIÈRE EN GRÈS offert;;16,28
+L0060;16/05/2026;Réassort 4292 Savon doux + Carnet ligné + BOUGIE PARFUMÉE offert;;170,39
+L0061;02/07/2026;Cde web 5909 Miel de fleurs + Savon doux remise 10 %;;81,28
+L0062;17/03/2026;Vente comptoir 7381 urgent;;166,93
+L0063;24/10/2026;Vente comptoir 3371 colis abîmé;;173,09
+L0064;26/09/2026;Fact. 9581 torchon;;191,27
+L0065;23/11/2026;Fact. 2394 theiere en gres + nappe en lin colis abîmé;;18,71
+L0066;12/02/2026;Livraison 8395;;21,63
+L0067;22/04/2026;Livraison 5321 nappe en lin colis abîmé;;154,73
+L0068;03/12/2026;Vente comptoir 8763 torchon + Crayon remise 10 %;;29,39
+L0069;15/08/2026;CB 7267 Carnet ligné + torchon lot de 3;;161,96
+L0070;05/06/2026;Retour client 5987 savon doux + theiere en gres à rappeler;avec Bol;9,08
+L0071;22/02/2026;Vente comptoir 4566 HUILE D'OLIVE réf. inconnue;;100,30
+L0072;18/04/2026;Retour client 2406 SAVON DOUX + HUILE D'OLIVE réf. inconnue;;10,73
+L0073;15/05/2026;Livraison 4437 miel de fleurs offert;;29,44
+L0074;17/05/2026;Retour client 3172 cafe moulu;;96,60
+L0075;16/07/2026;Cde web 3606 Torchon + BOUGIE PARFUMÉE colis abîmé;;166,11
+L0076;13/06/2026;Cde web 6428 the vert + Savon doux colis abîmé;;111,34
+L0077;24/05/2026;Retour client 7098 Thé vert lot de 3;avec miel de fleurs;133,74
+L0078;12/07/2026;CB 5508 Bol colis abîmé;;96,95
+L0079;27/11/2026;Retour client 3439 offert;;92,07
+L0080;25/06/2026;CB 8008 Bougie parfumée colis abîmé;;136,08
+L0081;14/08/2026;Réassort 3270 crayon + Torchon + Carnet ligné remise 10 %;;164,11
+L0082;18/03/2026;Fact. 8736 urgence bolduc rouge;;117,61
+L0083;24/11/2026;Retour client 7655 savon doux offert;;103,57
+L0084;04/03/2026;Vente comptoir 3648 NAPPE EN LIN lot de 3;;73,11
+L0085;08/08/2026;Retour client 8372 huile d'olive urgence bolduc rouge;;50,74
+L0086;06/06/2026;Réassort 2492 Carnet ligné urgent;;83,35
+L0087;01/12/2026;CB 7763 Bol urgence bolduc rouge;;140,62
+L0088;16/05/2026;Réassort 6900 CARNET LIGNÉ + THÉ VERT à rappeler;;169,95
+L0089;09/04/2026;Livraison 7549 Carnet ligné réf. inconnue;;146,50
+L0090;16/01/2026;Cde web 7414 THÉIÈRE EN GRÈS + cafe moulu + TORCHON;;158,40
+L0091;04/12/2026;Vente comptoir 8492 Carnet ligné + Miel de fleurs + torchon lot de 3;;185,71
+L0092;21/12/2026;Retour client 3096 Théière en grès + cafe moulu remise 10 %;;178,09
+L0093;04/02/2026;Retour client 9592 Torchon offert;;132,16
+L0094;01/09/2026;Retour client 8547 Bol remise 10 %;;108,66
+L0095;01/07/2026;Vente comptoir 6036 carnet ligne + Huile d'olive colis abîmé;;12,13
+L0096;14/02/2026;Retour client 4732 nappe en lin urgence bolduc rouge;;126,31
+L0097;11/12/2026;Livraison 6936 theiere en gres urgence bolduc rouge;;69,90
+L0098;10/12/2026;CB 9271 lot de 3;;72,24
+L0099;25/04/2026;Fact. 8620 CARNET LIGNÉ offert;;91,84
+L0100;08/08/2026;Livraison 1924 savon doux + MIEL DE FLEURS à rappeler;;133,92
+L0101;01/10/2026;Fact. 7805 colis abîmé;;24,70
+L0102;11/12/2026;Cde web 2300 huile d'olive à rappeler;;112,88
+L0103;24/08/2026;Cde web 6108 nappe en lin urgence bolduc rouge;;127,51
+L0104;14/02/2026;Réassort 4398 Huile d'olive + Café moulu urgence bolduc rouge;avec MIEL DE FLEURS;121,86
+L0105;07/06/2026;Réassort 8312 Savon doux + Thé vert offert;;110,94
+L0106;21/07/2026;Fact. 7631 Huile d'olive colis abîmé;;128,06
+L0107;03/01/2026;Retour client 4193 lot de 3;;116,10
+L0108;02/05/2026;Vente comptoir 6185 bougie parfumee remise 10 %;;102,45
+L0109;25/10/2026;CB 2070 colis abîmé;;81,63
+L0110;23/08/2026;CB 7332 remise 10 %;;145,88
+L0111;24/05/2026;CB 3479 Café moulu + Huile d'olive offert;;112,41
+L0112;13/03/2026;Fact. 7680 huile d'olive + Bougie parfumée lot de 3;;16,09
+L0113;06/07/2026;Cde web 2182 CRAYON remise 10 %;;32,55
+L0114;23/08/2026;Fact. 4837 THÉ VERT à rappeler;;141,59
+L0115;24/09/2026;CB 2985 Nappe en lin remise 10 %;;101,26
+L0116;09/12/2026;Retour client 4263 SAVON DOUX réf. inconnue;;86,07
+L0117;10/10/2026;Fact. 6346 Carnet ligné lot de 3;;134,78
+L0118;17/04/2026;Vente comptoir 2647 carnet ligne réf. inconnue;;17,13
+L0119;16/04/2026;CB 8344 urgent;;18,22
+L0120;27/10/2026;Fact. 2230 Carnet ligné + Miel de fleurs urgent;;172,99
+L0121;04/11/2026;Réassort 6729 HUILE D'OLIVE + bol offert;;17,27
+L0122;07/05/2026;Cde web 4333 Café moulu colis abîmé;;112,23
+L0123;20/05/2026;Cde web 4332 Bougie parfumée colis abîmé;;167,40
+L0124;04/07/2026;Vente comptoir 3532 MIEL DE FLEURS;;34,86
+L0125;14/01/2026;Retour client 6852 THÉ VERT + SAVON DOUX urgence bolduc rouge;;141,46
+L0126;25/06/2026;Vente comptoir 4230 urgence bolduc rouge;;137,70
+L0127;06/07/2026;Cde web 2482 THÉIÈRE EN GRÈS urgence bolduc rouge;;194,33
+L0128;05/11/2026;CB 7499 Huile d'olive lot de 3;avec Café moulu;192,71
+L0129;17/03/2026;Fact. 6700 bougie parfumee remise 10 %;;58,02
+L0130;13/08/2026;CB 4233 Miel de fleurs remise 10 %;;46,50
+L0131;21/07/2026;Cde web 3625 THÉIÈRE EN GRÈS + Huile d'olive offert;;137,54
+L0132;06/10/2026;Fact. 1683 CARNET LIGNÉ urgence bolduc rouge;;174,70
+L0133;12/02/2026;Fact. 5047 offert;;18,46
+L0134;20/08/2026;Réassort 6017 nappe en lin urgence bolduc rouge;avec THÉIÈRE EN GRÈS;105,99
+L0135;22/06/2026;Livraison 9250 THÉ VERT réf. inconnue;;63,57
+L0136;20/08/2026;Livraison 4854 réf. inconnue;;155,17
+L0137;14/06/2026;Cde web 8241 Huile d'olive;avec Thé vert;172,16
+L0138;11/12/2026;Réassort 2310 Théière en grès + Nappe en lin colis abîmé;;170,12
+L0139;24/12/2026;CB 2795 Nappe en lin + Café moulu offert;;48,12
+L0140;12/10/2026;CB 5132 huile d'olive + savon doux à rappeler;avec Café moulu;111,11
+L0141;16/04/2026;Réassort 5306 Savon doux + HUILE D'OLIVE;;82,79
+L0142;06/07/2026;Fact. 5557 Théière en grès urgent;;128,48
+L0143;26/05/2026;Cde web 9695 colis abîmé;;122,89
+L0144;18/11/2026;CB 7459 huile d'olive + crayon urgent;avec Nappe en lin;91,75
+L0145;05/06/2026;Retour client 2333 bougie parfumee réf. inconnue;;80,38
+L0146;24/01/2026;Retour client 9455 remise 10 %;;106,60
+L0147;02/04/2026;Fact. 5767 BOL urgence bolduc rouge;avec nappe en lin;141,86
+L0148;16/04/2026;Réassort 1746 Théière en grès colis abîmé;;22,82
+L0149;12/05/2026;Cde web 9570 urgent;;180,01
+L0150;19/03/2026;Fact. 7000 BOL réf. inconnue;;56,97
+L0151;26/04/2026;Vente comptoir 3446 réf. inconnue;;36,39
+L0152;05/11/2026;CB 5419 urgence bolduc rouge;;91,58
+L0153;20/09/2026;Vente comptoir 9074 THÉIÈRE EN GRÈS + nappe en lin + crayon offert;;59,09
+L0154;08/03/2026;Cde web 2718 theiere en gres + Torchon colis abîmé;;185,52
+L0155;21/09/2026;Vente comptoir 7803 CARNET LIGNÉ + Café moulu à rappeler;;171,65
+L0156;02/12/2026;CB 8830 savon doux;;7,08
+L0157;15/02/2026;Vente comptoir 8413 the vert à rappeler;;79,03
+L0158;28/05/2026;Vente comptoir 1860 Savon doux + CARNET LIGNÉ + theiere en gres remise 10 %;;186,46
+L0159;07/02/2026;Réassort 1249 NAPPE EN LIN + CRAYON à rappeler;;90,31
+L0160;07/07/2026;Retour client 4918 Torchon + carnet ligne urgence bolduc rouge;;180,75
+L0161;01/01/2026;Livraison 4831 crayon remise 10 %;;74,45
+L0162;19/03/2026;Fact. 1539 Bol colis abîmé;;41,66
+L0163;06/06/2026;Fact. 1470 colis abîmé;;18,64
+L0164;21/11/2026;Cde web 2111 colis abîmé;;26,54
+L0165;28/12/2026;Livraison 2754 bougie parfumee offert;avec carnet ligne;72,41
+L0166;28/11/2026;Cde web 5708 Théière en grès réf. inconnue;;37,72
+L0167;26/11/2026;Fact. 5824 urgent;;115,26
+L0168;09/05/2026;Cde web 7029 THÉIÈRE EN GRÈS urgent;;170,06
+L0169;24/01/2026;CB 7765 savon doux colis abîmé;;148,01
+L0170;16/12/2026;Cde web 9812 MIEL DE FLEURS offert;;34,78
+L0171;14/01/2026;Réassort 4310 Savon doux remise 10 %;;22,68
+L0172;16/02/2026;Livraison 4023 réf. inconnue;;199,16
+L0173;19/03/2026;Retour client 4517 CRAYON offert;;168,28
+L0174;21/02/2026;Livraison 2713 urgent;;121,52
+L0175;13/12/2026;Cde web 7916 colis abîmé;;126,88
+L0176;18/09/2026;Fact. 7214 SAVON DOUX offert;;156,03
+L0177;20/12/2026;CB 1555 urgent;;195,57
+L0178;22/09/2026;Vente comptoir 6297 CAFÉ MOULU à rappeler;;156,76
+L0179;08/03/2026;Retour client 8569 savon doux offert;;171,36
+L0180;27/10/2026;Fact. 3555 savon doux offert;;112,00
+L0181;08/06/2026;Fact. 5238 Bougie parfumée lot de 3;;58,93
+L0182;14/05/2026;Fact. 2790 Miel de fleurs + Carnet ligné + THÉ VERT lot de 3;;97,01
+L0183;02/01/2026;Livraison 8152 THÉ VERT offert;;168,99
+L0184;01/12/2026;Fact. 8045 Savon doux + HUILE D'OLIVE + theiere en gres urgence bolduc rouge;;79,89
+L0185;22/03/2026;Vente comptoir 3035 nappe en lin + torchon réf. inconnue;;146,73
+L0186;04/07/2026;Fact. 7555 nappe en lin à rappeler;;86,93
+L0187;17/11/2026;Vente comptoir 3999 Huile d'olive + torchon urgent;;8,48
+L0188;02/05/2026;Réassort 4569 Huile d'olive à rappeler;;70,47
+L0189;15/09/2026;Fact. 8794 miel de fleurs;;10,27
+L0190;15/04/2026;Vente comptoir 4011 BOUGIE PARFUMÉE + CRAYON urgence bolduc rouge;;173,35
+L0191;09/07/2026;Livraison 2007 MIEL DE FLEURS colis abîmé;avec bol;29,63
+L0192;23/11/2026;Retour client 5344 the vert lot de 3;;78,54
+L0193;08/07/2026;Livraison 4473 the vert à rappeler;;47,36
+L0194;27/03/2026;Retour client 7771 MIEL DE FLEURS + nappe en lin + carnet ligne réf. inconnue;;101,45
+L0195;08/05/2026;Vente comptoir 7162 NAPPE EN LIN + CAFÉ MOULU remise 10 %;;144,62
+L0196;21/05/2026;Retour client 8856 huile d'olive + THÉIÈRE EN GRÈS réf. inconnue;;145,40
+L0197;12/03/2026;Retour client 7309 miel de fleurs colis abîmé;;32,94
+L0198;01/11/2026;Cde web 4436 bougie parfumee + CAFÉ MOULU lot de 3;;101,00
+L0199;05/04/2026;Fact. 8404 miel de fleurs urgent;;55,02
+L0200;06/10/2026;Vente comptoir 2481 the vert;;102,33
+L0201;17/02/2026;Vente comptoir 8185 Torchon lot de 3;;186,88
+L0202;14/04/2026;CB 3282 réf. inconnue;;166,57
+L0203;05/12/2026;Livraison 5039 HUILE D'OLIVE réf. inconnue;;58,94
+L0204;06/06/2026;Livraison 9152 Torchon remise 10 %;;157,62
+L0205;03/03/2026;Vente comptoir 6904 the vert colis abîmé;;11,73
+L0206;11/02/2026;Réassort 8932 nappe en lin réf. inconnue;;52,34
+L0207;23/07/2026;Vente comptoir 3079 urgent;;35,95
+L0208;07/05/2026;Livraison 6602 BOUGIE PARFUMÉE + torchon urgence bolduc rouge;;87,43
+L0209;12/08/2026;Livraison 6467 SAVON DOUX;;94,02
+L0210;11/04/2026;Retour client 5902 bougie parfumee + CARNET LIGNÉ à rappeler;;197,16
+L0211;02/07/2026;Retour client 2777 miel de fleurs + theiere en gres + THÉ VERT colis abîmé;;20,20
+L0212;25/11/2026;Cde web 9205 huile d'olive;;128,22
+L0213;23/12/2026;Réassort 2359 nappe en lin offert;;17,93
+L0214;28/01/2026;Livraison 2648 Huile d'olive + Nappe en lin colis abîmé;;125,87
+L0215;10/03/2026;Livraison 1561 cafe moulu urgent;avec savon doux;11,68
+L0216;02/08/2026;Réassort 9554 nappe en lin colis abîmé;;43,94
+L0217;01/11/2026;Livraison 3544 the vert + BOL réf. inconnue;;140,14
+L0218;16/04/2026;Fact. 1254 miel de fleurs urgence bolduc rouge;;6,56
+L0219;22/02/2026;CB 2444 offert;;44,76
+L0220;01/05/2026;Vente comptoir 4969 réf. inconnue;;66,41
+L0221;15/11/2026;Retour client 1862 BOUGIE PARFUMÉE + cafe moulu + miel de fleurs colis abîmé;;8,73
+L0222;21/11/2026;CB 2305 urgence bolduc rouge;;106,92
+L0223;28/08/2026;Réassort 1979 Bol urgent;;125,44
+L0224;04/06/2026;Vente comptoir 3687 torchon + Huile d'olive + Nappe en lin urgence bolduc rouge;;161,29
+L0225;26/10/2026;Retour client 5790 HUILE D'OLIVE remise 10 %;;24,86
+L0226;26/10/2026;Retour client 1253 nappe en lin à rappeler;;106,12
+L0227;13/11/2026;Livraison 4839 CARNET LIGNÉ réf. inconnue;;97,83
+L0228;27/01/2026;Retour client 3304 BOUGIE PARFUMÉE à rappeler;avec SAVON DOUX;94,73
+L0229;16/07/2026;Fact. 4834 CRAYON + nappe en lin + Huile d'olive remise 10 %;;23,86
+L0230;26/07/2026;Livraison 9856 HUILE D'OLIVE + carnet ligne lot de 3;;180,68
+L0231;09/09/2026;Retour client 8808 MIEL DE FLEURS + carnet ligne;;198,11
+L0232;03/03/2026;CB 5748 Carnet ligné urgent;;194,35
+L0233;28/03/2026;Fact. 1730 the vert réf. inconnue;;127,56
+L0234;20/01/2026;Retour client 5596 BOUGIE PARFUMÉE;avec Nappe en lin;11,74
+L0235;07/10/2026;Livraison 4499 remise 10 %;;96,69
+L0236;27/10/2026;Fact. 5161 huile d'olive colis abîmé;;116,03
+L0237;03/01/2026;Cde web 1570 CAFÉ MOULU;;126,12
+L0238;04/12/2026;Cde web 5213 Huile d'olive + torchon urgent;;189,96
+L0239;17/07/2026;Fact. 8345 miel de fleurs à rappeler;;126,54
+L0240;18/01/2026;CB 1770 Torchon + CARNET LIGNÉ remise 10 %;avec CAFÉ MOULU;173,20
+L0241;25/01/2026;Fact. 5895 Nappe en lin réf. inconnue;avec Huile d'olive;39,54
+L0242;13/02/2026;Retour client 8885 BOUGIE PARFUMÉE urgence bolduc rouge;;60,23
+L0243;01/08/2026;Vente comptoir 4196 cafe moulu colis abîmé;;56,43
+L0244;04/07/2026;CB 1356 CARNET LIGNÉ + miel de fleurs + Bol lot de 3;;153,22
+L0245;08/12/2026;Cde web 3953 Bougie parfumée + carnet ligne réf. inconnue;avec HUILE D'OLIVE;186,32
+L0246;05/01/2026;Retour client 5858 HUILE D'OLIVE + CAFÉ MOULU urgent;;59,98
+L0247;15/08/2026;Cde web 3512 MIEL DE FLEURS;;23,62
+L0248;18/08/2026;CB 5689 Nappe en lin lot de 3;;89,47
+L0249;04/07/2026;Retour client 7809 BOUGIE PARFUMÉE + Thé vert à rappeler;;23,83
+L0250;17/06/2026;Réassort 3296 savon doux + Café moulu réf. inconnue;;5,63
+L0251;14/04/2026;Retour client 3960 Crayon + SAVON DOUX à rappeler;;64,02
+L0252;06/04/2026;Réassort 2298 carnet ligne lot de 3;;167,35
+L0253;21/04/2026;Réassort 6046 Café moulu + carnet ligne offert;;8,28
+L0254;24/09/2026;Livraison 1907;;118,91
+L0255;03/01/2026;Livraison 8808 NAPPE EN LIN à rappeler;;92,24
+L0256;02/03/2026;Vente comptoir 7081 BOL colis abîmé;;121,70
+L0257;03/02/2026;Retour client 5009 huile d'olive urgent;;129,97
+L0258;28/02/2026;Vente comptoir 9106 THÉIÈRE EN GRÈS réf. inconnue;;173,20
+L0259;26/09/2026;Fact. 1338 offert;;34,02
+L0260;04/05/2026;Retour client 1492 Café moulu colis abîmé;;36,61
+L0261;17/04/2026;Vente comptoir 8277 Torchon + carnet ligne + savon doux lot de 3;;119,91
+L0262;16/10/2026;Réassort 5581 Torchon lot de 3;avec CAFÉ MOULU;44,98
+L0263;05/09/2026;Réassort 4726 offert;;53,24
+L0264;13/12/2026;Livraison 9611 Huile d'olive + Thé vert colis abîmé;;134,64
+L0265;27/10/2026;CB 6253 THÉIÈRE EN GRÈS + Bougie parfumée + NAPPE EN LIN urgence bolduc rouge;;188,85
+L0266;17/03/2026;Vente comptoir 6790 offert;;143,32
+L0267;11/07/2026;Fact. 9270 Théière en grès colis abîmé;avec bougie parfumee;78,88
+L0268;13/08/2026;Vente comptoir 1766 colis abîmé;;16,26
+L0269;18/01/2026;Réassort 2646 bol remise 10 %;avec savon doux;44,87
+L0270;02/05/2026;Cde web 6003 Thé vert urgent;;59,71
+L0271;20/09/2026;Retour client 2384 réf. inconnue;;198,41
+L0272;04/09/2026;Fact. 5810 CAFÉ MOULU urgence bolduc rouge;;194,18
+L0273;03/12/2026;Réassort 5704 carnet ligne réf. inconnue;;191,83
+L0274;18/12/2026;Retour client 8551 Thé vert;;104,51
+L0275;01/04/2026;Retour client 4630 HUILE D'OLIVE offert;;172,91
+L0276;01/06/2026;Fact. 4908 BOL urgent;;187,40
+L0277;07/05/2026;Cde web 1356 SAVON DOUX à rappeler;;185,59
+L0278;28/06/2026;Livraison 2016;;132,10
+L0279;22/12/2026;Fact. 7828 bougie parfumee + Miel de fleurs urgent;;120,49
+L0280;07/10/2026;Réassort 5534;;36,14
+L0281;23/03/2026;Livraison 2693 TORCHON + huile d'olive colis abîmé;;139,48
+L0282;19/03/2026;Livraison 5576 BOL + MIEL DE FLEURS lot de 3;;129,37
+L0283;12/07/2026;Réassort 7299 TORCHON + huile d'olive urgent;;7,21
+L0284;10/03/2026;Livraison 7176 HUILE D'OLIVE offert;avec THÉ VERT;33,81
+L0285;07/07/2026;Cde web 1419 bougie parfumee + Torchon colis abîmé;;89,06
+L0286;18/05/2026;Réassort 8162 HUILE D'OLIVE;;174,49
+L0287;22/06/2026;Livraison 1170 THÉ VERT lot de 3;avec TORCHON;177,11
+L0288;17/07/2026;Vente comptoir 3526 THÉ VERT offert;;143,02
+L0289;19/06/2026;Vente comptoir 9685 huile d'olive lot de 3;;60,94
+L0290;27/05/2026;Réassort 3876 Bougie parfumée lot de 3;;101,63
+L0291;27/09/2026;Fact. 9272 crayon + Thé vert offert;;140,08
+L0292;20/02/2026;Retour client 1693 nappe en lin urgence bolduc rouge;;8,51
+L0293;04/10/2026;Cde web 1483 Savon doux + CRAYON offert;;62,40
+L0294;09/11/2026;Réassort 9426 crayon à rappeler;;193,24
+L0295;05/03/2026;Réassort 9347 Bol lot de 3;;14,51
+L0296;06/09/2026;Livraison 8659 urgence bolduc rouge;;25,35
+L0297;12/05/2026;Fact. 1538 NAPPE EN LIN + Bol remise 10 %;;37,58
+L0298;13/01/2026;Cde web 4605 BOL + Miel de fleurs urgence bolduc rouge;;195,92
+L0299;08/01/2026;Fact. 3843 Théière en grès urgent;avec huile d'olive;7,01
+L0300;16/02/2026;Fact. 7386 HUILE D'OLIVE offert;avec savon doux;140,49

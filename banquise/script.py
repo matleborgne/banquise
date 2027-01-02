@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 
 from . import modules, sources
 from .operations import decomposer, reconnaitre
+from .reperage import REPERER
 
 ENTETE = "import polars as pl\n"
 DESACTIVE = "#~ "
@@ -28,7 +29,7 @@ EN_UTF8 = '''def en_utf8(chemin, encodage):
             sortie.write(bloc)
     return copie
 '''
-AIDES = {"en_utf8": EN_UTF8, **sources.AIDES}  # fonctions que l'application écrit dans le script quand il en a besoin
+AIDES = {"en_utf8": EN_UTF8, "reperer": REPERER, **sources.AIDES}  # fonctions que l'application écrit dans le script quand il en a besoin
 
 
 @dataclass
@@ -172,7 +173,7 @@ def ajouter(source: str, code: str, apres: int | None = None) -> str:
 def avec_aides(source: str, code: str) -> str:
     """Le script, avec les fonctions d'aide dont ce code a besoin."""
     for nom, texte in (AIDES | modules.A_RECOPIER).items():
-        if f"{nom}(" in code and f"def {nom}(" not in source:
+        if re.search(rf"\b{nom}[(,]", code) and f"def {nom}(" not in source:
             source = source.replace(ENTETE, ENTETE + "\n\n" + texte + "\n\n", 1)
     return source
 
@@ -302,7 +303,7 @@ def renommer_table(source: str, ancien: str, nouveau: str) -> str:
             x = bloc[ligne - 1]
             bloc[ligne - 1] = x[:col] + nouveau.encode() + x[col + len(ancien.encode()):]
         lignes[e.debut - 1 : e.fin] = [prefixe + x.decode() for x in bloc]
-        if e.operation == "correspondance" and e.params["autre"] == ancien:
+        if e.operation in ("correspondance", "reperer") and e.params["autre"] == ancien:
             lignes[e.fin - 1] = lignes[e.fin - 1].replace(f" = {ancien}[", f" = {nouveau}[")
     for i, x in enumerate(lignes):
         if x.startswith((f"{FORMAT}{ancien}[", f"{FORMAT}{ancien} = {{")):

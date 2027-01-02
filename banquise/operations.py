@@ -83,7 +83,7 @@ def identifiant(texte: str) -> str:
     texte = unicodedata.normalize("NFKD", texte)
     texte = "".join(c for c in texte if not unicodedata.combining(c))
     nom = re.sub(r"[^0-9a-zA-Z]+", "_", texte).strip("_").lower() or "table"
-    if nom[0].isdigit() or keyword.iskeyword(nom) or nom in ("pl", "lf", "en_utf8", "lire_xml", "lire_sqlite", "lire_dbf"):
+    if nom[0].isdigit() or keyword.iskeyword(nom) or nom in ("pl", "lf", "en_utf8", "lire_xml", "lire_sqlite", "lire_dbf", "reperer"):
         nom = "t_" + nom
     return nom
 
@@ -571,6 +571,56 @@ class Correspondance(Operation):
         return f"{p['nom']} depuis {p['autre']}, selon {p['cle']}"
 
 
+class Reperer(Operation):
+    """RECHERCHEV partiel et multiple : tous les textes d'une autre table, cherchés à l'intérieur de libellés."""
+
+    id, titre, icone = "reperer", "Chercher une liste", "system-search-symbolic"
+    PLUSIEURS = [
+        ("reunir", "Toutes, réunies"),
+        ("lignes", "Une ligne par texte"),
+        ("premiere", "Seulement la première"),
+    ]
+    champs = [
+        Champ("dans", "Chercher dans ces champs", "colonnes", [], section="1. Libellés où chercher"),
+        Champ("autre", "Dans la table", "table", section="2. Liste des textes à trouver"),
+        Champ("cherche", "Tous les textes du champ", "colonne", source="autre"),
+        Champ("mots", "Mots entiers : « vin » n'est pas trouvé dans « vinaigre »", "bool", False),
+        Champ("exact", "Distinguer les majuscules et les accents", "bool", False),
+        Champ("rend", "Pour chaque texte trouvé, ramener", "colonne", source="autre", section="3. Résultat"),
+        Champ("plusieurs", "S'il y en a plusieurs", "choix", "reunir", PLUSIEURS),
+        Champ("nom", "Nom du nouveau champ", "texte"),
+    ]
+
+    @staticmethod
+    def completer(p, gauche, droite):
+        exiger(p["dans"], "Choisissez au moins un champ où chercher")
+        exiger(p["autre"], "Choisissez la table qui contient la liste")
+        exiger(p["cherche"] and p["rend"], "Choisissez les champs de la liste")
+        exiger(p["nom"].strip() not in dict(gauche), f"Votre table a déjà un champ « {p['nom'].strip()} » : choisissez un autre nom")
+        return p
+
+    def appel(self, table, p):
+        nom = p["nom"].strip()
+        exiger(nom, "Donnez un nom au nouveau champ")
+        options = f', plusieurs="{p["plusieurs"]}"' if p.get("plusieurs", "reunir") != "reunir" else ""
+        options += "".join(f", {x}=True" for x in ("mots", "exact") if p.get(x))
+        return f"{table}.pipe(reperer, {p['autre']}, {liste(p['dans'])}, {chaine(p['cherche'])}, {chaine(p['rend'])}, {chaine(nom)}{options})"
+
+    def commentaire(self, p):
+        return f"{p['nom'].strip()} = {p['autre']}[{p['rend']}] pour chaque {crochets(p['cherche'])} trouvé dans {', '.join(map(crochets, p['dans']))}"
+
+    def lire(self, ins, commentaire):
+        if [a[0] for a in ins.appels] != ["pipe"]:
+            return None
+        _, (fonction, autre, dans, cherche, rend, nom), kw = ins.appels[0]
+        if fonction.id != "reperer":
+            return None
+        return {"dans": dans, "autre": autre.id, "cherche": cherche, "rend": rend, "nom": nom, "plusieurs": "reunir", "mots": False, "exact": False} | kw
+
+    def resume(self, p):
+        return f"{p['nom']} : {p['cherche']} de {p['autre']}, dans {', '.join(p['dans'])}"
+
+
 class Joindre(Operation):
     id, titre, icone = "joindre", "Joindre", "insert-link-symbolic"
     MODES = [
@@ -848,7 +898,7 @@ OPERATIONS: dict[str, Operation] = {
     o.id: o
     for o in (
         Filtrer(), Colonne(), Trier(), Garder(), Supprimer(), Renommer(), Convertir(), Dedoublonner(),
-        RetirerVides(), Limiter(), Regrouper(), Correspondance(), Joindre(), Empiler(), VersLong(), VersLarge(), TableauCroise(),
+        RetirerVides(), Limiter(), Regrouper(), Correspondance(), Reperer(), Joindre(), Empiler(), VersLong(), VersLarge(), TableauCroise(),
     )
 }
 
